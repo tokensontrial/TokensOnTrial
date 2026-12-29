@@ -1,0 +1,15 @@
+{
+  "name": "tokensontrial",
+  "description": "Tokens On Trial for Claude Code",
+  "owner": {
+    "name": "TheBigOso"
+  },
+  "plugins": [
+    {
+      "name": "tokens-on-trial",
+      "source": "./plugin",
+      "description": "See what Claude Code loads before it starts work, trim it with your approval, test the result, and undo it.",
+      "category": "productivity"
+    }
+  ]
+}

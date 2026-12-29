@@ -1,0 +1,11 @@
+{
+  "name": "tokens-on-trial",
+  "displayName": "Tokens On Trial",
+  "version": "0.9.20",
+  "description": "See what Claude Code loads before it starts work, trim it with your approval, test the result, and undo it.",
+  "author": { "name": "TheBigOso" },
+  "homepage": "https://github.com/tokensontrial/TokensOnTrial",
+  "repository": "https://github.com/tokensontrial/TokensOnTrial",
+  "license": "MIT",
+  "keywords": ["tokens", "context", "claude-md", "skills", "usage"]
+}

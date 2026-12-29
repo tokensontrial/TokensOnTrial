@@ -1,0 +1,61 @@
+'use strict';
+// How runs and days are drawn. The page on this computer and the copy on the
+// person's own site both use it, so they always look the same.
+const $ = id => document.getElementById(id);
+const PARTS = [
+  ['startup', 'Startup', r => `Instructions, skills and tools, sent again at ${steps(r.steps)}`],
+  ['reread', 'Re-reading the conversation', () => 'What was already said and done, sent again'],
+  ['newInput', 'New', () => 'Your message, plus files and results Claude had not seen yet'],
+  ['output', 'Claude’s writing', () => 'Answers, thinking and commands'],
+  ['helpers', 'Helper agents', r => `${r.helperCount} started by Claude to do part of the work`],
+];
+const steps = n => n === 1 ? 'the one step' : `each of ${n.toLocaleString()} steps`;
+const LEAD = { startup: 'startup content', reread: 'Claude re-reading the conversation', newInput: 'new material', output: 'Claude’s own writing', helpers: 'helper agents' };
+const make = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
+const about = k => make('p', 'soft about', ABOUT[k]);
+for (const e of document.querySelectorAll('[data-about]')) { e.className = 'soft about'; e.textContent = ABOUT[e.dataset.about]; }
+const num = n => Math.round(n).toLocaleString();
+const pct = (n, all) => { const p = 100 * n / all; return p > 0 && p < 1 ? '<1%' : Math.round(p) + '%'; };
+const when = t => {
+  const m = Math.round((Date.now() - t) / 6e4), d = new Date(t);
+  if (m < 1) return 'just now'; if (m < 60) return `${m} min ago`;
+  const clock = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? `today at ${clock}` : `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} at ${clock}`;
+};
+const used = r => PARTS.filter(([k]) => r[k] > 0);
+const titleOf = r => r.text ? `“${r.text}”` : '(message without text)';
+
+function bar(r, thin) {
+  const b = make('div', thin ? 'bar thin' : 'bar'); b.setAttribute('aria-hidden', 'true');
+  for (const [k, name] of used(r)) { const i = make('i', k); i.style.flex = `${r[k]} 1 0`; i.title = `${name}: ${num(r[k])}, ${pct(r[k], r.total)}`; b.append(i); }
+  return b;
+}
+function parts(r) {
+  const box = make('div');
+  for (const [k, name, about] of used(r)) box.append(make('div', 'part', make('i', k), make('span', '', name), make('span', 'n', num(r[k])), make('span', 'share', pct(r[k], r.total)), make('small', '', about(r))));
+  if (r.cost !== null) box.append(make('p', 'soft cost', r.cost < 0.01 ? 'Less than a cent at list price.' : `About $${r.cost.toFixed(2)} at list price.`));
+  return box;
+}
+function headline(r, title, note) {
+  const [k] = used(r).sort((a, b) => r[b[0]] - r[a[0]])[0];
+  return [make('h1', '', title), make('p', 'soft asked', note), make('p', 'lead', `${pct(r[k], r.total)} of the tokens went to ${LEAD[k]}.`), bar(r), parts(r), about('last')];
+}
+function drawRuns(old, limit, title, idOf, open) {
+  $('earlier').hidden = !old.length; $('more').hidden = old.length <= limit;
+  $('runs').replaceChildren(...old.slice(0, limit).map(x => {
+    const name = title(x), ago = when(x.end), box = make('details', 'run', make('summary', '', make('b', '', name), make('span', 'n', num(x.total)), ...(name === ago ? [] : [make('small', '', ago)]), bar(x, true)), make('div', '', parts(x))), id = idOf(x);
+    box.open = open.has(id); box.addEventListener('toggle', () => box.open ? open.add(id) : open.delete(id));
+    return box;
+  }));
+}
+function drawDays(days) {
+  $('dayNote').hidden = !(days || []).some(x => !x.sessions && x.total);
+  $('dayNote').textContent = 'A session counts on the day it started. A day with 0 sessions had more work in one that started earlier.';
+  $('daily').hidden = !(days && days.length);
+  $('days').replaceChildren(...(days || []).map(x => make('tr', '', ...[new Date(x.day + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric' }), num(x.sessions), num(x.startup), num(x.reread), num(x.total)].map(t => make('td', '', t)))));
+}
+// A list with a bar behind each size, biggest first.
+function sizes(rows, note = () => '', say = num) {
+  const most = Math.max(...rows.map(r => r[1])) || 1;
+  return rows.map(r => { const i = make('i'), extra = note(r); i.style.width = `${Math.max(0.5, 100 * r[1] / most)}%`; return make('div', 'size-row', make('span', '', r[0], ...(extra ? [make('small', '', extra)] : [])), make('div', 'track', i), make('span', 'n', say(r[1]))); });
+}

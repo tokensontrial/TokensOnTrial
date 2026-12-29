@@ -1,0 +1,189 @@
+'use strict';
+const key = location.hash.slice(1);
+let stepsFor = { at: '' };
+let picked = '', shown = '', limit = 5, busy = false, redo = false;
+const open = new Set();
+
+function draw(d) {
+  const s = d.session, runs = s && s.runs, r = runs && runs[0], last = $('last');
+  const list = $('pick'), opts = [['', 'Latest session'], ...d.sessions.map(x => [x.id, `${x.project}: ${x.name}`])];
+  list.replaceChildren(...opts.map(([v, t]) => { const o = make('option', '', t.length > 70 ? t.slice(0, 69) + '…' : t); o.value = v; return o; }));
+  if (picked && !opts.some(o => o[0] === picked)) picked = '';
+  list.value = picked; list.disabled = !s;
+  if (!s) last.replaceChildren(make('h1', '', 'No runs yet'), make('p', 'soft', 'Send Claude Code a message on this computer. The breakdown shows up here when it finishes.'));
+  else if (!runs) last.replaceChildren(make('h1', '', 'The breakdown is off'), make('p', 'soft', d.every ? 'It’s off for this session. Turn it on in Settings, or pick another session above.' : 'It’s off for every session. Turn it on in Settings.'), button('Turn it on in Settings', () => { showTab('settings'); $(d.every ? 'here' : 'every').focus(); }));
+  else if (!r) last.replaceChildren(make('h1', '', 'No runs in this session yet'));
+  else last.replaceChildren(...headline(r, r.working ? `${num(r.total)} tokens so far` : `Your last run used ${num(r.total)} tokens`, `${titleOf(r)}, ${r.working ? 'still working' : when(r.end)}`), ...trouble(r.failed));
+  const at = s && r ? s.id + r.at : '';
+  $('steps').hidden = !r;
+  if (at !== stepsFor.at || (r && r.steps !== stepsFor.n)) { stepsFor = { at, n: r ? r.steps : 0, session: s && s.id, run: r && r.at }; if ($('steps').open) showSteps(); }
+  $('switches').hidden = !s;
+  if (s) {
+    $('every').checked = d.every; $('here').checked = d.every && s.on; $('here').disabled = !d.every;
+    $('hereNote').textContent = d.every ? `${s.project}: ${s.name}` : 'Turn on “Every session” first.';
+  }
+  drawRuns((runs || []).slice(1), limit, titleOf, x => s.id + x.at, open);
+  $('comeBack').checked = d.comeBack; drawShare(d.share);
+  $('how').hidden = false; showTab(tab);
+}
+
+// Said under the breakdown when a helper was lost or a request was sent again.
+function trouble(f) {
+  if (!f) return [];
+  const lost = f.helpers ? `${many(f.helpers, 'helper agent')} didn’t finish in this run${f.tokens ? `, which used ${num(f.tokens)} tokens. By price, that’s worth ${num(f.weighted)} new ones` : ''}.` : '', again = f.retries ? `Claude Code sent ${many(f.retries, 'request')} again without telling you.` : '';
+  return [make('div', 'trouble', make('p', '', [lost, again].filter(Boolean).join(' ')), button('See what happened', () => { showTab('time'); $('fails').open = true; $('fails').querySelector('summary').focus(); $('fails').scrollIntoView({ block: 'start' }); }))];
+}
+function drawShare(s) {
+  $('share').disabled = !s; $('share').checked = !!(s && s.on);
+  $('shareNote').textContent = !s ? 'Puts your numbers on your own website, with no messages or project names. To set it up, type /tokens-on-trial:share-stats in Claude Code.'
+    : s.error && s.on ? `The last update didn’t go through: ${s.error}` : s.on ? `Updates after your runs, at most every 10 minutes.${s.sent ? ` Last sent ${when(s.sent)}.` : ''}` : 'Updates are off. The last numbers sent are still online.';
+}
+const problem = t => { $('problem').hidden = !t; $('problem').textContent = t || ''; };
+async function ask(where, body) {
+  let r; try { r = await fetch(where, { method: body ? 'POST' : 'GET', headers: { 'X-Page-Key': key }, body: body && JSON.stringify(body) }); }
+  catch { throw new Error('This page has stopped, so the numbers may be old. Type /tokens-on-trial:stats-page in Claude Code to start it again.'); }
+  const j = await r.json(); if (!r.ok) throw new Error(j.error); return j;
+}
+let data = null;
+async function refresh(force) {
+  if (busy) { redo = redo || force; return; }
+  busy = true;
+  try {
+    const d = await ask('/data?session=' + encodeURIComponent(picked)), text = JSON.stringify(d) + picked + Math.floor(Date.now() / 6e4);
+    data = d; problem(''); follow();
+    // Redrawing only on a change keeps the keyboard focus where it is.
+    if (force || text !== shown) { shown = text; const at = document.activeElement, n = at && at.closest && at.closest('.run') ? [...$('runs').children].indexOf(at.closest('.run')) : -1; draw(d); if (n >= 0 && $('runs').children[n]) $('runs').children[n].querySelector('summary').focus(); }
+  } catch (e) { problem(e.message); }
+  busy = false; if (redo) { redo = false; refresh(true); }
+}
+async function flip(body) { try { await ask('/switch', body); } catch (e) { problem(e.message); } refresh(true); }
+$('pick').addEventListener('change', e => { picked = e.target.value; limit = 5; refresh(true); });
+
+async function showSteps() {
+  const { session, run } = stepsFor; if (!run) return;
+  let list; try { list = await ask(`/steps?session=${encodeURIComponent(session)}&at=${run}`); } catch (e) { return problem(e.message); }
+  if (run !== stepsFor.run) return;
+  const sec = list.length > 1 ? Math.round((list[list.length - 1].at - list[0].at) / 1000) : 0, models = [...new Set(list.map(x => x.model))].join(', ');
+  $('stepList').replaceChildren(make('p', 'soft', `${list.length} ${list.length === 1 ? 'step' : 'steps'}${sec ? ` over ${sec < 90 ? sec + ' seconds' : Math.round(sec / 60) + ' minutes'}` : ''}, with ${models}. The number on the right is everything that step sent and wrote.`),
+    ...list.slice(0, 200).map((x, i) => make('div', 'step', make('span', 'soft', String(i + 1)), make('span', '', x.did.length ? 'Used ' + x.did.join(', ') : 'Answered'), make('span', 'n', num(x.total)), make('small', '', `${num(x.newInput)} new, ${num(x.output)} written`))));
+}
+$('steps').addEventListener('toggle', () => { if ($('steps').open) showSteps(); });
+
+// Suggestions
+let handSeen = false, trims = null, stuck = {}, wants = new Set(), whole = false, stamp = '', job = '', review = null, hide;
+const many = (n, one, more = one + 's') => `${num(n)} ${n === 1 ? one : more}`;
+function toast(t) { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(hide); hide = setTimeout(() => { $('toast').hidden = true; }, 7000); }
+const sid = () => data && data.session ? data.session.id : '';
+function describe(t) {
+  const everywhere = t.scope === 'personal' ? ' This applies to all your projects.' : '';
+  if (t.kind === 'skill') return [`Hide the skill “${t.name}” from Claude`, `${t.sessions ? `Not used in the ${many(t.sessions, 'session')} ${t.scope === 'personal' ? 'on this computer' : 'in this project'} that had it.` : 'No session has had this skill yet, so there’s nothing to go by.'}${t.overLimit ? ' Your skill list is over Claude Code’s limit, so this makes room for the skills you do use but may save nothing.' : ''} You can still run it by typing /${t.name}.${everywhere}`];
+  if (t.kind === 'connector') return [`Switch off the connector “${t.name}”`, `Not used in the ${many(t.sessions, 'session')} it loaded in, whatever they worked on. This applies to this project only.${t.joinedLate ? ' It joins after the first reply, so the saving comes then.' : ''}`];
+  if (t.kind === 'wording') return [`Shorten a passage in ${t.file}`, `${t.why}${/[.!?]$/.test(t.why) ? '' : '.'} Suggested by Claude.${everywhere}`];
+  if (t.kind === 'repeat' && t.check) return [`Cut ${many(t.count, 'passage')} from ${t.file} that ${t.count === 1 ? 'is' : 'are'} also somewhere else`, t.check + everywhere];
+  if (t.kind === 'repeat') return [`Cut ${many(t.count, 'repeated passage')} from ${t.file}`, (t.where.length === 1 && t.where[0] === t.file ? 'The same words stay in another part of the file.' : `The same words stay in ${t.where.join(' and ')}.`) + everywhere];
+  return [t.title, `A section of ${t.file}.${everywhere}`];
+}
+function item(t) {
+  const [title, note] = describe(t), size = make('span', 'size', t.overLimit ? 'little or none' : `about ${num(t.tokens)} tokens`);
+  const box = make('input'), row = make('label', 'item', box, make('b', '', title), size, make('small', '', note)); row.dataset.kind = t.kind; box.type = 'checkbox'; box.checked = wants.has(t.id);
+  box.addEventListener('change', () => { if (box.checked) wants.add(t.id); else wants.delete(t.id); total(); });
+  return row;
+}
+function total() {
+  const t = trims.items.filter(x => wants.has(x.id)), sum = t.reduce((n, x) => n + x.tokens, 0), share = trims.startup ? 100 * sum / trims.startup : 0;
+  $('bar').hidden = !t.length || tab !== 'trim';
+  $('total').textContent = !sum ? `${t.length} picked: little or no saving` : `${t.length} picked: about ${num(sum)} fewer tokens at each start${share ? `, or ${share < 0.1 ? 'under 0.1' : share.toFixed(1)}%` : ''}`;
+}
+function drawTrims() {
+  const t = trims, all = t.items.filter(x => x.group === 'suggested'), good = all.filter(x => !x.byHand), hand = all.filter(x => x.byHand), own = t.items.filter(x => x.group !== 'suggested'), c = t.checks;
+  wants = new Set([...wants].filter(i => t.items.some(x => x.id === i)));
+  $('trims').hidden = false; $('allTrims').hidden = whole || good.length <= 4; $('allTrims').textContent = `Show all ${good.length}`;
+  $('suggested').replaceChildren(...(whole ? good : good.slice(0, 4)).map(item)); $('ownList').replaceChildren(...own.map(item));
+  // The page can't change these, so they have their own list and no tick box.
+  $('byHand').hidden = !hand.length; if (hand.length) $('handHead').textContent = `${many(hand.length, 'connector')} to turn off yourself, about ${num(hand.reduce((n, x) => n + x.tokens, 0))} tokens`; const size = l => l.reduce((n, x) => n + x.tokens, 0); if (hand.length && !handSeen) { handSeen = true; $('byHand').open = size(hand) > size(good); }
+  for (const [box, l] of [['handApp', hand.filter(x => x.via === 'app')], ['handMcp', hand.filter(x => x.via !== 'app')]]) { $(box).hidden = !l.length; $(box + 'List').replaceChildren(folded(l, 12, x => make('div', 'line', make('span', '', x.name), make('span', 'n', `about ${num(x.tokens)} tokens`)))); }
+  const parts = t.appParts || { count: 0 }; $('appParts').hidden = !parts.count; if (parts.count) $('appParts').textContent = `${many(parts.count, 'more connector')}, about ${num(parts.tokens)} tokens, ${parts.count === 1 ? 'looks like part' : 'look like parts'} of the Claude app itself. We don’t know a way to turn ${parts.count === 1 ? 'it' : 'them'} off, so ${parts.count === 1 ? 'it isn’t' : 'they aren’t'} counted here.`;
+  $('trimNote').textContent = t.missing ? 'This project’s folder isn’t on this computer any more, so there’s nothing to trim.' : good.length ? 'Tick what you don’t need. Nothing changes until you’ve seen the exact edit.' : hand.length ? 'Nothing here can be ticked right now, but some connectors can be turned off by hand.' : 'Nothing found yet. Claude can look for wording to shorten.';
+  $('own').hidden = !own.length; $('loads').hidden = !t.loads;
+  if (t.loads) $('loadList').replaceChildren(make('p', 'soft', t.loads.opening ? `The newest session started with ${num(t.loads.opening.tokens)} tokens. The parts are estimated.` : 'No session has been measured here yet, so these are estimates.'),
+    ...t.loads.groups.map(g => make('div', 'line', make('span', '', g.name), make('span', 'n', num(g.tokens)))), make('h3', '', 'Size of everything that loads'),
+    ...sizes(t.loads.items.map(i => [i.name + (i.scope ? `, ${i.scope}` : ''), i.tokens])), ...t.loads.notes.map(n => make('p', 'soft cost', n)));
+  $('past').hidden = !t.history.length;
+  $('pastList').replaceChildren(...t.history.map(h => {
+    const row = make('div', 'line', make('div', '', make('div', '', h.titles.join('. ')), make('small', '', `${h.project}, ${when(Date.parse(h.at))}${h.undone ? ', undone' : h.cleared ? ', can’t be undone because the original was deleted' : h.tokens > 0 ? `, about ${num(h.tokens)} tokens saved at each start` : ''}`)));
+    const b = make('button', 'quiet', 'Undo'); b.type = 'button'; b.addEventListener('click', () => press(b, async () => {
+      const u = await ask('/undo', { id: h.id });
+      const left = u.leftAlone && u.leftAlone.length; if (left) stuck[h.id] = u; else delete stuck[h.id];
+      toast(left ? `${u.leftAlone.join(' and ')} changed since then, so it was left alone. See below for how to put back just this part.` : 'Undone. Your original files are back.'); await suggestions(); drawReplay(); drawHabits();
+    })); row.append(h.undone || h.cleared ? make('span', '') : b);
+    const u = !h.undone && stuck[h.id]; if (!u) return row;
+    return make('div', '', row, command(`/tokens-on-trial:undo ${h.id}`, `${u.leftAlone.join(' and ')} was edited after this change, so putting the whole file back would lose those edits. To put back just this part, run this in Claude Code. Your original is in ${u.copies}`));
+  }));
+  $('when').value = c.when; $('autoClaude').checked = c.claude; checking(); total();
+}
+function checking() {
+  const j = data && data.check, c = trims.checks, busy = !!(j && j.running);
+  $('scan').disabled = trims.missing; $('claude').disabled = busy || trims.missing || !c.claudeTokens;
+  $('checkNote').textContent = busy ? `Claude is reading ${j.project}’s instruction files. This can take a few minutes.` : j && j.error ? j.error
+    : j && j.project === trims.project ? `Claude found ${many(j.found, 'suggestion')}${j.dropped ? ` and ${j.dropped} more that didn’t check out, which were left out` : ''}. It used ${num(j.tokens)} tokens.`
+    : c.claudeTokens ? `Checked ${when(c.at)}. Asking Claude sends it about ${num(c.claudeTokens)} tokens, plus its answer.${c.sameAsLast ? ` These files haven’t changed since Claude looked ${when(c.claudeAt)}.` : ''}` : `Checked ${when(c.at)}.`;
+}
+// Opens the whole list at the first repeat, wherever its size puts it.
+async function toRepeats() {
+  showTab('trim'); whole = true; if (trims) drawTrims(); else await suggestions();
+  const e = $('suggested').querySelector('[data-kind=repeat]'); if (!e) return toast('Those repeats aren’t in the list yet. Press “Check again” to look for them.');
+  e.scrollIntoView({ block: 'center' }); e.querySelector('input').focus();
+}
+async function suggestions() { const id = sid(); if (!id) { $('trims').hidden = true; return; } const t = await ask('/suggest?session=' + encodeURIComponent(id)); if (id === sid()) { trims = t; drawTrims(); } }
+// Looks again when a run has finished, the session changed, or Claude is done.
+function follow() {
+  const s = data.session, r = s && s.runs && s.runs[0], now = s ? `${s.id} ${r && r.working ? 'working' : s.last}` : '', j = data.check ? `${data.check.at} ${data.check.running}` : '';
+  if ((now === stamp && j === job) || $('dialog').open) { if (trims) checking(); return; }
+  if (now.split(' ')[0] !== stamp.split(' ')[0]) { wants.clear(); whole = false; }
+  stamp = now; job = j; suggestions().catch(e => problem(e.message)); stale(); drawReplay();
+}
+async function press(button, fn) { button.disabled = true; try { await fn(); } catch (e) { toast(e.message); } button.disabled = false; if (trims) checking(); }
+$('allTrims').addEventListener('click', () => { whole = true; drawTrims(); });
+$('scan').addEventListener('click', () => press($('scan'), async () => { const n = trims.items.filter(x => x.group === 'suggested').length; await ask('/check', { session: sid(), claude: false }); await suggestions(); const m = trims.items.filter(x => x.group === 'suggested').length - n; toast(m > 0 ? `Found ${m} more.` : 'Checked. Nothing new.'); }));
+$('claude').addEventListener('click', () => press($('claude'), async () => { await ask('/check', { session: sid(), claude: true }); await refresh(true); }));
+$('when').addEventListener('change', e => press(e.target, async () => { await ask('/checks', { when: e.target.value }); await suggestions(); }));
+$('autoClaude').addEventListener('change', e => press(e.target, async () => { await ask('/checks', { claude: e.target.checked }); await suggestions(); }));
+// Every change is shown here first. It's made only from this dialog's button.
+// Rules that would go or be reworded are listed first, so none is lost unseen.
+function drawRules(r) {
+  const box = $('rules'), one = n => many(n, 'rule'); box.hidden = !r; if (!r) return box.replaceChildren();
+  const list = (cls, head, rows) => rows.length ? [make('h3', cls, head), make('ul', '', ...rows)] : [];
+  const lost = r.missing.length, moved = r.changed.length;
+  box.replaceChildren(...list('gone', `${one(lost)} would be gone`, r.missing.map(x => make('li', '', x.rule))),
+    ...list('', `${one(moved)} would be reworded`, r.changed.map(x => make('li', '', make('span', 'soft', x.was), make('span', 'now', `Now: ${x.now}`)))),
+    ...list('', 'Other lines that would go', (r.alsoGone || []).map(x => make('li', '', x.text)).concat(r.alsoGoneMore ? make('li', 'soft', `and ${r.alsoGoneMore} more, in the edit below`) : [])),
+    ...list('', `${one((r.keptIn || []).length)} would stay in another file`, (r.keptIn || []).map(x => make('li', '', x.rule, make('span', 'now soft', `Still in ${x.nowIn}`)))),
+    make('p', 'soft', `${lost || moved ? `${one(r.kept)} would stay word for word.` : `${r.kept ? `No rule with a strong word, such as must or never, is lost. ${r.kept === 1 ? 'The only one stays' : `All ${r.kept} stay`} word for word.` : 'No rule with a strong word, such as must or never, was found here.'}`} This check can miss a rule, so read the edit too.`));
+  box.scrollTop = 0;
+}
+function showEdit(title, note, files, button, rules) {
+  drawRules(rules);
+  $('dhead').textContent = title; $('dnote').textContent = note; $('apply').textContent = button; $('diff').hidden = !files.length;
+  $('diff').replaceChildren(...files.flatMap(f => [make('h3', '', f.file + (f.isNew ? ' (new file)' : '')), make('div', 'hunk', ...f.rows.map(r => r ? make('div', r[0] === '-' ? 'cut' : r[0] === '+' ? 'add' : '', r[1]) : make('div', 'gap', '…')))]));
+  $('dialog').showModal(); $('diff').scrollTop = 0;
+}
+$('review').addEventListener('click', () => press($('review'), async () => {
+  const session = sid(), ids = [...wants], p = await ask('/preview', { session, ids });
+  review = { session, ids, code: p.code };
+  showEdit('Check the changes', `This edits ${many(p.files.length, 'file')}. A copy of each one is kept, so you can undo it.`, p.files, 'Make these changes', p.rules);
+}));
+$('cancel').addEventListener('click', () => $('dialog').close());
+$('apply').addEventListener('click', () => press($('apply'), async () => {
+  try { if (review.done) { const say = await review.done(); if (say) toast(say); return; } await ask('/apply', review); wants.clear(); toast('Done. New sessions will use the trimmed files. You can undo this under “Changes you made”.'); }
+  finally { $('dialog').close(); await suggestions(); stale(); }
+}));
+
+$('share').addEventListener('change', async e => { try { await ask('/share', { on: e.target.checked }); } catch (x) { problem(x.message); } refresh(true); });
+$('comeBack').addEventListener('change', async e => { try { await ask('/comeback', { on: e.target.checked }); } catch (x) { problem(x.message); } refresh(true); });
+$('here').addEventListener('change', e => flip({ session: data.session.id, on: e.target.checked }));
+$('every').addEventListener('change', e => flip({ on: e.target.checked }));
+$('more').addEventListener('click', () => { limit += 15; draw(data); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+setInterval(() => { if (!document.hidden) refresh(); }, 4000);
+showTab(tab);
+refresh();

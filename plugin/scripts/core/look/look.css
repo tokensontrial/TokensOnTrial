@@ -1,0 +1,118 @@
+/* The one look for every Tokens On Trial screen: font, colors, bar, lists and
+   buttons. A screen loads this first and adds only its own layout. The app's
+   own stylesheet predates it, and a test checks that its colors still match. */
+@font-face { font-family: Manrope; src: url(manrope.woff2) format("woff2"); font-weight: 200 800; }
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #1a1f25); --ink: light-dark(#101418, #f2f4f5); --soft: light-dark(#55606a, #a9b3bb);
+  --line: light-dark(#d9dee2, #38414a); --panel: light-dark(#f1f3f5, #242b33); --slate: light-dark(#46586a, #8fa3b5);
+  --yellow: #ffd84a; --gone: light-dark(#fbe3e3, #4a2529); --new: light-dark(#dff3e4, #1f4030); --focus: light-dark(#2a6fd6, #6ea5f2);
+  /* What a run is made of. Startup is always yellow and re-reading always slate. */
+  --part-startup: var(--yellow); --part-reread: var(--slate); --part-new: light-dark(#d9603b, #e2673f);
+  /* Sessions in the charts, always in this order. */
+  --s1: light-dark(#257de0, #338ced); --s2: light-dark(#f47230, #e76624); --s3: light-dark(#00b894, #00a888); --s4: light-dark(#f2a600, #d28e05);
+  --s5: light-dark(#ee7fac, #e24d8b); --s6: light-dark(#008a17, #0aac23); --s7: light-dark(#6a4ce2, #9887ef); --s8: light-dark(#ec4647, #eb6263); --others: light-dark(#8b969f, #7b8791);
+  --part-writing: light-dark(#2aa198, #1fa294); --part-helpers: light-dark(#8a63d2, #9a7ae6);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 Manrope, system-ui, sans-serif; }
+h1 { font-size: 36px; line-height: 1.15; letter-spacing: -.015em; font-weight: 700; margin: 0 0 8px; text-wrap: balance; }
+h2 { font-size: 22px; line-height: 1.3; margin: 0 0 8px; }
+p { margin: 0 0 12px; max-width: 68ch; }
+small { font-size: 14px; }
+.soft, small { color: var(--soft); }
+.brand { display: inline-flex; align-items: center; gap: 10px; }
+select, button { font: 600 15px/1.2 Manrope, system-ui, sans-serif; min-height: 40px; touch-action: manipulation; border-radius: 6px; padding: 0 14px; }
+select { background: var(--bg); color: var(--ink); border: 1px solid var(--slate); }
+button { border: 0; background: var(--yellow); color: #101418; cursor: pointer; }
+button.quiet { background: none; color: inherit; border: 1px solid var(--slate); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+details { border-top: 1px solid var(--line); }
+summary { cursor: pointer; font-weight: 600; padding: 12px 0; }
+.bar { display: flex; gap: 3px; height: 56px; }
+.bar.thin { height: 10px; }
+.bar i { min-width: 3px; }
+.startup { background: var(--part-startup); } .reread { background: var(--part-reread); } .newInput { background: var(--part-new); }
+.output { background: var(--part-writing); } .helpers { background: var(--part-helpers); }
+.switch { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.switch span { display: grid; }
+.switch input { appearance: none; flex: none; width: 46px; height: 26px; margin: 0; border: 1px solid var(--slate); border-radius: 13px; background: var(--bg); cursor: pointer; position: relative; }
+.switch input::before { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--slate); transition: transform .12s; }
+.switch input:checked { background: var(--yellow); }
+.switch input:checked::before { background: #101418; transform: translateX(20px); }
+.switch:has(input:disabled) { cursor: default; } .switch input:disabled { opacity: .6; cursor: default; }
+button:disabled, select:disabled { opacity: .55; cursor: default; }
+.item { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 2px 14px; padding: 14px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.item.plain { cursor: default; }
+.item input { width: 20px; height: 20px; margin: 2px 0; accent-color: var(--focus); }
+.item b, .item small { grid-column: 2; overflow-wrap: anywhere; }
+.item b { font-weight: 600; }
+.item .size { grid-column: 3; grid-row: 1; font-variant-numeric: tabular-nums; font-weight: 600; }
+.line { display: flex; justify-content: space-between; gap: 20px; padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.line > :first-child { min-width: 0; }
+.line > :last-child { flex: none; font-variant-numeric: tabular-nums; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; }
+footer { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 32px max(14px, env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); }
+footer p { margin: 0; font-weight: 600; }
+footer button { flex: none; }
+dialog { width: min(820px, calc(100vw - 48px)); max-height: calc(100dvh - 48px); padding: 24px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); }
+dialog[open] { display: flex; flex-direction: column; }
+dialog::backdrop { background: #0008; }
+.diff { overflow: auto; flex: 1; margin-bottom: 18px; min-height: 80px; }
+.diff h3 { font-size: 15px; margin: 14px 0 6px; overflow-wrap: anywhere; }
+.rules { overflow: auto; flex: none; max-height: 40%; margin-bottom: 10px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 6px; }
+.rules[hidden] { display: none; }
+.rules h3 { font-size: 15px; margin: 4px 0; }
+.rules .gone::before { content: '! '; }
+.rules ul { margin: 0 0 10px; padding-left: 20px; }
+.rules li { margin: 4px 0; overflow-wrap: anywhere; }
+.rules .now { display: block; }
+.rules p { margin: 0; }
+.hunk { border: 1px solid var(--line); font: 13px/1.55 ui-monospace, Consolas, Menlo, monospace; }
+.hunk div { padding: 1px 10px; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 21px; }
+.hunk .cut { background: var(--gone); text-decoration: line-through; }
+.hunk .add { background: var(--new); }
+.hunk .gap { color: var(--soft); border-block: 1px solid var(--line); }
+#toast { position: fixed; left: 20px; right: 20px; bottom: 90px; margin: 0 auto; width: fit-content; max-width: 640px; background: var(--ink); color: var(--bg); padding: 12px 18px; border-radius: 6px; z-index: 5; }
+nav { display: flex; gap: 28px; padding: 0 32px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+nav button { flex: none; background: none; color: var(--soft); border-radius: 0; padding: 0; min-height: 48px; border-bottom: 3px solid transparent; }
+nav button[aria-selected=true] { color: var(--ink); border-color: var(--yellow); }
+input[type=date], input[type=time], input[type=number] { font: 600 15px/1.2 Manrope, system-ui, sans-serif; min-height: 40px; border: 1px solid var(--slate); border-radius: 6px; padding: 0 10px; background: var(--bg); color: var(--ink); }
+input[type=range] { appearance: none; width: 100%; height: 28px; margin: 0; background: none; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--slate); }
+input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--slate); }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 26px; height: 26px; margin-top: -10px; border-radius: 50%; border: 2px solid #101418; background: var(--yellow); }
+input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #101418; background: var(--yellow); }
+.est { display: inline-block; border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; font-size: 12px; line-height: 1.5; margin-left: 8px; vertical-align: 2px; }
+.halves { display: flex; gap: 3px; } .halves div { padding: 12px 16px; min-width: min-content; color: #fff; } .halves b { font-size: 20px; } .halves small { display: block; color: inherit; }
+.halves .visual { background: #005fd6; } .halves .startup { color: #101418; } .halves .reread { background: #46586a; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; margin-bottom: 12px; } .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; }
+.track { display: flex; gap: 2px; height: 12px; } .track i { background: var(--slate); min-width: 1px; }
+.chart { position: relative; } .chart svg { display: block; touch-action: pan-y; } .chart text { font: 12px Manrope, system-ui, sans-serif; fill: var(--soft); }
+.chart path { fill: none; stroke-width: 2; stroke-linejoin: round; } .chart .grid { stroke: var(--line); } .chart .cross { stroke: var(--slate); } .chart circle { stroke: var(--bg); stroke-width: 2; }
+.tip { position: absolute; top: -8px; max-width: 100%; background: var(--ink); color: var(--bg); font-size: 14px; border-radius: 6px; padding: 5px 10px; pointer-events: none; }
+code { font: 14px/1.5 ui-monospace, Consolas, Menlo, monospace; background: var(--panel); padding: 9px 12px; border-radius: 6px; overflow-wrap: anywhere; min-width: 0; }
+.track .s1, .legend .s1 { background: var(--s1); } .line-s1 { stroke: var(--s1); } .dot-s1 { fill: var(--s1); }
+.track .s2, .legend .s2 { background: var(--s2); } .line-s2 { stroke: var(--s2); } .dot-s2 { fill: var(--s2); }
+.track .s3, .legend .s3 { background: var(--s3); } .line-s3 { stroke: var(--s3); } .dot-s3 { fill: var(--s3); }
+.track .s4, .legend .s4 { background: var(--s4); } .line-s4 { stroke: var(--s4); } .dot-s4 { fill: var(--s4); }
+.track .s5, .legend .s5 { background: var(--s5); } .line-s5 { stroke: var(--s5); } .dot-s5 { fill: var(--s5); }
+.track .s6, .legend .s6 { background: var(--s6); } .line-s6 { stroke: var(--s6); } .dot-s6 { fill: var(--s6); }
+.track .s7, .legend .s7 { background: var(--s7); } .line-s7 { stroke: var(--s7); } .dot-s7 { fill: var(--s7); }
+.track .s8, .legend .s8 { background: var(--s8); } .line-s8 { stroke: var(--s8); } .dot-s8 { fill: var(--s8); }
+.track .others, .legend .others { background: var(--others); } .line-others { stroke: var(--others); } .dot-others { fill: var(--others); }
+/* On touch screens everything is big enough for a thumb. Phones zoom in on a select under 16px. */
+@media (pointer: coarse), (max-width: 600px) { select, button, input[type=date], input[type=time], input[type=number] { font-size: 16px; min-height: 48px; } input[type=range] { height: 44px; } summary { padding-block: 14px; } }
+@media (max-width: 600px) {
+  h1 { font-size: 28px; } h2 { font-size: 20px; }
+  nav { gap: 20px; padding: 0 20px; }
+  .item { grid-template-columns: 24px minmax(0, 1fr); }
+  .item .size { grid-column: 2; grid-row: auto; font-weight: 400; }
+  footer { padding: 12px 20px max(12px, env(safe-area-inset-bottom)); gap: 14px; } footer p { font-size: 14px; }
+  dialog { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; border: 0; border-radius: 0; padding: 20px; }
+  dialog .row button { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (forced-colors: active) { .bar i, .part i, .switch input, .switch input::before { forced-color-adjust: none; } }

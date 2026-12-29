@@ -1,0 +1,26 @@
+{
+  "description": "Saves a small daily summary of token use on this computer, warns you before an old conversation reloads, and updates the page on your own site if you set one up",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/tot.js", "record"], "async": true, "timeout": 900 }
+        ]
+      },
+      {
+        "matcher": "resume|fork",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/tot.js", "back"], "timeout": 10 }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/tot.js", "share", "send"], "async": true, "timeout": 60 }
+        ]
+      }
+    ]
+  }
+}
