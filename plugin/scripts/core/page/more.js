@@ -1,7 +1,7 @@
 'use strict';
 // The tabs, and what the Over time, Tools and Settings tabs show.
-const TABS = ['last', 'time', 'trim', 'tools', 'settings'], SPANS = [1, 2, 3, 4, 5, 6, 7, 14, 21, 28, 60, 90, 180, 270, 365], NAMED = { 1: '1 day', 7: '1 week', 28: '4 weeks', 90: '3 months', 365: '1 year' };
-const EMPTY = { time: 'This tab shows how your use and its cost add up over days.', trim: 'This tab lists what you could cut from the text that loads with every session.', tools: 'This tab checks connectors, repeated rules, skill descriptions and tickets in your project.' };
+const TABS = ['last', 'live', 'time', 'trim', 'tools', 'settings'], SPANS = [1, 2, 3, 4, 5, 6, 7, 14, 21, 28, 60, 90, 180, 270, 365], NAMED = { 1: '1 day', 7: '1 week', 28: '4 weeks', 90: '3 months', 365: '1 year' };
+const EMPTY = { live: 'This tab shows every session side by side, and where a project’s cost went.', time: 'This tab shows how your use and its cost add up over days.', trim: 'This tab lists what you could cut from the text that loads with every session.', tools: 'This tab checks connectors, repeated rules, skill descriptions and tickets in your project.' };
 const store = { get: k => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* private window */ } } };
 let tab = TABS.includes(store.get('tab')) ? store.get('tab') : 'last', time = null, range = null, tools = null, keeping = null, fresh = {}, sorting = null;
 const money = n => n > 0 && n < 0.01 ? '<$0.01' : `$${n.toFixed(2)}`, big = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} billion` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : num(n);
@@ -17,7 +17,7 @@ function showTab(t) {
   // These tabs have nothing to show before the first session.
   const none = data && !data.session ? EMPTY[t] : null; $('empty').hidden = !none; $('emptyNote').textContent = none ? `${none} Send Claude Code a message on this computer, and it fills in when Claude finishes.` : '';
   for (const x of TABS) { const on = x === t, b = $('tab-' + x); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $('p-' + x).hidden = !on || !!none; }
-  if (trims) total(); load();
+  if (trims) total(); if (t === 'live') drawView(); load();
 }
 for (const t of TABS) $('tab-' + t).addEventListener('click', () => showTab(t));
 document.querySelector('nav').addEventListener('keydown', e => {
@@ -27,7 +27,7 @@ document.querySelector('nav').addEventListener('keydown', e => {
 // A tab is read when it's opened, and again after a run or a change.
 function stale() { fresh = {}; load(); }
 async function load() {
-  const id = sid(), mark = id + (tab === 'time' ? JSON.stringify(range) : ''); if ((!id && tab !== 'settings') || fresh[tab] === (mark || 'none')) return;
+  const id = sid(), mark = id + (tab === 'time' ? JSON.stringify(range) : ''); if (tab === 'live' || (!id && tab !== 'settings') || fresh[tab] === (mark || 'none')) return;
   fresh[tab] = mark || 'none';
   try {
     if (tab === 'trim') await drawHabits();

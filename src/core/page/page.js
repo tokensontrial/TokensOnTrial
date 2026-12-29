@@ -50,7 +50,7 @@ async function refresh(force) {
   busy = true;
   try {
     const d = await ask('/data?session=' + encodeURIComponent(picked)), text = JSON.stringify(d) + picked + Math.floor(Date.now() / 6e4);
-    data = d; problem(''); follow();
+    data = d; problem(''); follow(); drawLive();
     // Redrawing only on a change keeps the keyboard focus where it is.
     if (force || text !== shown) { shown = text; const at = document.activeElement, n = at && at.closest && at.closest('.run') ? [...$('runs').children].indexOf(at.closest('.run')) : -1; draw(d); if (n >= 0 && $('runs').children[n]) $('runs').children[n].querySelector('summary').focus(); }
   } catch (e) { problem(e.message); }

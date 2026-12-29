@@ -5,7 +5,7 @@ const { stepCost, spanCost, sizeOf } = require('./prices'), { comeBack } = requi
 const { sessionsOf, helpersOf, runsOf, lead, latest, label } = require('./runs'), md = require('./markdown');
 const POINTS = 500, FILES = 15, SHOWN = 7, RELOADS = 50, BIG = 1000, LONG = 4000, RESULTS = 10;
 const BEFORE = [['files', 'CLAUDE.md, rules and memory'], ['skills', 'Skill descriptions'], ['connectors', 'Connectors'], ['agents', 'List of helper agents'], ['hooks', 'Text added by hooks'], ['own', 'Claude Code’s own instructions and tools']];
-const DURING = [['writing', 'Claude’s own writing'], ['code', 'Code, files and commands'], ['messages', 'Messages and notes'], ['apps', 'Connected apps'], ['web', 'Web pages'], ['browser', 'Browser and screenshots'], ['agents', 'Reports from helper agents'], ['summary', 'Summaries of shortened conversations']];
+const DURING = [['writing', 'Claude’s own writing'], ['docs', 'Markdown files Claude read'], ['tickets', 'Tickets'], ['code', 'Code, files and commands'], ['messages', 'Messages and notes'], ['apps', 'Connected apps'], ['web', 'Web pages'], ['browser', 'Browser and screenshots'], ['agents', 'Reports from helper agents'], ['summary', 'Summaries of shortened conversations']];
 
 // How big each part of the opening was. What isn't in the log is what's left.
 function openingOf(s, files) {
@@ -62,7 +62,7 @@ function longOf(results) {
   return { count: l.length, cost: l.reduce((n, r) => n + r.cost, 0), cheap: l.reduce((n, r) => n + r.cost * BIG / r.tokens, 0) };
 }
 
-function overview({ core, daily }, p, { from, to } = {}, now = Date.now()) {
+function overview({ core, daily }, p, { from, to, only } = {}, now = Date.now()) {
   const today = day(now), days = daily.days(p), known = Object.keys(days).sort();
   to = to && to < today ? to : today; from = from && from <= to ? from : dayBefore(to, 6);
   const count = Math.round((new Date(to + 'T12:00') - new Date(from + 'T12:00')) / 864e5) + 1, inside = t => { const d = day(t); return d >= from && d <= to; };
@@ -72,6 +72,7 @@ function overview({ core, daily }, p, { from, to } = {}, now = Date.now()) {
   const add = (side, k, i, n) => { if (n > 0) { const r = cost[side][k] = cost[side][k] || []; r[i] = (r[i] || 0) + n; } };
   let sum = 0; const unknown = [];
   for (const m of sessionsOf([p]).reverse()) {
+    if (only && m.id !== only) continue;
     const logs = [m.session, ...helpersOf([p], m.id)]; if (!logs.some(s => s.steps.some(x => inside(x.at)))) continue;
     const i = sessions.length, row = { name: m.name, at: m.session.steps[0].at, cost: 0, tokens: 0, helpers: logs.length - 1 }; sessions.push(row); chats.push({ name: m.name, session: m.session, helpers: logs.slice(1) });
     // In the order it happened, so the work of helpers is in the line where it was done.
@@ -103,7 +104,7 @@ function overview({ core, daily }, p, { from, to } = {}, now = Date.now()) {
   const names = big.map(i => ({ n: i + 1, ...sessions[i] })), rest = sessions.filter((_, i) => seat[i] < 0);
   if (rest.length) names.push({ others: rest.length, cost: rest.reduce((n, s) => n + s.cost, 0), tokens: rest.reduce((n, s) => n + s.tokens, 0) });
   const place = i => seat[i] < 0 ? big.length : seat[i], split = r => { const o = names.map(() => 0); r.forEach((n, i) => { o[place(i)] += n; }); return o; };
-  const rows = (side, list) => list.filter(([k]) => cost[side][k]).map(([k, name]) => ({ name, by: split(cost[side][k]) })).sort((a, b) => total(b.by) - total(a.by));
+  const rows = (side, list) => list.filter(([k]) => cost[side][k]).map(([k, name]) => ({ key: k, name, by: split(cost[side][k]) })).sort((a, b) => total(b.by) - total(a.by));
   const total = a => a.reduce((x, y) => x + y, 0), step = Math.max(1, Math.ceil(points.length / POINTS)), last = latest(sessionsOf([p])), runs = last ? lead(runsOf(last.session, helpersOf([p], last.id)).reverse()) : [];
   const line = points.filter((x, i) => i % step === 0 || x[3] || i === points.length - 1 || points[i + 1][0] !== x[0]).map(([i, c, t, mark, n]) => [place(i), +c.toFixed(4), t, mark, n]);
   results.sort((a, b) => b.cost - a.cost);

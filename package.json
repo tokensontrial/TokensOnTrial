@@ -14,7 +14,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test test/core.test.js test/plugin.test.js test/page.test.js test/suggest.test.js test/share.test.js test/overview.test.js test/rules.test.js test/review.test.js test/reloads.test.js test/settings.test.js test/trial.test.js test/habits.test.js test/fails.test.js test/wording.test.js test/safety.test.js test/accuracy.test.js test/examples.test.js test/unknown.test.js test/copies.test.js test/shared-ids.test.js",
+    "test": "node --test test/core.test.js test/plugin.test.js test/page.test.js test/suggest.test.js test/share.test.js test/overview.test.js test/rules.test.js test/review.test.js test/reloads.test.js test/settings.test.js test/trial.test.js test/habits.test.js test/fails.test.js test/wording.test.js test/safety.test.js test/accuracy.test.js test/examples.test.js test/unknown.test.js test/copies.test.js test/shared-ids.test.js test/live.test.js",
     "sync:plugin": "node scripts/sync-plugin.js"
   }
 }

@@ -3,6 +3,8 @@
 // and the copy on the person's own site both use it.
 const ABOUT = {
   last: 'What this shows: everything this run sent to Claude and got back, split by what it was for. The whole bar is the run’s total. A wide yellow part means a lot loads before Claude starts. A wide gray part means a long conversation.',
+  now: 'What this shows: every session on this computer that did something in the minutes you picked, including its helper agents. The small bars are its tokens over that time, all on the same scale. “Working” can also mean that Claude is waiting for you to say yes to something. Sessions that run in the cloud aren’t here, because their logs aren’t on this computer.',
+  where: 'What this shows: what one project’s cost went to (estimated). It goes by cost and not by raw tokens, because text that is sent again costs far less than new text. Everything Claude reads is sent again at each later step, so a file read early costs more. Files that Claude printed with a command count as commands.',
   earlier: 'What this shows: earlier runs, newest first, each split in the same colors. Every bar is the same length, so compare the numbers on the right to see which run was bigger. Open one for its details.',
   share1: 'What this shows: how your cost splits between what loads at startup and the work itself. Startup content is sent again at every step, so trimming it takes tokens off every step too. No test has shown yet that this lowers the price of a short session. Screenshots and browser use get their own block when they add up.',
   running: 'What this shows: your cost adding up, step by step. A steep part is where money went fast. Dots mark where a session started, was sent again in full, or was shortened. Point at the line to read any step.',

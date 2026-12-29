@@ -19,7 +19,7 @@ Then close Claude Code and open it again. You need [Node.js](https://nodejs.org)
 
 ## Start here
 
-Type `/tokens-on-trial:stats-page`. A page opens on your computer that breaks down your last run, with tabs for use over time, trims and settings.
+Type `/tokens-on-trial:stats-page`. A page opens on your computer that breaks down your last run, with tabs for all your sessions side by side, use over time, trims and settings.
 
 Two more to try first:
 

@@ -2,10 +2,10 @@
 // The stats page. A small server that answers only this computer, and only
 // someone who has the key from the link. It stops by itself when unused.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
-const { writeFile } = require('./history'), { runsOf, stepsOf, sessionsOf, helpersOf, lead, latest } = require('./runs'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview } = require('./overview'), { Tools } = require('./tools'), { HABITS } = require('./habits'), { failedRun } = require('./fails');
+const { writeFile } = require('./history'), { runsOf, stepsOf, sessionsOf, helpersOf, lead, latest } = require('./runs'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview } = require('./overview'), { Tools } = require('./tools'), { HABITS } = require('./habits'), { failedRun } = require('./fails'), { live, WINDOWS } = require('./live');
 const { PLACES } = require('./tickets'), { system } = require('./program');
 const PORT = 47821, IDLE = 30 * 60e3, HOST = '127.0.0.1', ASSETS = __dirname;
-const FILES = { '/': ['page/index.html', 'text/html'], '/more.js': ['page/more.js', 'text/javascript'], '/view.js': ['page/view.js', 'text/javascript'], '/page.js': ['page/page.js', 'text/javascript'], '/page.css': ['page/page.css', 'text/css'],
+const FILES = { '/': ['page/index.html', 'text/html'], '/more.js': ['page/more.js', 'text/javascript'], '/live.js': ['page/live.js', 'text/javascript'], '/view.js': ['page/view.js', 'text/javascript'], '/page.js': ['page/page.js', 'text/javascript'], '/page.css': ['page/page.css', 'text/css'],
   '/about.js': ['page/about.js', 'text/javascript'], '/look.css': ['look/look.css', 'text/css'], '/manrope.woff2': ['look/manrope.woff2', 'font/woff2'],
   '/tot-logo.svg': ['look/tot-logo.svg', 'image/svg+xml'], '/tot-icon.svg': ['look/tot-icon.svg', 'image/svg+xml'] };
 const stateFile = home => path.join(home, 'page.json');
@@ -23,10 +23,16 @@ function setBreakdown(daily, { session, on }) {
   daily.set({ breakdown: b });
 }
 
+// Each project by the session that stands for it, as the page never names a folder.
+function projectsOf(all) {
+  const out = new Map(); for (const s of all) if (!out.has(s.project)) out.set(s.project, { id: crypto.createHash('sha256').update(s.project.key).digest('hex').slice(0, 12), name: s.project.name, session: s.id, last: s.last });
+  return [...out.values()].slice(0, 50);
+}
+
 function report({ core, daily }, want) {
   const b = breakdown(daily), all = sessionsOf(core.projects), pick = all.find(s => s.id === want) || latest(all);
   const on = s => !b.off.includes(s.id);
-  const out = { every: b.on, sessions: all.slice(0, 50).map(s => ({ id: s.id, name: s.name, project: s.project.name, last: s.last })), session: null };
+  const out = { every: b.on, sessions: all.slice(0, 50).map(s => ({ id: s.id, name: s.name, project: s.project.name, last: s.last })), projects: projectsOf(all), session: null };
   if (!pick) return out;
   out.session = { id: pick.id, name: pick.name, last: pick.last, project: pick.project.name, on: on(pick), runs: null };
   if (!b.on || !on(pick)) return out;
@@ -52,7 +58,8 @@ function create({ core, daily, key, exec, machine, onUse = () => {}, onStop = ()
   const get = {
     '/data': q => ({ ...report({ core, daily }, q.get('session')), check: suggest.job, comeBack: daily.settings().comeBack !== false, share: share.status() }),
     '/steps': q => stepsOf(pickOf(q.get('session')).session, Number(q.get('at'))),
-    '/time': q => { const from = q.get('from'), to = q.get('to'); need(isDay(from) && isDay(to)); return overview({ core, daily }, pickOf(q.get('session')).project, { from, to }); },
+    '/time': q => { const from = q.get('from'), to = q.get('to'); need(isDay(from) && isDay(to)); const s = pickOf(q.get('session')); return overview({ core, daily }, s.project, { from, to, only: q.get('only') === '1' ? s.id : undefined }); },
+    '/live': q => { const minutes = Number(q.get('minutes') || 10), b = breakdown(daily); need(WINDOWS.includes(minutes)); return live(core.projects, { minutes, want: q.get('session'), off: s => !b.on || b.off.includes(s.id) }); },
     '/replay': q => suggest.replay(pickOf(q.get('session')).project),
     '/habits': q => suggest.habits(pickOf(q.get('session')).project),
     '/tools': q => tools.list(pickOf(q.get('session')).project),

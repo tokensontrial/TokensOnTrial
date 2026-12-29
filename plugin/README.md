@@ -17,7 +17,7 @@ To update later, type `/plugin marketplace update tokensontrial`, then `/plugin 
 
 ## Start here
 
-Type `/tokens-on-trial:stats-page`. A page opens that shows what your last run used, with tabs for use over time, trims and settings. Opening it takes one short run.
+Type `/tokens-on-trial:stats-page`. A page opens that shows what your last run used, with tabs for all your sessions side by side, use over time, trims and settings. Opening it takes one short run.
 
 ## All the commands
 
