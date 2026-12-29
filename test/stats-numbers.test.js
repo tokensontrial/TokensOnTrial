@@ -74,3 +74,8 @@ test('a habit’s rule is announced at the size the file really grows by', async
   await x.core.load(); const c = habits.plan(x, x.core.projects.find(p => p.root === x.root), ['small-chats']), [f] = c.list;
   assert.equal(c.adds, Math.round((f.after.length - (f.before || '').length) / 3.5));
 });
+
+test('a run that starts with pasted text is named by the words, not by the marks around them', async () => {
+  const { s } = await open([say('<pasted_content id="a8c4">\nHere is the plan.\n</pasted_content id="a8c4">\nRead it.'), reply(0, START, 10)]);
+  assert.equal(runsOf(s)[0].text, 'Here is the plan. Read it.');
+});

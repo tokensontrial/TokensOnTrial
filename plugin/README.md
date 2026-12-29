@@ -13,7 +13,7 @@ Type these two lines in Claude Code, one at a time:
 
 Then close Claude Code and open it again. It needs [Node.js](https://nodejs.org) 20 or later.
 
-To update later, type `/plugin marketplace update tokensontrial`, then `/plugin update tokens-on-trial@tokensontrial`, and open Claude Code again.
+To update later, type `/plugin marketplace update tokensontrial`. To get updates by themselves, type `/plugin`, open Marketplaces, choose tokensontrial, then turn on auto-update, close Claude Code and open it again. It’s off unless you turn it on.
 
 ## Start here
 

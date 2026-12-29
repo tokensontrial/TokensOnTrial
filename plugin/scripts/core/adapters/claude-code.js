@@ -88,7 +88,7 @@ function wordsOf(r) {
   if (Array.isArray(c) && c.some(x => x && x.type === 'tool_result')) return null;
   const t = typeof c === 'string' ? c : text(Array.isArray(c) ? c.map(x => x && x.type === 'text' ? x.text : '') : ''), cmd = /<command-name>\/?([^<\s]+)<\/command-name>/.exec(t);
   const args = cmd && /<command-args>([^<]*)<\/command-args>/.exec(t);
-  const app = fromApp(t); return (app !== null ? app : cmd ? `/${cmd[1]} ${args ? args[1] : ''}` : t.replace(/<(system-reminder|local-command-[a-z]+|ide_[a-z_]+|task-notification)>[\s\S]*?<\/\1>/g, ' ')).trim();
+  const app = fromApp(t); return (app !== null ? app : cmd ? `/${cmd[1]} ${args ? args[1] : ''}` : t.replace(/<(system-reminder|local-command-[a-z]+|ide_[a-z_]+|task-notification)>[\s\S]*?<\/\1>/g, ' ').replace(/<\/?pasted_content\b[^>]*>/g, ' ')).trim();
 }
 // The first of them, so a run can be recognised.
 function asked(r) {
