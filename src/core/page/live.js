@@ -1,9 +1,9 @@
 'use strict';
 // The Live tab. One switch picks between every session right now, side by side,
-// and where one project's cost went.
+// where one project's cost went, and the chats that ran in the cloud.
 const keep = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private window */ } } };
-let view = keep.get('view') === 'where' ? 'where' : 'now', minutes = [10, 30, 60].includes(+keep.get('minutes')) ? +keep.get('minutes') : 10, days = [1, 7, 30].includes(+keep.get('days')) ? +keep.get('days') : 7;
-let project = '', stream = '', oneAt = '', nowData = null, liveBusy = false, whereAt = '';
+let view = ['where', 'cloud'].includes(keep.get('view')) ? keep.get('view') : 'now', minutes = [10, 30, 60].includes(+keep.get('minutes')) ? +keep.get('minutes') : 10, days = [1, 7, 30].includes(+keep.get('days')) ? +keep.get('days') : 7;
+let project = '', stream = '', oneAt = '', chat = '', cloudAt = '', cloudData = null, nowData = null, liveBusy = false, whereAt = '';
 // A session keeps its color while the order changes.
 const seats = new Map();
 function seatOf(id, ids) {
@@ -68,21 +68,38 @@ const GROUPS = [
   ['s8', 'Apps, web and helper reports', 'What came back from connected apps, web pages and helper agents', ['apps', 'web', 'agents:during']],
   ['others', 'Messages and the rest', 'Your messages, summaries, and use the logs don’t explain', ['messages', 'summary', 'unknown']],
 ];
+const groupsOf = sums => GROUPS.map(([color, name, note, keys]) => ({ color, name, note, n: keys.reduce((a, k) => a + (sums[k] || 0), 0) })).filter(r => r.n > 0).sort((a, b) => b.n - a.n);
+const barAndRows = (rows, all) => make('div', '', colored(rows.map(r => [r.color, r.n, `${r.name}: ${pct(r.n, all)}`]), 'track whole tall'), make('div', '', ...rows.map(r => make('div', 'part', make('i', r.color), make('span', '', r.name), make('span', 'n', money(r.n)), make('span', 'share', pct(r.n, all)), make('small', '', r.note)))));
 function drawWhere(d, to = 'whereBody', since) {
   const sums = {}, add = (k, r) => { sums[k] = (sums[k] || 0) + r.by.reduce((a, b) => a + b, 0); };
   for (const r of d.before) add(r.key === 'agents' ? 'agents:before' : r.key, r); for (const r of d.during) add(r.key === 'agents' ? 'agents:during' : r.key, r); for (const r of d.unknown) add('unknown', r);
-  const rows = GROUPS.map(([color, name, note, keys]) => ({ color, name, note, n: keys.reduce((a, k) => a + (sums[k] || 0), 0) })).filter(r => r.n > 0).sort((a, b) => b.n - a.n), all = rows.reduce((a, r) => a + r.n, 0);
-  $(to).replaceChildren(...(all ? [make(since ? 'h2' : 'h1', '', `${pct(rows[0].n, all)} went to ${rows[0].name.replace(/^./, c => c.toLowerCase()).replace('claude', 'Claude')}`), make('p', since ? 'soft' : 'lead', since ? `This stream cost about ${money(all)} since it started, at list price.` : `${d.project} cost about ${money(all)} ${d.days === 1 ? 'today' : `in ${d.days} days`}, at list price.`), colored(rows.map(r => [r.color, r.n, `${r.name}: ${pct(r.n, all)}`]), 'track whole tall'),
-    make('div', '', ...rows.map(r => make('div', 'part', make('i', r.color), make('span', '', r.name), make('span', 'n', money(r.n)), make('span', 'share', pct(r.n, all)), make('small', '', r.note)))),
+  const rows = groupsOf(sums), all = rows.reduce((a, r) => a + r.n, 0);
+  $(to).replaceChildren(...(all ? [make(since ? 'h2' : 'h1', '', `${pct(rows[0].n, all)} went to ${rows[0].name.replace(/^./, c => c.toLowerCase()).replace('claude', 'Claude')}`), make('p', since ? 'soft' : 'lead', since ? `This stream cost about ${money(all)} since it started, at list price.` : `${d.project} cost about ${money(all)} ${d.days === 1 ? 'today' : `in ${d.days} days`}, at list price.`), barAndRows(rows, all),
     ...(d.files.length ? [make('h3', '', 'Files that added the most tokens'), ...sizes(d.files.slice(0, 5).map(f => [f.path, f.tokens, f]), ([, , f]) => `Read ${f.times === 1 ? 'once' : `${num(f.times)} times`}`)] : [])]
     : since ? [make('p', 'soft', 'No breakdown for this stream, because its model has no known price.')] : [make('h1', '', 'Nothing in these days'), make('p', 'soft', 'Pick more days or another project.')]));
 }
 
+// Every cloud chat together, or one of them.
+const PART_OF = { 'agents-before': 'agents:before', 'agents-during': 'agents:during' };
+function drawCloud() {
+  const all = cloudData.chats; if (!all.some(c => c.id === chat)) chat = ''; $('cloudPick').hidden = !all.length;
+  const nameOf = c => `${c.project}, ${when(c.last)}`;
+  $('whichChat').replaceChildren(...[['', 'All combined'], ...all.map(c => [c.id, nameOf(c)])].map(([v, t]) => { const o = make('option', '', t); o.value = v; return o; })); $('whichChat').value = chat;
+  if (!all.length) return $('cloudBody').replaceChildren(make('h1', '', 'No cloud chats yet'), make('p', 'soft', cloudData.repo ? cloudData.error ? `The last pull didn’t work: ${cloudData.error}` : 'Add your private repository to a cloud chat. Its numbers show up here after the next reply.' : 'Connect a private repository first. Cloud chats leave their numbers there, and this page brings them here.'), ...(cloudData.repo ? [] : [button('Set it up', () => { showTab('settings'); $('mailRepo').focus(); $('mailbox').scrollIntoView({ block: 'start' }); })]));
+  const list = chat ? all.filter(c => c.id === chat) : all, sums = {}, add = (a, k) => list.reduce((n, c) => n + (c[k] || 0), a); for (const c of list) for (const k in c.parts) { const to = PART_OF[k] || k; sums[to] = (sums[to] || 0) + c.parts[k]; }
+  const rows = groupsOf(sums), whole = rows.reduce((n, r) => n + r.n, 0), odd = list.filter(c => c.cost === null).length;
+  $('cloudBody').replaceChildren(make('h1', '', `${big(add(0, 'tokens'))} tokens in ${chat ? 'this chat' : many(list.length, 'cloud chat')}`), make('p', 'lead', `About ${money(whole)} at list price${odd ? `, without the parts whose model has no known price` : ''}.`), ...(cloudData.error ? [make('p', 'wrong', `The last pull didn’t work, so newer chats may be missing: ${cloudData.error}`)] : []),
+    ...(whole ? [barAndRows(rows, whole)] : []),
+    ...(chat ? [line('Started', when(list[0].began)), line('Last reply', when(list[0].last)), line('Messages from you', num(list[0].runs)), line('Steps', num(list[0].steps)), line('Helper agents', num(list[0].helpers))]
+      : [make('h3', '', 'Chats, newest first'), folded(all, 8, c => { const go = button('Focus on this one', () => { chat = c.id; drawCloud(); $('whichChat').focus(); }); return make('div', 'line pickable', make('div', '', make('div', '', c.project), make('small', '', `${when(c.last)}. ${big(c.tokens)} tokens, ${c.cost === null ? 'no price known' : money(c.cost)}`)), go); })]));
+}
+
 async function drawLive() {
-  if (tab !== 'live' || !data || !data.session || liveBusy) return; liveBusy = true;
+  if (tab !== 'live' || !data || (!data.session && view !== 'cloud') || liveBusy) return; liveBusy = true;
   const asked = `${view} ${minutes} ${days} ${stream} ${project}`;
   try {
-    if (view === 'now') {
+    if (view === 'cloud') { const c = await ask('/cloud'), text = JSON.stringify(c) + Math.floor(Date.now() / 6e4); if (view === 'cloud' && text !== cloudAt) { cloudAt = text; cloudData = c; drawCloud(); } }
+    else if (view === 'now') {
       const d = await ask(`/live?minutes=${minutes}&session=${encodeURIComponent(stream)}`); if (asked === `${view} ${minutes} ${days} ${stream} ${project}`) drawNow(d);
       const s = d.sessions.find(x => x.id === stream), stamp = s && `${s.id} ${s.last}`;
       if (s && stamp !== oneAt) { const w = await ask(`/time?only=1&session=${encodeURIComponent(s.id)}&from=${iso(new Date(s.began))}&to=${iso(new Date())}`); if (stream === s.id) { oneAt = stamp; drawWhere(w, 'one', true); } }
@@ -97,11 +114,12 @@ async function drawLive() {
   liveBusy = false; if (asked.split(' ').slice(0, 4).join(' ') !== `${view} ${minutes} ${days} ${stream}`) drawLive();
 }
 function drawView() {
-  for (const v of ['now', 'where']) { $('v-' + v).hidden = v !== view; $('view-' + v).checked = v === view; }
-  $('minutes').value = minutes; $('days1').value = days; drawLive();
+  for (const v of ['now', 'where', 'cloud']) { $('v-' + v).hidden = v !== view; $('view-' + v).checked = v === view; }
+  $('minutes').value = minutes; $('days1').value = days; cloudAt = ''; drawLive();
 }
-for (const v of ['now', 'where']) $('view-' + v).addEventListener('change', () => { view = v; keep.set('view', v); drawView(); });
+for (const v of ['now', 'where', 'cloud']) $('view-' + v).addEventListener('change', () => { view = v; keep.set('view', v); drawView(); });
 $('stream').addEventListener('change', e => focusOn(e.target.value));
+$('whichChat').addEventListener('change', e => { chat = e.target.value; drawCloud(); });
 $('minutes').addEventListener('change', e => { minutes = +e.target.value; keep.set('minutes', minutes); drawLive(); });
 $('days1').addEventListener('change', e => { days = +e.target.value; keep.set('days', days); drawLive(); });
 $('whichProject').addEventListener('change', e => { project = e.target.value; drawLive(); });

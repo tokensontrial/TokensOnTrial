@@ -23,7 +23,7 @@ function draw(d) {
     $('hereNote').textContent = d.every ? `${s.project}: ${s.name}` : 'Turn on “Every session” first.';
   }
   drawRuns((runs || []).slice(1), limit, titleOf, x => s.id + x.at, open);
-  $('liveOn').checked = d.live; $('update').hidden = d.live; $('updated').textContent = d.live ? '' : d.saved ? `Last saved ${when(d.saved)}` : 'Not saved yet';
+  $('liveOn').checked = d.live; $('update').hidden = d.live && !d.mailbox; drawMailbox(d.mailbox); $('updated').textContent = d.live ? '' : d.saved ? `Last saved ${when(d.saved)}` : 'Not saved yet';
   $('comeBack').checked = d.comeBack; drawShare(d.share);
   $('how').hidden = false; showTab(tab);
 }
@@ -38,6 +38,10 @@ function drawShare(s) {
   $('share').disabled = !s; $('share').checked = !!(s && s.on);
   $('shareNote').textContent = !s ? 'Puts your numbers on your own website, with no messages or project names. To set it up, type /tokens-on-trial:share-stats in Claude Code.'
     : s.error && s.on ? `The last update didn’t go through: ${s.error}` : s.on ? `Updates after your runs, at most every 10 minutes.${s.sent ? ` Last sent ${when(s.sent)}.` : ''}` : 'Updates are off. The last numbers sent are still online.';
+}
+function drawMailbox(m) {
+  if (document.activeElement !== $('mailRepo')) $('mailRepo').value = m ? m.repo : ''; $('mailRepo').disabled = !!m; $('mailSave').hidden = !!m; $('mailOff').hidden = !m;
+  $('mailNote').textContent = !m ? 'Make a new private one on GitHub, then paste its address. It uses the git sign-in already on this computer.' : m.error ? `The last pull didn’t work: ${m.error}` : `Connected${m.pulled ? `, last pulled ${when(m.pulled)}` : ''}. Add this repository to each cloud chat you want counted. The numbers are kept in ${m.folder}`;
 }
 const problem = t => { $('problem').hidden = !t; $('problem').textContent = t || ''; };
 async function ask(where, body) {
@@ -185,7 +189,9 @@ $('here').addEventListener('change', e => flip({ session: data.session.id, on: e
 $('every').addEventListener('change', e => flip({ on: e.target.checked }));
 $('more').addEventListener('click', () => { limit += 15; draw(data); });
 $('liveOn').addEventListener('change', async e => { try { await ask('/live/set', { on: e.target.checked }); } catch (x) { problem(x.message); } refresh(true); });
-$('updateNow').addEventListener('click', () => press($('updateNow'), async () => { await ask('/update', {}); whereAt = oneAt = ''; stale(); await refresh(true); toast('Up to date.'); }));
+$('mailSave').addEventListener('click', () => press($('mailSave'), async () => { await ask('/mailbox', { repo: $('mailRepo').value.trim() }); cloudAt = ''; await refresh(true); toast('Connected.'); }));
+$('mailOff').addEventListener('click', () => press($('mailOff'), async () => { await ask('/mailbox', { repo: null }); cloudAt = ''; await refresh(true); toast('Disconnected. Numbers already on this computer stay.'); }));
+$('updateNow').addEventListener('click', () => press($('updateNow'), async () => { await ask('/update', {}); whereAt = oneAt = cloudAt = ''; stale(); await refresh(true); toast(data && data.mailbox && data.mailbox.error ? `This computer is up to date, but the cloud chats didn’t come in: ${data.mailbox.error}` : 'Up to date.'); }));
 // With Live off the page stands still, except while Claude is looking for trims.
 const moves = () => !data || data.live || !!(data.check && data.check.running);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && moves()) refresh(); });

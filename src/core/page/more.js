@@ -15,7 +15,7 @@ const inProject = x => `session=${encodeURIComponent(sid())}${x || ''}`;
 function showTab(t) {
   tab = t; store.set('tab', t);
   // These tabs have nothing to show before the first session.
-  const none = data && !data.session ? EMPTY[t] : null; $('empty').hidden = !none; $('emptyNote').textContent = none ? `${none} Send Claude Code a message on this computer, and it fills in when Claude finishes.` : '';
+  const none = data && !data.session && !(t === 'live' && data.mailbox) ? EMPTY[t] : null; $('empty').hidden = !none; $('emptyNote').textContent = none ? `${none} Send Claude Code a message on this computer, and it fills in when Claude finishes.` : '';
   for (const x of TABS) { const on = x === t, b = $('tab-' + x); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $('p-' + x).hidden = !on || !!none; }
   if (trims) total(); if (t === 'live') drawView(); load();
 }
