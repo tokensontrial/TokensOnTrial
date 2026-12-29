@@ -97,6 +97,14 @@ function kindOf(tool) {
   if (!tool.startsWith('mcp__')) return /^Web/.test(tool) ? 'web' : /^(Agent|Task)$/.test(tool) ? 'agents' : 'code';
   return /chrome|browser|playwright|puppeteer|computer-use/i.test(tool) ? 'browser' : 'apps';
 }
+// Documents and tickets are told apart from code, as they are what a project
+// can most easily cut. Only a plain read counts, not a file printed by a command.
+const TICKETS = /(^|[\\/_.-])(tickets?|issues?|backlog|todos?|tasks?)([\\/_.-]|$)/i, ISSUES = /(^|_)(issues?|tickets?)(_|$)/i;
+function kindOfUse(use) {
+  if (use.file && /\.(md|mdx|markdown)$/i.test(use.file)) return TICKETS.test(use.near) ? 'tickets' : 'docs';
+  const own = /^mcp__.+?__(.+)$/.exec(use.name); if (own && ISSUES.test(own[1])) return 'tickets';
+  return use.name === 'Bash' && /^gh issue (view|list)\b/.test(use.what) ? 'tickets' : kindOf(use.name);
+}
 // About how many tokens a result takes. A picture has no text, so it gets a typical size.
 const PICTURE = 1500;
 const weigh = c => typeof c === 'string' ? c.length / 4 : Array.isArray(c) ? c.reduce((n, x) => n + (!x ? 0 : x.type === 'image' ? PICTURE : typeof x.text === 'string' ? x.text.length / 4 : 0), 0) : 0;
@@ -206,7 +214,7 @@ async function readLog(file) {
       const results = Array.isArray(m.content) ? m.content.filter(c => c && c.type === 'tool_result' && !counted.has(c.tool_use_id)) : [];
       for (const c of results) {
         const use = called.get(c.tool_use_id), n = weigh(c.content); counted.add(c.tool_use_id);
-        hold(Array.isArray(c.content) && c.content.some(x => x && x.type === 'image') ? 'browser' : use ? kindOf(use.name) : 'code', n);
+        hold(Array.isArray(c.content) && c.content.some(x => x && x.type === 'image') ? 'browser' : use ? kindOfUse(use) : 'code', n);
         const pictures = Array.isArray(c.content) ? c.content.filter(x => x && x.type === 'image').length : 0;
         if (n >= 1) got.push({ tool: use ? use.name : '', what: use ? use.what : '', tokens: Math.round(n), pictures });
         const job = use && jobs.get(c.tool_use_id), end = r.toolUseResult; if (job) { if (c.is_error) job.failed = { status: 'failed', at: Date.parse(r.timestamp) || 0, text: text(c.content) }; job.agent = (end && end.agentId) || (/to: '(a[0-9a-f]{8,})'/.exec(text(c.content)) || [])[1] || null; }
@@ -224,7 +232,7 @@ async function readLog(file) {
       if (c && c.type === 'tool_use' && c.name === 'Skill' && c.input) log.skills.push(String(c.input.skill || c.input.command || '').replace(/^\//, ''));
     const made = [];
     for (const c of Array.isArray(m.content) ? m.content : []) {
-      if (c && c.type === 'tool_use') { made.push([c.id, { name: c.name, job: jobOf(String(c.name), c.input) }]); called.set(c.id, { name: String(c.name), what: whatOf(c.input), file: c.name === 'Read' && c.input && typeof c.input.file_path === 'string' ? c.input.file_path : null }); }
+      if (c && c.type === 'tool_use') { made.push([c.id, { name: c.name, job: jobOf(String(c.name), c.input) }]); called.set(c.id, { name: String(c.name), what: whatOf(c.input), file: c.name === 'Read' && c.input && typeof c.input.file_path === 'string' ? c.input.file_path : null, near: c.input && typeof c.input.file_path === 'string' ? c.input.file_path.split(/[\\/]/).slice(-2).join('/') : '' }); }
       if (c && c.type === 'tool_use' && /^(Agent|Task)$/.test(c.name) && !jobs.has(c.id)) { const i = c.input || {}; jobs.set(c.id, { id: c.id, sentAt: Date.parse(r.timestamp) || 0, at: Date.parse(r.timestamp) || 0, what: whatOf(i), prompt: text(i.prompt).trim(), failed: null, agent: null }); log.sent.push(jobs.get(c.id)); }
       if (!c || c.type !== 'tool_use' || uses.has(c.id)) continue;
       const reads = RESOURCES.has(c.name) && c.input && typeof c.input.server === 'string' && c.input.server;

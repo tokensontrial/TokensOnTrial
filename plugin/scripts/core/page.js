@@ -2,10 +2,10 @@
 // The stats page. A small server that answers only this computer, and only
 // someone who has the key from the link. It stops by itself when unused.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
-const { writeFile } = require('./history'), { runsOf, stepsOf, sessionsOf, helpersOf, lead, latest } = require('./runs'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview } = require('./overview'), { Tools } = require('./tools'), { HABITS } = require('./habits'), { failedRun } = require('./fails');
+const { writeFile } = require('./history'), { runsOf, stepsOf, sessionsOf, helpersOf, lead, latest } = require('./runs'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview } = require('./overview'), { Tools } = require('./tools'), { HABITS } = require('./habits'), { failedRun } = require('./fails'), { live, WINDOWS } = require('./live'), { Mailbox } = require('./mailbox');
 const { PLACES } = require('./tickets'), { system } = require('./program');
 const PORT = 47821, IDLE = 30 * 60e3, HOST = '127.0.0.1', ASSETS = __dirname;
-const FILES = { '/': ['page/index.html', 'text/html'], '/more.js': ['page/more.js', 'text/javascript'], '/view.js': ['page/view.js', 'text/javascript'], '/page.js': ['page/page.js', 'text/javascript'], '/page.css': ['page/page.css', 'text/css'],
+const FILES = { '/': ['page/index.html', 'text/html'], '/more.js': ['page/more.js', 'text/javascript'], '/live.js': ['page/live.js', 'text/javascript'], '/view.js': ['page/view.js', 'text/javascript'], '/page.js': ['page/page.js', 'text/javascript'], '/page.css': ['page/page.css', 'text/css'],
   '/about.js': ['page/about.js', 'text/javascript'], '/look.css': ['look/look.css', 'text/css'], '/manrope.woff2': ['look/manrope.woff2', 'font/woff2'],
   '/tot-logo.svg': ['look/tot-logo.svg', 'image/svg+xml'], '/tot-icon.svg': ['look/tot-icon.svg', 'image/svg+xml'] };
 const stateFile = home => path.join(home, 'page.json');
@@ -23,10 +23,16 @@ function setBreakdown(daily, { session, on }) {
   daily.set({ breakdown: b });
 }
 
+// Each project by the session that stands for it, as the page never names a folder.
+function projectsOf(all) {
+  const out = new Map(); for (const s of all) if (!out.has(s.project)) out.set(s.project, { id: crypto.createHash('sha256').update(s.project.key).digest('hex').slice(0, 12), name: s.project.name, session: s.id, last: s.last });
+  return [...out.values()].slice(0, 50);
+}
+
 function report({ core, daily }, want) {
   const b = breakdown(daily), all = sessionsOf(core.projects), pick = all.find(s => s.id === want) || latest(all);
   const on = s => !b.off.includes(s.id);
-  const out = { every: b.on, sessions: all.slice(0, 50).map(s => ({ id: s.id, name: s.name, project: s.project.name, last: s.last })), session: null };
+  const out = { live: daily.live(), saved: daily.read().saved, every: b.on, sessions: all.slice(0, 50).map(s => ({ id: s.id, name: s.name, project: s.project.name, last: s.last })), projects: projectsOf(all), session: null };
   if (!pick) return out;
   out.session = { id: pick.id, name: pick.name, last: pick.last, project: pick.project.name, on: on(pick), runs: null };
   if (!b.on || !on(pick)) return out;
@@ -38,7 +44,7 @@ function report({ core, daily }, want) {
   return out;
 }
 
-function create({ core, daily, key, exec, machine, onUse = () => {}, onStop = () => {} }) {
+function create({ core, daily, key, mailbox = new Mailbox({ core, daily }), exec, machine, onUse = () => {}, onStop = () => {} }) {
   let loading = null, ready = 0;
   const suggest = new Suggest({ core, daily }), share = new Share({ core, daily }), tools = new Tools({ core, daily, exec, machine });
   const isDay = v => v === null || /^\d{4}-\d\d-\d\d$/.test(v), isId = v => typeof v === 'string' && /^[0-9a-f]{12}$/.test(v);
@@ -50,19 +56,25 @@ function create({ core, daily, key, exec, machine, onUse = () => {}, onStop = ()
   const isIds = v => Array.isArray(v) && v.length > 0 && v.length <= 500 && v.every(i => /^[0-9a-f]{12}$/.test(i));
   const need = (ok, v) => { if (!ok) throw Object.assign(new Error('That request isn’t valid.'), { code: 400 }); return v; };
   const get = {
-    '/data': q => ({ ...report({ core, daily }, q.get('session')), check: suggest.job, comeBack: daily.settings().comeBack !== false, share: share.status() }),
+    '/data': q => ({ ...report({ core, daily }, q.get('session')), check: suggest.job, comeBack: daily.settings().comeBack !== false, share: share.status(), mailbox: mailbox.status() }),
     '/steps': q => stepsOf(pickOf(q.get('session')).session, Number(q.get('at'))),
-    '/time': q => { const from = q.get('from'), to = q.get('to'); need(isDay(from) && isDay(to)); return overview({ core, daily }, pickOf(q.get('session')).project, { from, to }); },
+    '/time': q => { const from = q.get('from'), to = q.get('to'); need(isDay(from) && isDay(to)); const s = pickOf(q.get('session')); return overview({ core, daily }, s.project, { from, to, only: q.get('only') === '1' ? s.id : undefined }); },
+    '/live': q => { const minutes = Number(q.get('minutes') || 10), b = breakdown(daily); need(WINDOWS.includes(minutes)); return live(core.projects, { minutes, want: q.get('session'), off: s => !b.on || b.off.includes(s.id) }); },
+    '/cloud': () => { if (daily.live()) mailbox.pull(); return { ...mailbox.status(), chats: mailbox.chats() }; },
     '/replay': q => suggest.replay(pickOf(q.get('session')).project),
     '/habits': q => suggest.habits(pickOf(q.get('session')).project),
     '/tools': q => tools.list(pickOf(q.get('session')).project),
     '/tickets': q => tools.ticketList(pickOf(q.get('session')).project, need(isId(q.get('file')), q.get('file'))),
+    '/still': () => ({ ok: true }), // keeps the page's server running while the page stands still
     '/keeping': () => tools.keeping(),
     '/suggest': q => ({ ...suggest.list(pickOf(q.get('session')).project), history: suggest.history() }),
   };
   const post = {
     '/switch': v => { need(typeof v.on === 'boolean' && (v.session === undefined || /^[\w-]{1,100}$/.test(v.session))); setBreakdown(daily, v); },
     '/checks': v => { need((v.when === undefined || WHEN.includes(v.when)) && (v.claude === undefined || typeof v.claude === 'boolean')); suggest.set({ ...(v.when && { when: v.when }), ...(v.claude !== undefined && { claude: v.claude }) }); },
+    '/live/set': v => { need(typeof v.on === 'boolean'); daily.set({ live: v.on }); },
+    '/update': async () => { daily.save(core.projects); await mailbox.pull(true); },
+    '/mailbox': async v => { need(v.repo === null || (typeof v.repo === 'string' && v.repo.length < 500)); if (v.repo === null) await mailbox.disconnect(); else await mailbox.connect(v.repo); },
     '/comeback': v => { need(typeof v.on === 'boolean'); daily.set({ comeBack: v.on }); },
     '/share': v => { need(typeof v.on === 'boolean'); share.turn(v.on); },
     '/check': v => { const { project } = pickOf(v.session); if (v.claude === true) suggest.start(project); else suggest.list(project, { check: true }); },
@@ -103,11 +115,11 @@ function create({ core, daily, key, exec, machine, onUse = () => {}, onStop = ()
       if (req.method === 'GET' && url.pathname === '/ping') return send(200, { ok: true });
       if (req.method === 'POST' && url.pathname === '/stop') { send(200, { ok: true }); return onStop(); }
       onUse();
-      if (req.method === 'GET' && Object.hasOwn(get, url.pathname)) { await load(); return send(200, get[url.pathname](url.searchParams)); }
+      if (req.method === 'GET' && Object.hasOwn(get, url.pathname)) { if (daily.live() || !core.projects) await load(); return send(200, get[url.pathname](url.searchParams)); }
       if (req.method === 'POST' && Object.hasOwn(post, url.pathname)) {
         let text = ''; for await (const c of req) { text += c; if (text.length > 200000) return send(413, { error: 'Too long.' }); }
         let v; try { v = JSON.parse(text); } catch { v = null; }
-        need(v && typeof v === 'object'); await load(); return send(200, post[url.pathname](v) || { ok: true });
+        need(v && typeof v === 'object'); if (url.pathname === '/update') ready = 0; await load(); return send(200, await post[url.pathname](v) || { ok: true });
       }
       send(404, { error: 'Nothing here.' });
     } catch (e) { if (!res.headersSent) send(e.code === 400 ? 400 : 409, { error: e.message }); else res.end(); }

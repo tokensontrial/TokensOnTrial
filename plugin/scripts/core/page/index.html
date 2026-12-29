@@ -14,9 +14,11 @@
 <header>
   <strong class="brand"><img src="tot-logo.svg" alt="" width="40" height="40">Tokens On Trial</strong>
   <label>Session <select id="pick"></select></label>
+  <div class="update" id="update" hidden><button type="button" id="updateNow">Check the stats</button><small id="updated" role="status"></small></div>
 </header>
 <nav role="tablist" aria-label="Sections">
   <button type="button" role="tab" id="tab-last" aria-controls="p-last" aria-selected="true">Last run</button>
+  <button type="button" role="tab" id="tab-live" aria-controls="p-live" aria-selected="false">Live</button>
   <button type="button" role="tab" id="tab-time" aria-controls="p-time" aria-selected="false">Over time</button>
   <button type="button" role="tab" id="tab-trim" aria-controls="p-trim" aria-selected="false">Trim</button>
   <button type="button" role="tab" id="tab-tools" aria-controls="p-tools" aria-selected="false">Tools</button>
@@ -37,6 +39,26 @@
     <p>Only sessions on this computer are here. Opening this page takes one short run in Claude Code, which stays in the list but isn’t shown as your last run. After that the page uses no Claude tokens and sends nothing anywhere, with two exceptions that you control. Asking Claude to look for trims sends your instruction files to Claude, as every session does. A page on your own site gets numbers and times only.</p>
     <p>Trim sizes are estimated from the length of the text. Claude Code limits how much room the skill list gets. When yours is over that limit, the Trim tab says so and promises no saving for hiding a skill.</p>
   </details>
+</div>
+<div id="p-live" role="tabpanel" aria-labelledby="tab-live" hidden>
+  <div class="choose">
+    <fieldset class="views"><legend>Show</legend>
+      <label><input type="radio" name="view" id="view-now" checked><span>All sessions now</span></label>
+      <label><input type="radio" name="view" id="view-where"><span>Where it went</span></label>
+      <label><input type="radio" name="view" id="view-cloud"><span>Cloud chats</span></label></fieldset>
+  </div>
+  <section id="v-now">
+    <div class="row"><label class="soft choice">Stream <select id="stream"></select></label><label class="soft choice">Time <select id="minutes"><option value="10">Last 10 minutes</option><option value="30">Last 30 minutes</option><option value="60">Last hour</option></select></label></div>
+    <div id="nowHead"></div><div id="cards" class="cards"></div><div id="one"></div><p data-about="now"></p>
+  </section>
+  <section id="v-where" hidden>
+    <div class="row"><label class="soft choice">Project <select id="whichProject"></select></label><label class="soft choice">Days <select id="days1"><option value="1">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></label></div>
+    <div id="whereBody"></div><p data-about="where"></p>
+  </section>
+  <section id="v-cloud" hidden>
+    <div class="row" id="cloudPick"><label class="soft choice">Chat <select id="whichChat"></select></label></div>
+    <div id="cloudBody"></div><p data-about="cloud"></p>
+  </section>
 </div>
 <div id="p-time" role="tabpanel" aria-labelledby="tab-time" hidden>
   <p class="soft" id="timeFor"></p>
@@ -93,6 +115,7 @@
 <div id="p-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
   <section id="switches" hidden>
     <h2>Breakdown and checks</h2>
+    <label class="switch"><input type="checkbox" role="switch" id="liveOn"><span><b>Live</b><small>On: your numbers are saved after every reply, and this page keeps itself up to date. Off: nothing moves until you press “Check the stats” at the top. Either way it uses no tokens.</small></span></label>
     <label class="switch"><input type="checkbox" role="switch" id="here"><span><b>Show the breakdown for this session</b><small id="hereNote"></small></span></label>
     <label class="switch"><input type="checkbox" role="switch" id="every"><span><b>Show the breakdown for every session</b><small>Turn this off to hide it everywhere.</small></span></label>
     <div class="pick"><span><label for="when"><b>Check for suggestions</b></label><small>This scan runs on your computer and uses no tokens.</small></span>
@@ -100,6 +123,11 @@
     <label class="switch"><input type="checkbox" role="switch" id="autoClaude"><span><b>Let Claude look by itself</b><small>Uses your tokens. Runs with the daily numbers, and only when your files have changed.</small></span></label>
     <label class="switch"><input type="checkbox" role="switch" id="comeBack"><span><b>Warn before an old conversation reloads</b><small>Shows the price in Claude Code when you reopen one that has to be paid for again. Uses no tokens.</small></span></label>
     <label class="switch"><input type="checkbox" role="switch" id="share"><span><b>Keep the page on my own site updated</b><small id="shareNote"></small></span></label>
+  </section>
+  <section id="mailbox">
+    <h2>Cloud chats</h2>
+    <p class="soft">Chats that run in Claude’s cloud can’t reach this computer. They can leave their numbers in a private repository of yours, and this page pulls them into a folder here. It gets counts, costs, times and project names, never messages.</p>
+    <div class="pick"><span><label for="mailRepo"><b>Private repository</b></label><small id="mailNote"></small></span><span class="set"><input type="url" id="mailRepo" placeholder="https://github.com/you/tokens-on-trial-data" autocomplete="off" spellcheck="false"><button type="button" id="mailSave" class="quiet">Connect</button><button type="button" id="mailOff" class="quiet" hidden>Disconnect</button></span></div>
   </section>
   <section id="keeping">
     <h2>History</h2>
@@ -116,6 +144,7 @@
 <script src="about.js"></script>
 <script src="view.js"></script>
 <script src="more.js"></script>
+<script src="live.js"></script>
 <script src="page.js"></script>
 </body>
 </html>

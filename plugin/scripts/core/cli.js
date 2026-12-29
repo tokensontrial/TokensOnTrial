@@ -4,7 +4,7 @@
 const fs = require('fs'), os = require('os'), crypto = require('crypto'), path = require('path');
 const { Core, same } = require('./index'), report = require('./report'), edits = require('./edits'), examples = require('./examples'), tickets = require('./tickets'), trial = require('./trial');
 const { readFile, isTickets, isTrim, isNew, ownFolder, COPY_DAYS } = require('./history'), { Daily, megabytes, day, dayBefore } = require('./daily'), schedule = require('./schedule');
-const { sha } = require('./trims'), { Suggest } = require('./suggest'), { Share } = require('./share'), rules = require('./rules'), { warning } = require('./back'), limits = require('./limits'), habits = require('./habits'), { names } = require('./names'), { fits } = require('./replay'), { overview } = require('./overview');
+const { sha } = require('./trims'), { Suggest } = require('./suggest'), { Share } = require('./share'), { Mailbox, inCloud } = require('./mailbox'), rules = require('./rules'), { warning } = require('./back'), limits = require('./limits'), habits = require('./habits'), { names } = require('./names'), { fits } = require('./replay'), { overview } = require('./overview');
 const md = require('./markdown');
 const fail = m => { throw new Error(m); };
 
@@ -65,6 +65,12 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
   const core = new Core({ dir, historyDir }), history = core.history, home = path.dirname(core.history.dir), daily = new Daily(home);
   try { ownFolder(home); } catch { /* what needs it says so */ }
   // Runs by itself when a session starts, so it stays silent and never fails loudly.
+  if (cmd === 'record' && sub === 'after') {
+    // After every reply, so a workspace that is about to go away has saved its numbers.
+    try { const s = daily.settings(); if (daily.live() && s.historyDays) { if (s.claudeDir && !dir && !process.env.CLAUDE_CONFIG_DIR) core.dir = s.claudeDir; await core.load(); daily.save(core.projects); } } catch { /* it tries again after the next one */ }
+    if (inCloud()) { try { await new Mailbox({ core, daily }).leave([process.env.CLAUDE_PROJECT_DIR, process.cwd(), os.homedir()]); } catch { /* it tries again after the next one */ } }
+    return;
+  }
   if (cmd === 'record') {
     try { history.scrub(); const n = daily.copyDays(); if (n) history.clear(n); } catch { /* it tries again next session */ }
     try {
@@ -105,9 +111,9 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
   }
   if (cmd === 'summary') {
     const s = daily.size(), at = daily.settings().collectAt || null, about = n => megabytes(s.perDay * n), now = daily.settings().historyDays;
-    const state = keep => ({ keepsDays: keep, on: keep > 0, collectAt: at, collects: at ? `every day at ${at}, or the next chance if the computer is off` : 'when a Claude Code session starts, at most twice a day', savedNow: megabytes(s.bytes), daysSaved: s.daysSaved, firstDay: s.firstDay, file: daily.file, choices: [90, 180, 365, 1095, 1825].map(n => ({ days: n, size: about(n) })), sizeHow: s.how });
+    const state = keep => ({ keepsDays: keep, on: keep > 0, collectAt: at, collects: at ? `every day at ${at}, or the next chance if the computer is off` : 'when a Claude Code session starts, at most twice a day, plus after every reply while Live is on', savedNow: megabytes(s.bytes), daysSaved: s.daysSaved, firstDay: s.firstDay, file: daily.file, choices: [90, 180, 365, 1095, 1825].map(n => ({ days: n, size: about(n) })), sizeHow: s.how });
     if (o.keep !== undefined && o.at !== undefined) fail('Change the days and the time one at a time.');
-    if (o.at === 'off') { if (at) { schedule.turnOff({ home, ...machine }, exec); daily.set({ collectAt: undefined, claudeDir: undefined }); } return out({ changed: !!at, collects: 'when a Claude Code session starts, at most twice a day' }); }
+    if (o.at === 'off') { if (at) { schedule.turnOff({ home, ...machine }, exec); daily.set({ collectAt: undefined, claudeDir: undefined }); } return out({ changed: !!at, collects: 'when a Claude Code session starts, at most twice a day, plus after every reply while Live is on' }); }
     if (o.at !== undefined) {
       if (!now) fail('Saving is turned off. Set how many days to keep first.');
       const t = schedule.parse(o.at).text, j = schedule.job(t, { home, ...machine }), code = 'at-' + t.replace(':', '');

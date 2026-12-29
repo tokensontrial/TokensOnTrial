@@ -54,7 +54,7 @@ test('the switches hide one session or all of them, and keep the other settings'
 
 test('no logs yet gives an empty page, not an error', async () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'tot-none-')), core = new Core({ dir: path.join(base, 'x'), historyDir: path.join(base, 'tot', 'history') });
-  await core.load(); assert.deepEqual(page.report({ core, daily: new Daily(path.join(base, 'tot')) }, ''), { every: true, sessions: [], session: null });
+  await core.load(); assert.deepEqual(page.report({ core, daily: new Daily(path.join(base, 'tot')) }, ''), { live: true, saved: 0, every: true, sessions: [], projects: [], session: null });
 });
 
 test('only this computer, with the key and the right name, gets an answer', async () => {
