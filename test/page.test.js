@@ -117,3 +117,8 @@ test('after an update, opening the page replaces the older one that is still run
     const c = await go(), now = get(); assert.notEqual(now.pid, first.pid); assert.equal(c.link, a.link, 'the same link still works'); assert.equal(now.build, first.build);
   } finally { await page.stop(s.home); }
 });
+
+test('the page offers every command the plugin has, as a link that only fills in the text', () => {
+  const { COMMANDS, desktopLink } = require('../src/core/page/commands'), have = fs.readdirSync(path.join(__dirname, '../plugin/skills')).filter(n => n !== 'stats-page');
+  assert.deepEqual(COMMANDS.map(c => c[0]).sort(), have.sort()); assert.equal(desktopLink('/tokens-on-trial:undo', 'C:\\my work\\a&b'), 'claude://code/new?q=%2Ftokens-on-trial%3Aundo&folder=C%3A%5Cmy%20work%5Ca%26b');
+});

@@ -23,7 +23,7 @@ function draw(d) {
     $('hereNote').textContent = d.every ? `${s.project}: ${s.name}` : 'Turn on “Every session” first.';
   }
   drawRuns((runs || []).slice(1), limit, titleOf, x => s.id + x.at, open);
-  $('liveOn').checked = d.live; $('update').hidden = d.live && !d.mailbox; drawMailbox(d.mailbox); $('updated').textContent = d.live ? '' : d.saved ? `Last saved ${when(d.saved)}` : 'Not saved yet';
+  $('liveOn').checked = d.live; $('update').hidden = d.live && !d.mailbox; drawMailbox(d.mailbox); $('versionNow').textContent = d.version ? `Version ${d.version}` : 'Version not known'; $('updated').textContent = d.live ? '' : d.saved ? `Last saved ${when(d.saved)}` : 'Not saved yet';
   $('comeBack').checked = d.comeBack; drawShare(d.share);
   $('how').hidden = false; showTab(tab);
 }
@@ -189,6 +189,20 @@ $('here').addEventListener('change', e => flip({ session: data.session.id, on: e
 $('every').addEventListener('change', e => flip({ on: e.target.checked }));
 $('more').addEventListener('click', () => { limit += 15; draw(data); });
 $('liveOn').addEventListener('change', async e => { try { await ask('/live/set', { on: e.target.checked }); } catch (x) { problem(x.message); } refresh(true); });
+$('versionCheck').addEventListener('click', () => press($('versionCheck'), async () => {
+  const v = await ask('/version/check', {}), can = v.available && v.by === 'commands'; $('versionInstall').hidden = !can; $('versionInstall').textContent = `Update to ${v.newest}`; $('versionCheck').hidden = can;
+  $('versionNote').textContent = !v.available ? 'You have the newest version.' : can ? `Version ${v.newest} is out. Updating takes about a minute, and this page opens again by itself.`
+    : v.by === 'app' ? `Version ${v.newest} is out. Your copy came through the Claude app, so only the app can update it: open Plugins, find the tokensontrial marketplace and pick “Check for updates”. “Sync automatically” there does it by itself from then on.` : `Version ${v.newest} is out. This copy runs from a folder of its own, so it isn’t updated from here.`;
+}));
+$('versionInstall').addEventListener('click', () => press($('versionInstall'), async () => {
+  $('versionNote').textContent = 'Updating. Keep this page open.'; $('versionHow').replaceChildren(); let r;
+  try { r = await ask('/version/install', {}); } catch (e) { $('versionNote').textContent = e.message; $('versionHow').replaceChildren(command('/plugin update tokens-on-trial@tokensontrial', 'You can also type this in Claude Code.')); throw e; }
+  if (!r.updated) { $('versionInstall').hidden = true; $('versionCheck').hidden = false; $('versionNote').textContent = 'You have the newest version.'; return; }
+  // The page's server is changing over, so a missing answer is expected for a moment.
+  for (let i = 0; i < 60; i++) { await new Promise(ok => setTimeout(ok, 500)); let d = null; try { d = await ask('/data'); } catch { continue; } if (d.version === r.version) { store.set('updated', r.version); return location.reload(); } }
+  $('versionNote').textContent = `Version ${r.version} is installed, but the page didn’t open again. Close Claude Code, open it, and type /tokens-on-trial:stats-page.`;
+}));
+{ const v = store.get('updated'); if (v) { store.set('updated', ''); toast(`Updated to ${v}. Close Claude Code and open it again, so its commands use the new version too.`); } }
 $('mailSave').addEventListener('click', () => press($('mailSave'), async () => { await ask('/mailbox', { repo: $('mailRepo').value.trim() }); cloudAt = ''; await refresh(true); toast('Connected.'); }));
 $('mailOff').addEventListener('click', () => press($('mailOff'), async () => { await ask('/mailbox', { repo: null }); cloudAt = ''; await refresh(true); toast('Disconnected. Numbers already on this computer stay.'); }));
 $('updateNow').addEventListener('click', () => press($('updateNow'), async () => { await ask('/update', {}); whereAt = oneAt = cloudAt = ''; stale(); await refresh(true); toast(data && data.mailbox && data.mailbox.error ? `This computer is up to date, but the cloud chats didn’t come in: ${data.mailbox.error}` : 'Up to date.'); }));

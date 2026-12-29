@@ -23,4 +23,12 @@ const system = (name, { platform = process.platform, env = process.env } = {}) =
 // Tells the programs we start to skip the current folder too.
 const safeEnv = (env = process.env, platform = process.platform) => platform === 'win32' ? { ...env, NoDefaultCurrentDirectoryInExePath: '1' } : { ...env };
 
-module.exports = { program, system, safeEnv };
+// Claude Code tells what it starts where its own program is. That is how the one
+// inside the Claude desktop app is found when there is no claude command.
+function claudeProgram(env = process.env, has = isFile) {
+  if (env.TOT_CLAUDE) return env.TOT_CLAUDE;
+  const own = env.CLAUDE_CODE_EXECPATH; if (own && path.isAbsolute(own) && /^claude(\.exe)?$/i.test(path.basename(own)) && has(own)) return own;
+  return program('claude', { env });
+}
+
+module.exports = { claudeProgram, program, system, safeEnv };

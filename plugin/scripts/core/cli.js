@@ -4,7 +4,7 @@
 const fs = require('fs'), os = require('os'), crypto = require('crypto'), path = require('path');
 const { Core, same } = require('./index'), report = require('./report'), edits = require('./edits'), examples = require('./examples'), tickets = require('./tickets'), trial = require('./trial');
 const { readFile, isTickets, isTrim, isNew, ownFolder, COPY_DAYS } = require('./history'), { Daily, megabytes, day, dayBefore } = require('./daily'), schedule = require('./schedule');
-const { sha } = require('./trims'), { Suggest } = require('./suggest'), { Share } = require('./share'), { Mailbox, inCloud } = require('./mailbox'), rules = require('./rules'), { warning } = require('./back'), limits = require('./limits'), habits = require('./habits'), { names } = require('./names'), { fits } = require('./replay'), { overview } = require('./overview');
+const { sha } = require('./trims'), { Suggest } = require('./suggest'), { Share } = require('./share'), { Mailbox, inCloud } = require('./mailbox'), { Update } = require('./update'), rules = require('./rules'), { warning } = require('./back'), limits = require('./limits'), habits = require('./habits'), { names } = require('./names'), { fits } = require('./replay'), { overview } = require('./overview');
 const md = require('./markdown');
 const fail = m => { throw new Error(m); };
 
@@ -25,6 +25,7 @@ copies [--keep <days|off>] [--code <code>]
 copies delete [--code <code>]       delete them now
 page [--open no]                    open the stats page, on this computer only
 page stop                           close it
+update [check]                      install a newer version of the plugin, or only look for one
 share --repo <address> [--folder tokens] [--branch <name>] [--code <code>]
                                     show what would go on your own site; with its code, put it there
 share status|now|on|off             the page on your own site
@@ -65,6 +66,7 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
   const core = new Core({ dir, historyDir }), history = core.history, home = path.dirname(core.history.dir), daily = new Daily(home);
   try { ownFolder(home); } catch { /* what needs it says so */ }
   // Runs by itself when a session starts, so it stays silent and never fails loudly.
+  if (cmd === 'update') { const u = new Update(); if (sub && sub !== 'check') fail('update takes only “check”.'); const { root, ...r } = sub ? await u.check() : await u.install(); return out(r); }
   if (cmd === 'record' && sub === 'after') {
     // After every reply, so a workspace that is about to go away has saved its numbers.
     try { const s = daily.settings(); if (daily.live() && s.historyDays) { if (s.claudeDir && !dir && !process.env.CLAUDE_CONFIG_DIR) core.dir = s.claudeDir; await core.load(); daily.save(core.projects); } } catch { /* it tries again after the next one */ }

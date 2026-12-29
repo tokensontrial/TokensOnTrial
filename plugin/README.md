@@ -13,7 +13,7 @@ Type these two lines in Claude Code, one at a time:
 
 Then close Claude Code and open it again. It needs [Node.js](https://nodejs.org) 20 or later.
 
-To update later, type `/plugin marketplace update tokensontrial`, then `/plugin update tokens-on-trial@tokensontrial`, and open Claude Code again.
+To update later, press **Check for updates** under Settings on the stats page, or type `/tokens-on-trial:update`. Then open Claude Code again. If you added the plugin through the Claude app, update it there: open Plugins, find the marketplace and pick **Check for updates**.
 
 ## Start here
 
@@ -40,6 +40,7 @@ Type `/tokens-on-trial:` in Claude Code to see them:
 | `share-stats` | Keeps a page on your own website with your numbers, updated after your runs |
 | `history-settings` | Sets how many days of token use and of saved originals to keep, and what time the numbers are collected |
 | `undo` | Puts a trim back |
+| `update` | Looks for a newer version of the plugin and installs it |
 
 The commands run only when you type them, so the plugin adds no skill descriptions to your sessions.
 
@@ -53,6 +54,7 @@ The commands run only when you type them, so the plugin adds no skill descriptio
 - Claude Code counts some use that its logs don’t explain. The usage report and the stats page show it as “Unknown”, with its share. A session without a saved total is marked “not checked”.
 - Claude Code deletes its logs after 30 days by default, so the plugin saves a small daily summary in `.tokens-on-trial`. It runs quietly after every reply while **Live** is on in the stats page's settings, and when a session starts, at most twice a day. With Live off, the page also waits until you press “Check the stats”. It holds token counts, costs, session counts and project folders, never messages or file contents. It keeps a year unless you change that with `history-settings`, where 0 turns it off. You can also pick a time of day there. That adds one daily job to your computer's own scheduler, which uses no Claude tokens. Turn the time off before you uninstall the plugin, so the job goes too. If you don't open Claude Code for over a month, your last session may be missed.
 - `stats-page` starts a small server that only your computer can reach, with a private key in its link. It reads Claude Code's logs, shows the first words of each message so you can tell runs apart, and saves its settings and the suggestions it found on your computer. It changes your files only after you've seen the exact edit, and any must, never, always or don't rule it would drop or reword, and pressed the button under it, and keeps a copy for undo. Opening it takes one short run. After that it uses no Claude tokens unless you press "Ask Claude to look" or turn on "Let Claude look by itself"; both send this project's instruction files and skill descriptions to Claude. It stops 30 minutes after you last had it open.
+- Checking for updates happens only when you ask. It gets one small public file from GitHub and sends nothing about you. Updating runs Claude Code's own update commands.
 - Cloud chats are off until you connect a private repository under Settings on the stats page. The plugin then puts one small marker file in it. When that repository is added to a cloud chat, the plugin there leaves a small file in it after every reply: an id, the project’s name, times, counts and costs, never messages. Your stats page pulls those files into `.tokens-on-trial/cloud` on your computer. It refuses a public GitHub repository. Disconnecting takes the marker away, so chats stop sending.
 - `share-stats` is off until you set it up and approve what it sends. It then puts a small page in one folder of the git repository your site is in, and updates it after your runs, at most every 10 minutes. It sends token counts, costs and times, and never messages, project names or file names. It uses the git sign-in already on your computer and stores no passwords. Anyone who can open your site can see the page.
 - When you reopen an old conversation that has to be paid for again, Claude Code shows you one line with the price. Only you see it, and it uses no tokens. Turn it off under Settings on the stats page.

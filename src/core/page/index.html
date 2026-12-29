@@ -110,6 +110,7 @@
   <section><h2>Repeated rules</h2><div id="repeats"></div></section>
   <section><h2>Skill descriptions</h2><p class="soft" id="skillsNote"></p><div id="skills"></div></section>
   <section><h2>Tickets</h2><div id="tickets"></div></section>
+  <section><h2>Commands</h2><p class="soft">Most of these work right here on the page. The rest need a conversation, so their button opens Claude Desktop’s Code tab with the command typed in. Press Enter there to run it.</p><div id="commands"></div></section>
   <section><h2>Trials</h2><p class="soft">A trial gives Claude the same small jobs with the old text and the trimmed text, to see if anything got worse.</p><div id="trials"></div></section>
 </div>
 <div id="p-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
@@ -129,6 +130,11 @@
     <p class="soft">Chats that run in Claude’s cloud can’t reach this computer. They can leave their numbers in a private repository of yours, and this page pulls them into a folder here. It gets counts, costs, times and project names, never messages.</p>
     <div class="pick"><span><label for="mailRepo"><b>Private repository</b></label><small id="mailNote"></small></span><span class="set"><input type="url" id="mailRepo" placeholder="https://github.com/you/tokens-on-trial-data" autocomplete="off" spellcheck="false"><button type="button" id="mailSave" class="quiet">Connect</button><button type="button" id="mailOff" class="quiet" hidden>Disconnect</button></span></div>
   </section>
+  <section id="version">
+    <h2>Updates</h2>
+    <div class="pick"><span><b id="versionNow"></b><small id="versionNote" role="status">Checking asks GitHub for the newest version number. Nothing about you is sent.</small></span><span class="set"><button type="button" id="versionCheck" class="quiet">Check for updates</button><button type="button" id="versionInstall" hidden></button></span></div>
+    <div id="versionHow"></div>
+  </section>
   <section id="keeping">
     <h2>History</h2>
     <p class="soft" id="keepNote"></p>
@@ -143,6 +149,7 @@
 <p id="toast" role="alert" hidden></p>
 <script src="about.js"></script>
 <script src="view.js"></script>
+<script src="commands.js"></script>
 <script src="more.js"></script>
 <script src="live.js"></script>
 <script src="page.js"></script>

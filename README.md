@@ -4,7 +4,7 @@
 
 A free plugin for [Claude Code](https://code.claude.com/docs). It shows where your tokens go, suggests what to trim, and changes nothing until you've seen the exact edit and said yes. Any trim can be undone.
 
-> **Status: first public version (0.9.20).** The automated tests pass on Linux, and it has been used on Windows. It hasn't been tried on a Mac yet. Please [open an issue](https://github.com/tokensontrial/TokensOnTrial/issues) if something goes wrong.
+> **Status: early version (0.10.0).** The automated tests pass on Linux, and it has been used on Windows. It hasn't been tried on a Mac yet. Please [open an issue](https://github.com/tokensontrial/TokensOnTrial/issues) if something goes wrong.
 
 ## Install
 
@@ -26,11 +26,11 @@ Two more to try first:
 - `/tokens-on-trial:bloat-audit` lists what loads before Claude starts work, biggest first.
 - `/tokens-on-trial:trim-suggester` shortens a `CLAUDE.md` or skill file, and shows you the exact edit.
 
-The [plugin guide](plugin/README.md) lists all fifteen commands. They run only when you type them.
+The [plugin guide](plugin/README.md) lists all sixteen commands. They run only when you type them.
 
 ## Your code stays yours
 
-The plugin's script reads the logs Claude Code already keeps on your computer, and sends nothing anywhere unless you set up a page on your own website. What Claude reads while it runs a command goes to Claude, as in any session. [How it treats your files](plugin/README.md#how-it-treats-your-files) has the details, including where copies for undo are kept.
+The plugin's script reads the logs Claude Code already keeps on your computer, and sends nothing anywhere unless you set up a page on your own website or connect a private repository for cloud chats. What Claude reads while it runs a command goes to Claude, as in any session. [How it treats your files](plugin/README.md#how-it-treats-your-files) has the details, including where copies for undo are kept.
 
 ## Ideas and feedback
 

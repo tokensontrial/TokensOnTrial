@@ -2,16 +2,16 @@
 // The stats page. A small server that answers only this computer, and only
 // someone who has the key from the link. It stops by itself when unused.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
-const { writeFile } = require('./history'), { runsOf, stepsOf, sessionsOf, helpersOf, lead, latest } = require('./runs'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview } = require('./overview'), { Tools } = require('./tools'), { HABITS } = require('./habits'), { failedRun } = require('./fails'), { live, WINDOWS } = require('./live'), { Mailbox } = require('./mailbox');
+const { writeFile } = require('./history'), { runsOf, stepsOf, sessionsOf, helpersOf, lead, latest } = require('./runs'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview } = require('./overview'), { Tools } = require('./tools'), { HABITS } = require('./habits'), { failedRun } = require('./fails'), { live, WINDOWS } = require('./live'), { Mailbox } = require('./mailbox'), { Update, handOver } = require('./update');
 const { PLACES } = require('./tickets'), { system } = require('./program');
 const PORT = 47821, IDLE = 30 * 60e3, HOST = '127.0.0.1', ASSETS = __dirname;
-const FILES = { '/': ['page/index.html', 'text/html'], '/more.js': ['page/more.js', 'text/javascript'], '/live.js': ['page/live.js', 'text/javascript'], '/view.js': ['page/view.js', 'text/javascript'], '/page.js': ['page/page.js', 'text/javascript'], '/page.css': ['page/page.css', 'text/css'],
+const FILES = { '/': ['page/index.html', 'text/html'], '/more.js': ['page/more.js', 'text/javascript'], '/commands.js': ['page/commands.js', 'text/javascript'], '/live.js': ['page/live.js', 'text/javascript'], '/view.js': ['page/view.js', 'text/javascript'], '/page.js': ['page/page.js', 'text/javascript'], '/page.css': ['page/page.css', 'text/css'],
   '/about.js': ['page/about.js', 'text/javascript'], '/look.css': ['look/look.css', 'text/css'], '/manrope.woff2': ['look/manrope.woff2', 'font/woff2'],
   '/tot-logo.svg': ['look/tot-logo.svg', 'image/svg+xml'], '/tot-icon.svg': ['look/tot-icon.svg', 'image/svg+xml'] };
 const stateFile = home => path.join(home, 'page.json');
 const readState = home => { try { return JSON.parse(fs.readFileSync(stateFile(home), 'utf8')); } catch { return {}; } };
 // Tells one version's code from another's, so an update doesn't leave the old page running.
-const codeNow = () => { const h = crypto.createHash('sha256'), walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : 1)) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else h.update(e.name).update(fs.readFileSync(f)); } }; walk(__dirname); return h.digest('hex').slice(0, 12); };
+const codeNow = () => { const h = crypto.createHash('sha256'), walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : 1)) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else h.update(e.name).update(fs.readFileSync(f)); } }; walk(__dirname); h.update(new Update().installed() || ''); return h.digest('hex').slice(0, 12); };
 const link = s => `http://${HOST}:${s.port}/#${s.key}`;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -34,7 +34,7 @@ function report({ core, daily }, want) {
   const on = s => !b.off.includes(s.id);
   const out = { live: daily.live(), saved: daily.read().saved, every: b.on, sessions: all.slice(0, 50).map(s => ({ id: s.id, name: s.name, project: s.project.name, last: s.last })), projects: projectsOf(all), session: null };
   if (!pick) return out;
-  out.session = { id: pick.id, name: pick.name, last: pick.last, project: pick.project.name, on: on(pick), runs: null };
+  out.session = { id: pick.id, name: pick.name, last: pick.last, project: pick.project.name, folder: pick.project.root, on: on(pick), runs: null };
   if (!b.on || !on(pick)) return out;
   const helpers = helpersOf(core.projects, pick.id), made = runsOf(pick.session, helpers);
   // Added here and not in the runs themselves, so it can't end up on the person's own site.
@@ -44,7 +44,7 @@ function report({ core, daily }, want) {
   return out;
 }
 
-function create({ core, daily, key, mailbox = new Mailbox({ core, daily }), exec, machine, onUse = () => {}, onStop = () => {} }) {
+function create({ core, daily, key, mailbox = new Mailbox({ core, daily }), update = new Update(), next = handOver, exec, machine, onUse = () => {}, onStop = () => {} }) {
   let loading = null, ready = 0;
   const suggest = new Suggest({ core, daily }), share = new Share({ core, daily }), tools = new Tools({ core, daily, exec, machine });
   const isDay = v => v === null || /^\d{4}-\d\d-\d\d$/.test(v), isId = v => typeof v === 'string' && /^[0-9a-f]{12}$/.test(v);
@@ -56,7 +56,7 @@ function create({ core, daily, key, mailbox = new Mailbox({ core, daily }), exec
   const isIds = v => Array.isArray(v) && v.length > 0 && v.length <= 500 && v.every(i => /^[0-9a-f]{12}$/.test(i));
   const need = (ok, v) => { if (!ok) throw Object.assign(new Error('That request isn’t valid.'), { code: 400 }); return v; };
   const get = {
-    '/data': q => ({ ...report({ core, daily }, q.get('session')), check: suggest.job, comeBack: daily.settings().comeBack !== false, share: share.status(), mailbox: mailbox.status() }),
+    '/data': q => ({ ...report({ core, daily }, q.get('session')), check: suggest.job, comeBack: daily.settings().comeBack !== false, share: share.status(), mailbox: mailbox.status(), version: update.installed() }),
     '/steps': q => stepsOf(pickOf(q.get('session')).session, Number(q.get('at'))),
     '/time': q => { const from = q.get('from'), to = q.get('to'); need(isDay(from) && isDay(to)); const s = pickOf(q.get('session')); return overview({ core, daily }, s.project, { from, to, only: q.get('only') === '1' ? s.id : undefined }); },
     '/live': q => { const minutes = Number(q.get('minutes') || 10), b = breakdown(daily); need(WINDOWS.includes(minutes)); return live(core.projects, { minutes, want: q.get('session'), off: s => !b.on || b.off.includes(s.id) }); },
@@ -74,6 +74,9 @@ function create({ core, daily, key, mailbox = new Mailbox({ core, daily }), exec
     '/checks': v => { need((v.when === undefined || WHEN.includes(v.when)) && (v.claude === undefined || typeof v.claude === 'boolean')); suggest.set({ ...(v.when && { when: v.when }), ...(v.claude !== undefined && { claude: v.claude }) }); },
     '/live/set': v => { need(typeof v.on === 'boolean'); daily.set({ live: v.on }); },
     '/update': async () => { daily.save(core.projects); await mailbox.pull(true); },
+    '/version/check': () => update.check(),
+    // The answer goes out first, as the new version closes this server.
+    '/version/install': async () => { const { root, ...r } = await update.install(); if (r.updated) setTimeout(() => next(root, { home: path.dirname(daily.file), dir: core.dir }), 300); return r; },
     '/mailbox': async v => { need(v.repo === null || (typeof v.repo === 'string' && v.repo.length < 500)); if (v.repo === null) await mailbox.disconnect(); else await mailbox.connect(v.repo); },
     '/comeback': v => { need(typeof v.on === 'boolean'); daily.set({ comeBack: v.on }); },
     '/share': v => { need(typeof v.on === 'boolean'); share.turn(v.on); },
@@ -134,8 +137,9 @@ async function serve({ core, daily, idle = IDLE }) {
   const build = codeNow(); let used = Date.now();
   const end = () => { server.close(); server.closeAllConnections(); clearInterval(timer); };
   const server = create({ core, daily, key, onUse: () => { used = Date.now(); }, onStop: end });
-  // The usual port keeps a bookmark working. If it's taken, any free one will do.
-  const port = await listen(server, PORT).catch(() => listen(server, 0));
+  // The address it had last keeps an open page and a bookmark working, also after
+  // an update. If nothing it knows is free, any port will do.
+  let port = 0; for (const p of [readState(home).port, PORT, 0]) { if (p === undefined) continue; try { port = await listen(server, p); break; } catch (e) { if (!p) throw e; } }
   const timer = setInterval(() => { if (Date.now() - used > idle) end(); }, Math.min(idle, 60e3));
   writeFile(stateFile(home), JSON.stringify({ port, key, pid: process.pid, build }));
   try { fs.chmodSync(stateFile(home), 0o600); } catch { /* Windows keeps the home folder private */ }

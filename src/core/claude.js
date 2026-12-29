@@ -1,12 +1,12 @@
 'use strict';
 // Asks the person's own Claude Code one thing, without saving a session.
-const { spawn } = require('child_process'), { program, safeEnv } = require('./program');
+const { spawn } = require('child_process'), { claudeProgram, safeEnv } = require('./program');
 
 function ask({ cwd, prompt, model, args = [], minutes }) {
   return new Promise(done => {
-    let cmd; try { cmd = process.env.TOT_CLAUDE || program('claude'); } catch { return done({ ok: false, error: 'The claude command isn’t installed on this computer.' }); }
+    let cmd; try { cmd = claudeProgram(); } catch { return done({ ok: false, error: 'The claude command isn’t installed on this computer.' }); }
     // Windows starts the claude command through a shell, so each value is quoted.
-    const win = process.platform === 'win32', q = s => win && !/^--?[\w-]+$/.test(s) ? `"${s}"` : s;
+    const win = process.platform === 'win32' && !/\.exe$/i.test(cmd), q = s => win && !/^--?[\w-]+$/.test(s) ? `"${s}"` : s;
     const all = ['-p', '--output-format', 'json', '--no-session-persistence', ...args, ...(model ? ['--model', model] : [])].map(q);
     const env = safeEnv(); delete env.CLAUDECODE; delete env.CLAUDE_CODE_ENTRYPOINT;
     const c = spawn(win ? `"${cmd}"` : cmd, all, { cwd, env, shell: win, windowsHide: true });
