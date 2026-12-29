@@ -49,7 +49,7 @@ The plan is for the analysis to run on your own computer, reading logs that are 
 
 ## Ideas and feedback
 
-Has an AI agent burned through your usage in a way that isn't listed here? [Open an issue](https://github.com/TheBigOso/TokensOnTrial/issues) and tell me what happened.
+Has an AI agent burned through your usage in a way that isn't listed here? [Open an issue](https://github.com/tokensontrial/TokensOnTrial/issues) and tell me what happened.
 
 ## Related projects
 
