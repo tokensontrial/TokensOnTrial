@@ -23,7 +23,7 @@ function draw(d) {
     $('hereNote').textContent = d.every ? `${s.project}: ${s.name}` : 'Turn on “Every session” first.';
   }
   drawRuns((runs || []).slice(1), limit, titleOf, x => s.id + x.at, open);
-  $('comeBack').checked = d.comeBack; drawShare(d.share);
+  $('comeBack').checked = d.comeBack; drawShare(d.share); drawShortcut(d.shortcut);
   $('how').hidden = false; showTab(tab);
 }
 
@@ -38,10 +38,14 @@ function drawShare(s) {
   $('shareNote').textContent = !s ? 'Puts your numbers on your own website, with no messages or project names. To set it up, type /tokens-on-trial:share-stats in Claude Code.'
     : s.error && s.on ? `The last update didn’t go through: ${s.error}` : s.on ? `Updates after your runs, at most every 10 minutes.${s.sent ? ` Last sent ${when(s.sent)}.` : ''}` : 'Updates are off. The last numbers sent are still online.';
 }
+function drawShortcut(s) {
+  $('shortcut').textContent = s.on ? 'Remove it' : 'Add it';
+  $('shortcutNote').textContent = s.on ? `It’s ${s.where}. ${s.find}` : `Adds an icon ${s.where} that opens this page, so you don’t have to go to Claude Code. Nothing runs in the background.`;
+}
 const problem = t => { $('problem').hidden = !t; $('problem').textContent = t || ''; };
 async function ask(where, body) {
   let r; try { r = await fetch(where, { method: body ? 'POST' : 'GET', headers: { 'X-Page-Key': key }, body: body && JSON.stringify(body) }); }
-  catch { throw new Error('This page has stopped, so the numbers may be old. Type /tokens-on-trial:stats-page in Claude Code to start it again.'); }
+  catch { throw new Error(`This page has stopped, so the numbers may be old. ${data && data.shortcut && data.shortcut.on ? 'Open it again with your Tokens On Trial shortcut.' : 'Type /tokens-on-trial:stats-page in Claude Code to start it again.'}`); }
   const j = await r.json(); if (!r.ok) throw new Error(j.error); return j;
 }
 let data = null;
@@ -178,6 +182,7 @@ $('apply').addEventListener('click', () => press($('apply'), async () => {
   finally { $('dialog').close(); await suggestions(); stale(); }
 }));
 
+$('shortcut').addEventListener('click', () => press($('shortcut'), async () => { const on = !data.shortcut.on, s = await ask('/shortcut', { on }); toast(on ? `Added ${s.where}. ${s.find}` : 'The shortcut is gone.'); refresh(true); }));
 $('share').addEventListener('change', async e => { try { await ask('/share', { on: e.target.checked }); } catch (x) { problem(x.message); } refresh(true); });
 $('comeBack').addEventListener('change', async e => { try { await ask('/comeback', { on: e.target.checked }); } catch (x) { problem(x.message); } refresh(true); });
 $('here').addEventListener('change', e => flip({ session: data.session.id, on: e.target.checked }));

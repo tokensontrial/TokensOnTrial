@@ -1,7 +1,7 @@
 ---
 name: stats-page
-description: Use when the user wants to open the Tokens On Trial stats page, see what their last run used, pick trim suggestions on a page, or switch the run breakdown on or off.
-argument-hint: "[stop]"
+description: Use when the user wants to open the Tokens On Trial stats page, see what their last run used, pick trim suggestions on a page, switch the run breakdown on or off, or add a shortcut that opens the page without Claude Code.
+argument-hint: "[stop | shortcut | shortcut off]"
 disable-model-invocation: true
 ---
 
@@ -12,12 +12,13 @@ Open a web page that runs only on this computer. It has five tabs: the last run,
 ## Steps
 
 1. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/tot.js" page`. If `$ARGUMENTS` is `stop`, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/tot.js" page stop` instead and say it's closed.
+   - If it's `shortcut` or `shortcut off`, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/tot.js" page shortcut`, with `off` at the end to remove it. Then say in one or two short sentences where the icon is (`where`) and how to open it (`find`), or that it's gone. Stop there.
 2. Reply in one short sentence with the `link`, in case the browser didn't open by itself.
 
 Don't repeat numbers from the page, or read it. It updates by itself after each run. Say that only if asked, along with these:
 
 - Opening it takes this one short run. It stays in the page's list, but the page shows the run before it as the last run. After that the page uses no tokens.
-- It stops by itself 30 minutes after it was last open. This command starts it again.
+- It stops by itself 30 minutes after it was last open. This command starts it again, and so does the shortcut, which needs no Claude Code and no tokens. Add it with `/tokens-on-trial:stats-page shortcut`, or under Settings on the page.
 - The link holds a private key, so it shouldn't be shared. It works only on this computer.
 - Trims change files only after the user has seen the exact edit on the page and pressed Make these changes. Undo is on the page too.
 - It looks for trims by itself after each run, without using tokens. The page's settings can slow that down or stop it. Only the Ask Claude button uses tokens, or the setting that lets Claude look by itself, which is off unless they turn it on.

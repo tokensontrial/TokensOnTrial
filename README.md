@@ -21,6 +21,8 @@ Then close Claude Code and open it again. You need [Node.js](https://nodejs.org)
 
 Type `/tokens-on-trial:stats-page`. A page opens on your computer that breaks down your last run, with tabs for use over time, trims and settings.
 
+To open it without Claude Code next time, add a shortcut: type `/tokens-on-trial:stats-page shortcut`, or press **Add it** under Settings on the page.
+
 Two more to try first:
 
 - `/tokens-on-trial:bloat-audit` lists what loads before Claude starts work, biggest first.

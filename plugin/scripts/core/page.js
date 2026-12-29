@@ -39,6 +39,8 @@ function report({ core, daily }, want) {
 }
 
 function create({ core, daily, key, exec, machine, onUse = () => {}, onStop = () => {} }) {
+  // Asked for here, because the shortcut needs this file too.
+  const shortcut = require('./shortcut'), at = { home: path.dirname(daily.file), core, daily, exec, machine };
   let loading = null, ready = 0;
   const suggest = new Suggest({ core, daily }), share = new Share({ core, daily }), tools = new Tools({ core, daily, exec, machine });
   const isDay = v => v === null || /^\d{4}-\d\d-\d\d$/.test(v), isId = v => typeof v === 'string' && /^[0-9a-f]{12}$/.test(v);
@@ -50,7 +52,7 @@ function create({ core, daily, key, exec, machine, onUse = () => {}, onStop = ()
   const isIds = v => Array.isArray(v) && v.length > 0 && v.length <= 500 && v.every(i => /^[0-9a-f]{12}$/.test(i));
   const need = (ok, v) => { if (!ok) throw Object.assign(new Error('That request isn’t valid.'), { code: 400 }); return v; };
   const get = {
-    '/data': q => ({ ...report({ core, daily }, q.get('session')), check: suggest.job, comeBack: daily.settings().comeBack !== false, share: share.status() }),
+    '/data': q => ({ ...report({ core, daily }, q.get('session')), check: suggest.job, comeBack: daily.settings().comeBack !== false, share: share.status(), shortcut: shortcut.status(daily, machine) }),
     '/steps': q => stepsOf(pickOf(q.get('session')).session, Number(q.get('at'))),
     '/time': q => { const from = q.get('from'), to = q.get('to'); need(isDay(from) && isDay(to)); return overview({ core, daily }, pickOf(q.get('session')).project, { from, to }); },
     '/replay': q => suggest.replay(pickOf(q.get('session')).project),
@@ -64,6 +66,7 @@ function create({ core, daily, key, exec, machine, onUse = () => {}, onStop = ()
     '/switch': v => { need(typeof v.on === 'boolean' && (v.session === undefined || /^[\w-]{1,100}$/.test(v.session))); setBreakdown(daily, v); },
     '/checks': v => { need((v.when === undefined || WHEN.includes(v.when)) && (v.claude === undefined || typeof v.claude === 'boolean')); suggest.set({ ...(v.when && { when: v.when }), ...(v.claude !== undefined && { claude: v.claude }) }); },
     '/comeback': v => { need(typeof v.on === 'boolean'); daily.set({ comeBack: v.on }); },
+    '/shortcut': v => { need(typeof v.on === 'boolean'); return v.on ? shortcut.add(at) : shortcut.remove(at); },
     '/share': v => { need(typeof v.on === 'boolean'); share.turn(v.on); },
     '/check': v => { const { project } = pickOf(v.session); if (v.claude === true) suggest.start(project); else suggest.list(project, { check: true }); },
     '/preview': v => suggest.preview(pickOf(v.session).project, need(isIds(v.ids), v.ids)),
@@ -107,7 +110,7 @@ function create({ core, daily, key, exec, machine, onUse = () => {}, onStop = ()
       if (req.method === 'POST' && Object.hasOwn(post, url.pathname)) {
         let text = ''; for await (const c of req) { text += c; if (text.length > 200000) return send(413, { error: 'Too long.' }); }
         let v; try { v = JSON.parse(text); } catch { v = null; }
-        need(v && typeof v === 'object'); await load(); return send(200, post[url.pathname](v) || { ok: true });
+        need(v && typeof v === 'object'); await load(); return send(200, await post[url.pathname](v) || { ok: true });
       }
       send(404, { error: 'Nothing here.' });
     } catch (e) { if (!res.headersSent) send(e.code === 400 ? 400 : 409, { error: e.message }); else res.end(); }
@@ -140,6 +143,8 @@ function openLink(url) {
   const p = spawn(cmd, a, { detached: true, stdio: 'ignore', windowsHide: true }); p.on('error', () => {}); p.unref();
 }
 
+const running = home => call(readState(home), 'GET', '/ping');
+
 async function start({ home, dir, open }) {
   let s = readState(home), up = await call(s, 'GET', '/ping');
   if (up && s.build !== codeNow()) { await stop(home); for (let i = 0; i < 30 && up; i++) { await wait(100); up = await call(s, 'GET', '/ping'); } }
@@ -157,4 +162,4 @@ async function start({ home, dir, open }) {
 }
 const stop = home => call(readState(home), 'POST', '/stop');
 
-module.exports = { start, stop, serve, create, listen, report, breakdown, setBreakdown };
+module.exports = { start, stop, serve, running, codeNow, openLink, create, listen, report, breakdown, setBreakdown };

@@ -25,6 +25,7 @@ copies [--keep <days|off>] [--code <code>]
 copies delete [--code <code>]       delete them now
 page [--open no]                    open the stats page, on this computer only
 page stop                           close it
+page shortcut [off]                 add an icon that opens it without Claude Code, or remove it
 share --repo <address> [--folder tokens] [--branch <name>] [--code <code>]
                                     show what would go on your own site; with its code, put it there
 share status|now|on|off             the page on your own site
@@ -73,6 +74,7 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
       if (s.claudeDir && !dir && !process.env.CLAUDE_CONFIG_DIR) core.dir = s.claudeDir;
       if (daily.due()) { await core.load(); daily.save(core.projects); await new Suggest({ core, daily }).collect(core.projects); }
     } catch { /* it tries again next session */ }
+    try { const s = require('./shortcut'), at = { home, daily, exec, machine }; s.refresh(at); await s.tidy(at); } catch { /* it tries again next session */ }
     try { new Share({ core, daily }).hand(core.dir); } catch { /* the page shows what went wrong */ }
     return;
   }
@@ -85,7 +87,10 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
     const page = require('./page');
     if (sub === 'serve') return page.serve({ core, daily });
     if (sub === 'stop') return out({ stopped: await page.stop(home) });
-    if (sub) fail('Use “page” or “page stop”.');
+    const shortcut = require('./shortcut'), at = { home, core, daily, exec, machine };
+    if (sub === 'shortcut' && (!rest.length || rest[0] === 'on')) return out(await shortcut.add(at));
+    if (sub === 'shortcut' && rest[0] === 'off') return out(await shortcut.remove(at));
+    if (sub) fail('Use “page”, “page stop”, “page shortcut” or “page shortcut off”.');
     return out(await page.start({ home, dir, open: o.open !== 'no' }));
   }
   if (cmd === 'share') {
