@@ -37,6 +37,10 @@ function spanCost(step, from, to) {
   return unitOf(step, p) * (part(0, a) * p.read + part(a, b) * writeRate + part(b, sizeOf(step)));
 }
 
+// What loaded before the person said anything. startup is the measured size of
+// the first step, which holds their first message too, so that is taken off.
+const loadedOf = s => s.loaded === undefined ? s.startup : s.loaded;
+
 // Cost of one step, split into the part that was there before any work started
 // and the rest. Returns null for a model that is not in the table.
 function stepCost(step, startupTokens) {
@@ -64,4 +68,4 @@ function weigh(steps) {
   return { tokens: all('tokens'), weighted: known ? all('weighted') : null, cost: known ? cost : null, kinds };
 }
 
-module.exports = { weigh, priceFor, stepCost, spanCost, sizeOf };
+module.exports = { loadedOf, weigh, priceFor, stepCost, spanCost, sizeOf };

@@ -80,17 +80,31 @@ function fromApp(t) {
   return said ? unescape(said[2]) : cited ? unescape(cited[1]) : note ? 'A note from another chat: ' + unescape(note[1]).trim() : 'Started by the Claude app';
 }
 
-// The first words of a message the person sent, so a run can be recognised.
-// Null for anything else that the log files under "user".
-function asked(r) {
+// The words of a message the person sent, without what Claude Code wraps
+// around them. Null for anything else that the log files under "user".
+function wordsOf(r) {
   if (r.type !== 'user' || r.isMeta || r.isCompactSummary || !r.message) return null;
   const c = r.message.content;
   if (Array.isArray(c) && c.some(x => x && x.type === 'tool_result')) return null;
   const t = typeof c === 'string' ? c : text(Array.isArray(c) ? c.map(x => x && x.type === 'text' ? x.text : '') : ''), cmd = /<command-name>\/?([^<\s]+)<\/command-name>/.exec(t);
   const args = cmd && /<command-args>([^<]*)<\/command-args>/.exec(t);
-  const app = fromApp(t), words = (app !== null ? app : cmd ? `/${cmd[1]} ${args ? args[1] : ''}` : t.replace(/<(system-reminder|local-command-[a-z]+|ide_[a-z_]+|task-notification)>[\s\S]*?<\/\1>/g, ' ')).replace(/\s+/g, ' ').trim();
-  return words.length > 120 ? [...words].slice(0, 119).join('') + '…' : words;
+  const app = fromApp(t); return (app !== null ? app : cmd ? `/${cmd[1]} ${args ? args[1] : ''}` : t.replace(/<(system-reminder|local-command-[a-z]+|ide_[a-z_]+|task-notification)>[\s\S]*?<\/\1>/g, ' ')).trim();
 }
+// The first of them, so a run can be recognised.
+function asked(r) {
+  const words = wordsOf(r); if (words === null) return null;
+  const s = words.replace(/\s+/g, ' '); return s.length > 120 ? [...s].slice(0, 119).join('') + '…' : s;
+}
+// About how much a message sent before the first reply holds, which is work and
+// not something that loads by itself: the person's words and pictures, and what
+// a command they typed puts in. The log only gives one size for all of it.
+function openerOf(r, runs) {
+  const c = r.message.content, typed = r.isMeta && runs.length && runs[runs.length - 1].text.startsWith('/');
+  if (typed) return { chars: text(typeof c === 'string' ? c : (Array.isArray(c) ? c : []).map(x => x && x.type === 'text' ? x.text : '')).length, pictures: 0 };
+  const words = wordsOf(r); return { chars: words ? words.length : 0, pictures: words !== null && Array.isArray(c) ? c.filter(x => x && x.type === 'image').length : 0 };
+}
+// A shorter message is within the error of the estimate, so it isn't taken off.
+const WORTH = 100;
 
 // What kind of thing a tool puts in the conversation.
 function kindOf(tool) {
@@ -99,7 +113,7 @@ function kindOf(tool) {
 }
 // About how many tokens a result takes. A picture has no text, so it gets a typical size.
 const PICTURE = 1500;
-const weigh = c => typeof c === 'string' ? c.length / 4 : Array.isArray(c) ? c.reduce((n, x) => n + (!x ? 0 : x.type === 'image' ? PICTURE : typeof x.text === 'string' ? x.text.length / 4 : 0), 0) : 0;
+const weigh = (c, model) => typeof c === 'string' ? md.estimate(c.length, 'prose', model) : Array.isArray(c) ? c.reduce((n, x) => n + (!x ? 0 : x.type === 'image' ? PICTURE : typeof x.text === 'string' ? md.estimate(x.text.length, 'prose', model) : 0), 0) : 0;
 
 // What a tool was asked to do, in a few words.
 function whatOf(input) {
@@ -172,7 +186,7 @@ async function readLog(file) {
   if (log.helper) try { log.callId = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, '.meta.json'), 'utf8')).toolUseId || null; } catch { /* older versions don't write one */ }
   const steps = new Map(), uses = new Set(), did = new Map(), called = new Map(), counted = new Set();
   // What the conversation holds so far, by kind. Every step sends all of it again.
-  let mix = {}, shortened = false, got = [], waiting = []; const jobs = new Map();
+  let model = '', opener = { chars: 0, pictures: 0 }, mix = {}, shortened = false, got = [], waiting = []; const jobs = new Map();
   const hold = (kind, n) => { if (n > 0) mix = { ...mix, [kind]: (mix[kind] || 0) + n }; };
   const used = (to, k, when) => { const v = to[k] = to[k] || { times: 0, last: 0 }; v.times++; v.last = Date.parse(when) || 0; };
   const told = new Set(), fresh = a => { const n = a.addedNames || [], keep = n.map(x => !told.has(a.type + x) && !!told.add(a.type + x)), only = l => (l || []).filter((_, i) => keep[i]); return { ...a, addedNames: only(n), addedLines: only(a.addedLines), addedBlocks: only(a.addedBlocks) }; };
@@ -203,9 +217,10 @@ async function readLog(file) {
       turn++;
       const said = asked(r), run = log.runs[log.runs.length - 1];
       if (said !== null && !(run && r.promptId && run.id === r.promptId)) log.runs.push({ id: r.promptId || r.uuid || '', at: Date.parse(r.timestamp) || 0, text: said });
+      if (!steps.size) { const o = openerOf(r, log.runs); opener = { chars: opener.chars + o.chars, pictures: opener.pictures + o.pictures }; }
       const results = Array.isArray(m.content) ? m.content.filter(c => c && c.type === 'tool_result' && !counted.has(c.tool_use_id)) : [];
       for (const c of results) {
-        const use = called.get(c.tool_use_id), n = weigh(c.content); counted.add(c.tool_use_id);
+        const use = called.get(c.tool_use_id), n = weigh(c.content, model); counted.add(c.tool_use_id);
         hold(Array.isArray(c.content) && c.content.some(x => x && x.type === 'image') ? 'browser' : use ? kindOf(use.name) : 'code', n);
         const pictures = Array.isArray(c.content) ? c.content.filter(x => x && x.type === 'image').length : 0;
         if (n >= 1) got.push({ tool: use ? use.name : '', what: use ? use.what : '', tokens: Math.round(n), pictures });
@@ -215,7 +230,7 @@ async function readLog(file) {
       const words = typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map(c => c && c.type === 'text' ? c.text : '').join('') : '';
       // A helper in the background reports back in a message of its own.
       for (const n of words.matchAll(/<task-notification>([\s\S]*?)<\/task-notification>/g)) { const tag = k => (new RegExp(`<${k}>([\\s\\S]*?)</${k}>`).exec(n[1]) || [])[1] || ''; if (/^(completed|failed|killed|stopped)$/.test(tag('status'))) log.ends[tag('task-id')] = { status: tag('status').replace('stopped', 'killed'), at: Date.parse(r.timestamp) || 0, text: tag('summary') }; }
-      hold(r.isCompactSummary ? 'summary' : 'messages', words.length / 4);
+      hold(r.isCompactSummary ? 'summary' : 'messages', md.estimate(words.length, 'prose', model));
       for (const c of words.matchAll(/<command-name>\/?([^<\s]+)<\/command-name>/g)) { log.skills.push(c[1]); if (/^mcp__.+__/.test(c[1]) && !uses.has(r.uuid + c[1])) { uses.add(r.uuid + c[1]); used(log.mcp.tools, c[1], r.timestamp); } }
     }
     if (r.type === 'assistant' && r.isApiErrorMessage) log.gaveUp.push({ id: r.uuid, at: Date.parse(r.timestamp) || 0 });
@@ -240,6 +255,7 @@ async function readLog(file) {
     const w5 = Math.min(w, (u.cache_creation && u.cache_creation.ephemeral_5m_input_tokens) || (u.cache_creation ? 0 : w));
     const now = { at: Date.parse(r.timestamp) || 0, model: m.model || '', input: u.input_tokens || 0,
       read: u.cache_read_input_tokens || 0, write5m: w5, write1h: w - w5, output: u.output_tokens || 0, fast: u.speed === 'fast', run: log.runs.length - 1, stop: m.stop_reason || null, request: r.requestId || null };
+    model = now.model;
     const k = replies.keyOf(id, now, !!r.isSidechain, turn), was = steps.get(k), said = Array.isArray(m.content) && m.content.some(c => c && (c.type === 'tool_use' || (c.type === 'text' && c.text && c.text.trim())));
     const first = was || { mix, shortened, got }; if (!was) { shortened = false; got = []; for (const w of waiting) w.next = k; waiting = []; }
     // The reply itself is part of the conversation from the next step on.
@@ -251,6 +267,7 @@ async function readLog(file) {
   log.steps = [...steps.values()]; log.shared = replies.shared; log.calls = callsOf(log.mcp);
   for (const s of log.steps) { const all = [...(did.get(s.id) || new Map()).values()]; s.tools = all.map(d => d.name); s.jobs = { look: 0, edit: 0, other: 0 }; for (const d of all) s.jobs[d.job]++; }
   const life = link(log.steps, log.runs);
+  const said = log.steps.length ? md.estimate(opener.chars, 'prose', log.steps[0].model) + opener.pictures * PICTURE : 0; log.opener = said < WORTH ? 0 : said;
   log.changed = st.mtimeMs; log.life = life; log.cut = shortened;
   cache.set(file, { tag, log });
   return log;
@@ -311,8 +328,9 @@ async function readSessions(dir) {
     const steps = log.steps.filter(s => !again(s));
     if (!log.steps.length) continue;
     const s0 = log.steps[0];
+    const opened = s0.input + s0.read + s0.write5m + s0.write1h;
     const once = (l, k) => l.filter(x => !seen.has(k + x.id) && seen.add(k + x.id));
-    out.push({ ...log, steps, sent: once(log.sent, 'sent '), retries: once(log.retries, 'retry '), gaveUp: once(log.gaveUp, 'end '), startup: s0.input + s0.read + s0.write5m + s0.write1h, fresh: steps[0] === s0 });
+    out.push({ ...log, steps, sent: once(log.sent, 'sent '), retries: once(log.retries, 'retry '), gaveUp: once(log.gaveUp, 'end '), startup: opened, loaded: Math.max(0, opened - log.opener), fresh: steps[0] === s0 });
   }
   return { sessions: out, unreadable };
 }

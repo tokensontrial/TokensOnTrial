@@ -1,7 +1,7 @@
 'use strict';
 // Token use over a range of days: what it cost, what the cost went to, and
 // where a conversation had to be sent again in full.
-const { stepCost, spanCost, sizeOf } = require('./prices'), { comeBack } = require('./back'), { smallJobs } = require('./small'), { failures } = require('./fails'), { usage } = require('./report'), { day, dayBefore } = require('./daily');
+const { stepCost, spanCost, sizeOf, loadedOf } = require('./prices'), { comeBack } = require('./back'), { smallJobs } = require('./small'), { failures } = require('./fails'), { usage } = require('./report'), { day, dayBefore } = require('./daily');
 const { sessionsOf, helpersOf, runsOf, lead, latest, label } = require('./runs'), md = require('./markdown');
 const POINTS = 500, FILES = 15, SHOWN = 7, RELOADS = 50, BIG = 1000, LONG = 4000, RESULTS = 10;
 const BEFORE = [['files', 'CLAUDE.md, rules and memory'], ['skills', 'Skill descriptions'], ['connectors', 'Connectors'], ['agents', 'List of helper agents'], ['hooks', 'Text added by hooks'], ['own', 'Claude Code’s own instructions and tools']];
@@ -14,9 +14,9 @@ function openingOf(s, files) {
   const listed = size(s.opening.flatMap(o => o.files || []).reduce((n, f) => n + f.chars, 0), 'prose');
   const out = { files: s.helper ? listed : Math.max(listed, files), skills: chars('skills', 'list'), agents: chars('agents', 'list'), hooks: chars('hooks', 'prose'),
     connectors: size(s.opening.flatMap(o => Object.values(o.servers || {})).reduce((n, v) => n + v.chars, 0), 'connector') };
-  const sum = Object.values(out).reduce((a, b) => a + b, 0), fit = sum > s.startup && sum ? s.startup / sum : 1;
+  const whole = loadedOf(s), sum = Object.values(out).reduce((a, b) => a + b, 0), fit = sum > whole && sum ? whole / sum : 1;
   for (const k in out) out[k] *= fit;
-  return { ...out, own: Math.max(0, s.startup - sum) };
+  return { ...out, own: Math.max(0, whole - sum) };
 }
 
 // The step's prompt was sent before, but the saved copy was gone, so most of it
@@ -77,7 +77,7 @@ function overview({ core, daily }, p, { from, to } = {}, now = Date.now()) {
     // In the order it happened, so the work of helpers is in the line where it was done.
     const parts = new Map(logs.map(s => [s, openingOf(s, files)]));
     for (const { s, x, n } of logs.flatMap(s => s.steps.map((x, n) => ({ s, x, n }))).filter(v => inside(v.x.at)).sort((a, b) => a.x.at - b.x.at)) {
-      const all = x.input + x.read + x.write5m + x.write1h, c = stepCost(x, s.startup), opening = parts.get(s); row.tokens += all + x.output;
+      const all = x.input + x.read + x.write5m + x.write1h, front = loadedOf(s), c = stepCost(x, front), opening = parts.get(s); row.tokens += all + x.output;
       for (const g of x.got) if (g.pictures) { const k = label(g.tool) || 'Another tool'; shots.set(k, (shots.get(k) || 0) + g.pictures); }
       const again = s.helper ? null : resent(x);
       if (again) { stops.resent.times++; stops.resent.tokens += again.tokens; stops.resent.cost += again.cost; stops.resent.list.push({ at: x.at, name: m.name, ...reasonOf(x), ...again }); }
@@ -85,8 +85,8 @@ function overview({ core, daily }, p, { from, to } = {}, now = Date.now()) {
       if (!s.helper && !x.said && x.stop === 'end_turn' && s.steps[n + 1]) stops.blank++;
       if (c) {
         row.cost += c.total; sum += c.total;
-        for (const k in opening) add('before', k, i, s.startup ? c.startup * opening[k] / s.startup : 0);
-        const quiet = stepCost({ ...x, output: 0 }, s.startup), mix = x.mix || {}, whole = Object.values(mix).reduce((a, b) => a + b, 0), work = quiet.total - c.startup;
+        for (const k in opening) add('before', k, i, front ? c.startup * opening[k] / front : 0);
+        const quiet = stepCost({ ...x, output: 0 }, front), mix = x.mix || {}, whole = Object.values(mix).reduce((a, b) => a + b, 0), work = quiet.total - c.startup;
         add('during', 'writing', i, c.total - quiet.total);
         if (whole) for (const k in mix) add('during', k, i, work * mix[k] / whole); else add('during', 'messages', i, work);
       }

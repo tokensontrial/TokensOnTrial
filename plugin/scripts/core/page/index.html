@@ -32,7 +32,7 @@
   <details id="how" hidden>
     <summary>How this is counted</summary>
     <p>The totals come from Claude Code’s own logs on this computer. A run is one message from you and everything Claude did until it finished.</p>
-    <p>Claude works in steps, and each step sends the whole conversation again. That is why startup and re-reading grow with every step. The split between them is worked out from the size of each step.</p>
+    <p>Claude works in steps, and each step sends the whole conversation again. That is why startup and re-reading grow with every step. The split between them is worked out from the size of each step. A long first message is taken out of startup by its length, so that part is an estimate.</p>
     <p>Re-read tokens cost far less than new ones, so a big share of tokens is a smaller share of the cost. Dollar figures are list prices. On a subscription they aren’t a bill.</p>
     <p>Only sessions on this computer are here. Opening this page takes one short run in Claude Code, which stays in the list but isn’t shown as your last run. After that the page uses no Claude tokens and sends nothing anywhere, with two exceptions that you control. Asking Claude to look for trims sends your instruction files to Claude, as every session does. A page on your own site gets numbers and times only.</p>
     <p>Trim sizes are estimated from the length of the text. Claude Code limits how much room the skill list gets. When yours is over that limit, the Trim tab says so and promises no saving for hiding a skill.</p>

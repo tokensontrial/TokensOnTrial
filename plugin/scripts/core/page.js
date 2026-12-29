@@ -34,6 +34,8 @@ function report({ core, daily }, want) {
   // Added here and not in the runs themselves, so it can't end up on the person's own site.
   made.forEach((r, i) => { r.failed = failedRun({ name: pick.name, session: pick.session, helpers }, i ? r.at : 0, i + 1 < made.length ? made[i + 1].at : Infinity); });
   const runs = lead(made.reverse());
+  // Counted by Claude Code for the whole session, with no step to put it on.
+  out.session.unknown = (pick.session.unknown || []).reduce((n, u) => n + u.tokens, 0);
   out.session.count = runs.length; out.session.runs = runs.slice(0, 50);
   return out;
 }

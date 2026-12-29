@@ -3,7 +3,7 @@
 // Claude Code deletes its own logs. It holds numbers, dates and the project
 // folder. It never holds messages, file contents or skill names.
 const fs = require('fs'), path = require('path');
-const { stepCost } = require('./prices'), { split } = require('./runs');
+const { stepCost, loadedOf } = require('./prices'), { split } = require('./runs');
 const { writeFile, COPY_DAYS } = require('./history'), schedule = require('./schedule');
 const HOUR = 36e5, DEFAULT_DAYS = 365, GUESS_PER_DAY = 600;
 const FIELDS = ['sessions', 'helpers', 'startup', 'reread', 'newInput', 'output', 'cost', 'startupCost', 'unpriced', 'opening', 'unknown', 'unknownCost', 'unchecked', 'uncheckedCost', 'uncheckedSessions'];
@@ -25,7 +25,7 @@ function fromLogs(sessions) {
     if (!s.helper && s.steps.some(x => x.at > (s.checkedTo || 0))) get(first).uncheckedSessions++;
     for (const u of s.unknown || []) { const r = get(day(u.at)); r.unknown += u.tokens; if (u.cost === null) r.unpriced += u.tokens; else { r.unknownCost += u.cost; r.cost += u.cost; } }
     for (const x of s.steps) {
-      const r = get(day(x.at)), k = split(x, s.startup), all = k.startup + k.reread + k.newInput, c = stepCost(x, s.startup);
+      const r = get(day(x.at)), k = split(x, loadedOf(s)), all = k.startup + k.reread + k.newInput, c = stepCost(x, loadedOf(s));
       r.startup += k.startup; r.reread += k.reread; r.newInput += k.newInput; r.output += k.output;
       if (c) { r.cost += c.total; r.startupCost += c.startup; } else r.unpriced += all + x.output;
       if (x.at > (s.checkedTo || 0)) { r.unchecked += all + x.output; if (c) r.uncheckedCost += c.total; }

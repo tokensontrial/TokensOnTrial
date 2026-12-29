@@ -13,7 +13,7 @@ function draw(d) {
   if (!s) last.replaceChildren(make('h1', '', 'No runs yet'), make('p', 'soft', 'Send Claude Code a message on this computer. The breakdown shows up here when it finishes.'));
   else if (!runs) last.replaceChildren(make('h1', '', 'The breakdown is off'), make('p', 'soft', d.every ? 'It’s off for this session. Turn it on in Settings, or pick another session above.' : 'It’s off for every session. Turn it on in Settings.'), button('Turn it on in Settings', () => { showTab('settings'); $(d.every ? 'here' : 'every').focus(); }));
   else if (!r) last.replaceChildren(make('h1', '', 'No runs in this session yet'));
-  else last.replaceChildren(...headline(r, r.working ? `${num(r.total)} tokens so far` : `Your last run used ${num(r.total)} tokens`, `${titleOf(r)}, ${r.working ? 'still working' : when(r.end)}`), ...trouble(r.failed));
+  else last.replaceChildren(...headline(r, r.working ? `${num(r.total)} tokens so far` : `Your last run used ${num(r.total)} tokens`, `${titleOf(r)}, ${r.working ? 'still working' : when(r.end)}`), ...trouble(r.failed), ...(s.unknown ? [make('p', 'soft cost', `Claude Code counted ${num(s.unknown)} more tokens in this session, but its logs don’t show what they were for. They aren’t part of the numbers above.`)] : []));
   const at = s && r ? s.id + r.at : '';
   $('steps').hidden = !r;
   if (at !== stepsFor.at || (r && r.steps !== stepsFor.n)) { stepsFor = { at, n: r ? r.steps : 0, session: s && s.id, run: r && r.at }; if ($('steps').open) showSteps(); }
@@ -177,6 +177,8 @@ $('review').addEventListener('click', () => press($('review'), async () => {
   showEdit('Check the changes', `This edits ${many(p.files.length, 'file')}. A copy of each one is kept, so you can undo it.`, p.files, 'Make these changes', p.rules);
 }));
 $('cancel').addEventListener('click', () => $('dialog').close());
+// A choice that wasn't made doesn't stay in its box.
+$('dialog').addEventListener('close', () => { if (keeping) drawKeeping(); });
 $('apply').addEventListener('click', () => press($('apply'), async () => {
   try { if (review.done) { const say = await review.done(); if (say) toast(say); return; } await ask('/apply', review); wants.clear(); toast('Done. New sessions will use the trimmed files. You can undo this under “Changes you made”.'); }
   finally { $('dialog').close(); await suggestions(); stale(); }

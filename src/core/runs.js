@@ -1,13 +1,14 @@
 'use strict';
 // Breaks each run down. A run is one message from the person and everything
 // Claude did until it finished.
-const { stepCost } = require('./prices');
+const { stepCost, loadedOf } = require('./prices');
 const PARTS = ['startup', 'reread', 'newInput', 'output', 'helpers'];
 
 // One step sends the whole conversation again. The front of it is what loaded
-// at startup, then comes what was already there, then what is new.
+// at startup, then comes what was already there, then what is new. Right after a
+// conversation was shortened, its summary is new and nothing else is left.
 function split(x, startup) {
-  const all = x.input + x.read + x.write5m + x.write1h, start = Math.min(startup, all), again = Math.max(0, Math.min(all, x.before) - start);
+  const all = x.input + x.read + x.write5m + x.write1h, start = Math.min(startup, all), again = x.shortened ? 0 : Math.max(0, Math.min(all, x.before) - start);
   return { startup: start, reread: again, newInput: all - start - again, output: x.output };
 }
 
@@ -15,7 +16,7 @@ function split(x, startup) {
 const label = n => { const m = /^mcp__(.+?)__(.+)$/.exec(n); return m ? `${m[1]}: ${m[2]}` : n; };
 function stepsOf(s, at) {
   const i = s.runs.findIndex(r => r.at === at);
-  return s.steps.filter(x => x.run === i).map(x => { const k = split(x, s.startup), tools = {}; for (const t of x.tools) tools[label(t)] = (tools[label(t)] || 0) + 1;
+  return s.steps.filter(x => x.run === i).map(x => { const k = split(x, loadedOf(s)), tools = {}; for (const t of x.tools) tools[label(t)] = (tools[label(t)] || 0) + 1;
     return { at: x.at, model: x.model, did: Object.entries(tools).map(([t, n]) => n > 1 ? `${t} (${n})` : t), newInput: k.newInput, output: k.output, total: k.startup + k.reread + k.newInput + k.output }; });
 }
 
@@ -31,7 +32,7 @@ function runsOf(s, helpers = [], now = Date.now()) {
       runs.set(x.run, r = { at: asked.at || x.at, end: 0, text: asked.text, steps: 0, helperCount: 0, cost: 0, priced: true, ...Object.fromEntries(PARTS.map(p => [p, 0])) });
       list.push(r);
     }
-    const k = split(x, s.startup), c = stepCost(x, s.startup);
+    const k = split(x, loadedOf(s)), c = stepCost(x, loadedOf(s));
     for (const p in k) r[p] += k[p];
     r.steps++; r.end = Math.max(r.end, x.at); if (c) r.cost += c.total; else r.priced = false;
   }
@@ -42,7 +43,7 @@ function runsOf(s, helpers = [], now = Date.now()) {
     if (!r) continue;
     r.helperCount++;
     for (const x of h.steps) {
-      const c = stepCost(x, h.startup);
+      const c = stepCost(x, loadedOf(h));
       r.helpers += x.input + x.read + x.write5m + x.write1h + x.output; r.end = Math.max(r.end, x.at);
       if (c) r.cost += c.total; else r.priced = false;
     }

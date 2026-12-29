@@ -31,7 +31,7 @@ test('over time: the parts add up to the cost, and the split follows what was in
   near(d.logged, cost); near(d.now.cost, cost); near(all(d.before) + all(d.during), cost, 'types'); near(all(d.before), d.now.startupCost, 'startup'); near(d.line[d.line.length - 1][1], cost); near(d.sessions[0].cost, cost);
   const by = Object.fromEntries(d.during.map(r => [r.name, r.by[0]])); assert.ok(by['Code, files and commands'] > by['Browser and screenshots'], 'a picture counts as a picture, not as its raw size'); assert.ok(by['Browser and screenshots'] > 0); assert.ok(by['Summaries of shortened conversations'] > 0);
   assert.ok(all(d.before.filter(r => r.name.startsWith('CLAUDE.md'))) > 0);
-  assert.deepEqual(d.files, [{ path: 'big.md', times: 1, tokens: 10000, most: 10000 }]);
+  assert.deepEqual(d.files, [{ path: 'big.md', times: 1, tokens: 11429, most: 11429 }]);
 });
 
 test('over time: finds what was sent again in full, shortened, or answered with nothing', async () => {

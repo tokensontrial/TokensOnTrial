@@ -64,8 +64,9 @@ function plan(ctx, p, ids, now) {
     const head = lines.slice(0, end).join('');
     after = `${head}${/\n$/.test(head) ? '' : eol}${end === at + 1 ? eol : ''}${rows.join(eol)}${eol}${lines.slice(end).join('')}`;
   }
-  const changes = [{ path: file, before, after }];
-  return { list: changes, titles: picked.map(h => `Rule added: ${h.title.replace(/^./, c => c.toLowerCase())}`), adds: picked.reduce((n, h) => n + h.adds, 0), code: edits.codeOf(changes) };
+  // Counted from the edit itself, because the first rule brings its heading too.
+  const changes = [{ path: file, before, after }], adds = md.estimate(after.length - text.length);
+  return { list: changes, titles: picked.map(h => `Rule added: ${h.title.replace(/^./, c => c.toLowerCase())}`), adds, code: edits.codeOf(changes) };
 }
 
 module.exports = { HABITS, find, plan };

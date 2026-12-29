@@ -105,7 +105,7 @@ function drawTime() {
   drawDays(d.byDay);
   $('savingsList').replaceChildren(...(d.trims.length ? d.trims.map(t => line(t.what.join('. '), t.undone ? 'Undone' : `${num(t.savedSoFar)} saved`, `${dayName(t.date)}. ${t.savedPerStart > 0 ? `About ${num(t.savedPerStart)} fewer tokens at each start${t.undone ? '' : `, ${many(t.startsSince, 'start')} since`} (estimated).` : 'No saving at the start of a session.'}${t.undone ? t.startsSince ? ` It was in place for ${many(t.startsSince, 'start')}.` : ' It was undone before a session started with it.' : ''}${t.openingBefore && t.openingAfter ? ` Sessions started with ${num(t.openingBefore)} tokens before and ${num(t.openingAfter)} after (measured, middle value).` : ''}`)) : [make('p', 'soft', 'No trims yet. When you make one, this shows what it saved.')]));
   const gone = d.logsStart && d.byDay.some(x => x.day < d.logsStart);
-  $('coveredList').replaceChildren(...[`Tokens are measured, from Claude Code’s own logs on this computer. Work done in Claude’s cloud or on another computer isn’t here.`, `About ${pct(n.startup + n.reread, n.tokens)} of these tokens are the same content sent again with each step, billed at a much lower rate.`,
+  $('coveredList').replaceChildren(...[`Tokens are measured, from Claude Code’s own logs on this computer. Work done in Claude’s cloud or on another computer isn’t here.`, `About ${pct(n.startup + n.reread, n.tokens)} of these tokens are startup content and earlier messages, which go along with every step. After the first time, most of them are billed at a much lower rate.`,
     'Costs are list prices, not a bill. “est.” means worked out from the logs, not measured directly. The split by type is estimated from the length of the text.',
     u.tokens ? 'The totals include the unknown part. The chart of your cost adding up doesn’t, because there is no step to put it on.' : '', gone ? `Claude Code has deleted its logs from before ${dayName(d.logsStart)}. Those days count in the totals, but not in the charts, types, restarts or files.` : '', n.unpricedTokens ? `${big(n.unpricedTokens)} tokens came from a model without a known price, so they aren’t in the cost.` : ''].filter(Boolean).map(t => make('p', 'soft', t)));
   charts();
@@ -242,7 +242,8 @@ async function drawHabits() {
 // History settings
 const megabytes = n => n < 1e4 ? 'under 0.01 MB' : `about ${(n / 1e6).toFixed(n < 1e5 ? 2 : n < 1e7 ? 1 : 0)} MB`;
 const clock = t => new Date(`2026-01-01T${t}`).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-function sizeNote() { const n = Math.round(Number($('keepDays').value)); $('keepSize').textContent = !(n >= 0) ? 'Give a whole number of days.' : n ? `${many(n, 'day')} takes ${megabytes(n * keeping.perDay)} (${keeping.how}).` : 'Nothing new would be saved.'; }
+const WHOLE = 'Give a whole number of days, or 0 to stop saving.', daysIn = () => { const v = $('keepDays').value, n = Number(v); return v !== '' && Number.isInteger(n) && n >= 0 ? n : null; };
+function sizeNote() { const n = daysIn(); $('keepSize').textContent = n === null ? WHOLE : n ? `${many(n, 'day')} takes ${megabytes(n * keeping.perDay)} (${keeping.how}).` : 'Nothing new would be saved.'; }
 function drawKeeping() {
   const k = keeping; if (document.activeElement !== $('keepDays')) $('keepDays').value = k.days; $('collectAt').value = k.at || ''; $('collectOff').hidden = !k.at;
   $('keepNote').textContent = `Claude Code deletes its own logs after a while. A small daily summary stays on this computer, with numbers only. ${k.daysSaved ? `${many(k.daysSaved, 'day')} saved so far, ${k.saved}.` : 'Nothing is saved yet.'}`;
@@ -265,7 +266,9 @@ $('copyDelete').addEventListener('click', () => press($('copyDelete'), async () 
 }));
 $('keepDays').addEventListener('input', sizeNote);
 $('keepSave').addEventListener('click', () => press($('keepSave'), async () => {
-  const days = Number($('keepDays').value), set = async sure => { keeping = await ask('/keep', { days, sure }); drawKeeping(); return days ? `Saved. ${many(days, 'day')} will be kept.` : 'Saving is off. Days already saved are still there.'; };
+  // An empty box isn't a zero, which would turn saving off.
+  const days = daysIn(); if (days === null) throw new Error(WHOLE);
+  const set = async sure => { keeping = await ask('/keep', { days, sure }); drawKeeping(); return days ? `Saved. ${many(days, 'day')} will be kept.` : 'Saving is off. Days already saved are still there.'; };
   const r = await ask('/keep', { days }); if (r.wouldDelete) return confirmed('Delete older days?', `Keeping ${many(days, 'day')} deletes ${many(r.wouldDelete, 'saved day')} for good. They can’t be worked out again.`, 'Delete them', () => set(r.wouldDelete));
   keeping = r; drawKeeping(); toast(days ? `Saved. ${many(days, 'day')} will be kept.` : 'Saving is off. Days already saved are still there.');
 }));

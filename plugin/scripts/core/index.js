@@ -1,6 +1,6 @@
 'use strict';
 const path = require('path'), os = require('os'), fs = require('fs');
-const { stepCost } = require('./prices');
+const { stepCost, loadedOf } = require('./prices');
 const { findTrims, plan } = require('./trims');
 const { History, readFile } = require('./history');
 const md = require('./markdown'), { markUnknown } = require('./unknown');
@@ -51,7 +51,7 @@ class Core {
       if (s.fresh && steps[0] === s.steps[0] && !s.helper) { opened++; r.startupTokens += s.startup; }
       for (const x of steps) {
         if (!r.first || x.at < r.first) r.first = x.at;
-        const context = x.input + x.read + x.write5m + x.write1h, c = stepCost(x, s.startup);
+        const context = x.input + x.read + x.write5m + x.write1h, c = stepCost(x, loadedOf(s));
         r.tokens += context + x.output;
         if (!c) { r.unpriced += context + x.output; continue; }
         r.cost += c.total; r.startupCost += c.startup;
