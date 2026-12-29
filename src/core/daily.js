@@ -54,6 +54,9 @@ class Daily {
     return { ...s, historyDays: keep === 0 || (Number.isInteger(keep) && keep > 0) ? keep : DEFAULT_DAYS };
   }
 
+  // Live saves after every reply and keeps the page moving. Off waits for the button.
+  live() { return this.settings().live !== false; }
+
   // Days that saved originals are kept. Null keeps them until they're deleted.
   copyDays() { const n = this.settings().copyDays; return n === null || (Number.isInteger(n) && n > 0) ? n : COPY_DAYS; }
 

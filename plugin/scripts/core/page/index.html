@@ -14,6 +14,7 @@
 <header>
   <strong class="brand"><img src="tot-logo.svg" alt="" width="40" height="40">Tokens On Trial</strong>
   <label>Session <select id="pick"></select></label>
+  <div class="update" id="update" hidden><button type="button" id="updateNow">Update now</button><small id="updated" role="status"></small></div>
 </header>
 <nav role="tablist" aria-label="Sections">
   <button type="button" role="tab" id="tab-last" aria-controls="p-last" aria-selected="true">Last run</button>
@@ -109,6 +110,7 @@
 <div id="p-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
   <section id="switches" hidden>
     <h2>Breakdown and checks</h2>
+    <label class="switch"><input type="checkbox" role="switch" id="liveOn"><span><b>Live</b><small>On: your numbers are saved after every reply, and this page keeps itself up to date. Off: nothing moves until you press “Update now” at the top. Either way it uses no tokens.</small></span></label>
     <label class="switch"><input type="checkbox" role="switch" id="here"><span><b>Show the breakdown for this session</b><small id="hereNote"></small></span></label>
     <label class="switch"><input type="checkbox" role="switch" id="every"><span><b>Show the breakdown for every session</b><small>Turn this off to hide it everywhere.</small></span></label>
     <div class="pick"><span><label for="when"><b>Check for suggestions</b></label><small>This scan runs on your computer and uses no tokens.</small></span>

@@ -1,6 +1,7 @@
 /* Layout of the stats page. The look itself is in ../look/look.css. */
 header { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; justify-content: space-between; padding: 14px 32px; border-bottom: 1px solid var(--line); }
 header label { display: flex; align-items: center; gap: 8px; color: var(--soft); min-width: 0; }
+header .update { display: flex; align-items: center; gap: 12px; }
 select { max-width: min(380px, 60vw); text-overflow: ellipsis; }
 main { max-width: 860px; margin: 0 auto; padding: 40px 32px 64px; }
 section { margin-bottom: 44px; }
@@ -76,7 +77,7 @@ small.last { display: block; padding-bottom: 14px; }
 .beats i { flex: 1; border-radius: 1px 1px 0 0; }
 @media (max-width: 600px) {
   header { display: block; padding: 14px 20px 16px; }
-  header label { display: block; margin-top: 8px; }
+  header label { display: block; margin-top: 8px; } header .update { margin-top: 12px; }
   select { display: block; width: 100%; max-width: none; margin-top: 4px; }
   #updated { display: block; margin-top: 4px; }
   main { padding: 28px 20px 48px; }

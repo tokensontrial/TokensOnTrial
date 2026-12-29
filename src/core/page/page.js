@@ -23,6 +23,7 @@ function draw(d) {
     $('hereNote').textContent = d.every ? `${s.project}: ${s.name}` : 'Turn on “Every session” first.';
   }
   drawRuns((runs || []).slice(1), limit, titleOf, x => s.id + x.at, open);
+  $('liveOn').checked = d.live; $('update').hidden = d.live; $('updated').textContent = d.live ? '' : d.saved ? `Last saved ${when(d.saved)}` : 'Not saved yet';
   $('comeBack').checked = d.comeBack; drawShare(d.share);
   $('how').hidden = false; showTab(tab);
 }
@@ -183,7 +184,12 @@ $('comeBack').addEventListener('change', async e => { try { await ask('/comeback
 $('here').addEventListener('change', e => flip({ session: data.session.id, on: e.target.checked }));
 $('every').addEventListener('change', e => flip({ on: e.target.checked }));
 $('more').addEventListener('click', () => { limit += 15; draw(data); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-setInterval(() => { if (!document.hidden) refresh(); }, 4000);
+$('liveOn').addEventListener('change', async e => { try { await ask('/live/set', { on: e.target.checked }); } catch (x) { problem(x.message); } refresh(true); });
+$('updateNow').addEventListener('click', () => press($('updateNow'), async () => { await ask('/update', {}); whereAt = oneAt = ''; stale(); await refresh(true); toast('Up to date.'); }));
+// With Live off the page stands still, except while Claude is looking for trims.
+const moves = () => !data || data.live || !!(data.check && data.check.running);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && moves()) refresh(); });
+setInterval(() => { if (!document.hidden && moves()) refresh(); }, 4000);
+setInterval(() => { if (!document.hidden && !moves()) ask('/still').catch(e => problem(e.message)); }, 60000);
 showTab(tab);
 refresh();

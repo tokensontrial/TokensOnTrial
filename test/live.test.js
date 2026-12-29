@@ -53,6 +53,27 @@ test('one stream: it stays when it goes quiet, and its breakdown leaves the othe
   assert.equal(all.sessions.length, 2); assert.deepEqual(one.sessions.map(x => x.name), ['x']); assert.ok(one.logged < all.logged);
 });
 
+test('a helper counts in the project of its chat, even from another folder', async () => {
+  const s = setup(); s.log('gym', 'a', [s.user(5, 'x'), s.step(4, 'a1', 1000)]); s.log('gym', 'a/subagents/agent-1', [s.user(4, 'y'), s.step(3, 'h1', 5000)]);
+  const f = path.join(s.core.dir, 'projects/gym/a/subagents/agent-1.jsonl'); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replaceAll(/gym"/g, 'elsewhere"'));
+  await s.core.load(); assert.deepEqual(s.core.projects.map(p => [p.name, p.sessions.length]), [['gym', 2]]);
+  assert.equal(overview(s, s.core.projects[0]).sessions[0].tokens, 6020);
+});
+
+test('Live off: no save after a reply, and the page stands still until the button is pressed', async () => {
+  const s = setup(), { main } = require('../src/core/cli'), opt = { dir: s.core.dir, historyDir: path.join(path.dirname(s.daily.file), 'history'), print: () => {} };
+  s.log('gym', 'a', [s.user(5, 'x'), s.step(4, 'a1', 1000)]); s.daily.set({ live: false });
+  await main(['record', 'after'], opt); assert.equal(s.daily.read().saved, 0);
+  s.daily.set({ live: true }); await main(['record', 'after'], opt); assert.ok(s.daily.read().saved > 0); s.daily.set({ live: false });
+  const server = page.create({ ...s, key: 'k' }), port = await page.listen(server, 0), ask = async (w, body) => (await fetch(`http://127.0.0.1:${port}${w}`, { method: body ? 'POST' : 'GET', headers: { 'X-Page-Key': 'k' }, body: body && JSON.stringify(body) })).json();
+  try {
+    assert.equal((await ask('/data')).sessions.length, 1); s.log('gym', 'b', [s.user(3, 'y'), s.step(2, 'b1', 1000)]);
+    assert.equal((await ask('/data')).sessions.length, 1); const before = s.daily.read().saved; await ask('/update', {});
+    const d = await ask('/data'); assert.equal(d.sessions.length, 2); assert.equal(d.live, false); assert.ok(d.saved >= before);
+    await ask('/live/set', { on: true }); assert.equal((await ask('/data')).live, true);
+  } finally { server.close(); server.closeAllConnections(); }
+});
+
 test('page: names each project once, and turns away other times', async () => {
   const s = setup(); s.log('gym', 'a', [s.user(5, 'x'), s.step(4, 'a1', 20)]); s.log('gym', 'b', [s.user(3, 'x'), s.step(2, 'b1', 20)]);
   await s.core.load(); assert.deepEqual(page.report(s, '').projects.map(p => [p.name, p.session]), [['gym', 'b']]);

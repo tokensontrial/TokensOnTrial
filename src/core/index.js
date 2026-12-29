@@ -3,6 +3,7 @@ const path = require('path'), os = require('os'), fs = require('fs');
 const { stepCost } = require('./prices');
 const { findTrims, plan } = require('./trims');
 const { History, readFile } = require('./history');
+const { nameOf, parentOf } = require('./runs');
 const md = require('./markdown'), { markUnknown } = require('./unknown');
 const adapters = [require('./adapters/claude-code')];
 const DAY = 864e5;
@@ -19,8 +20,11 @@ class Core {
   async load() {
     const { sessions, unreadable } = await this.adapter.readSessions(this.dir); markUnknown(sessions);
     const projects = new Map();
+    // A helper belongs to the project of the chat that sent it, even when that
+    // chat had moved to another folder by then.
+    const chats = new Map(sessions.filter(s => !s.helper && s.cwd).map(s => [nameOf(s.file), s.cwd]));
     for (const s of sessions) {
-      const root = s.cwd ? this.adapter.projectRoot(s.cwd) : null, key = root ? same(root) : '';
+      const cwd = (s.helper && chats.get(parentOf(s.file))) || s.cwd, root = cwd ? this.adapter.projectRoot(cwd) : null, key = root ? same(root) : '';
       if (!projects.has(key)) projects.set(key, { key, root, name: root ? path.basename(root) || root : 'Unknown folder', sessions: [], last: 0 });
       const p = projects.get(key); p.sessions.push(s);
       for (const x of s.steps) if (x.at > p.last) p.last = x.at;

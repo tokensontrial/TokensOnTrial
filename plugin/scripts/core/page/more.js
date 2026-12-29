@@ -246,7 +246,7 @@ function sizeNote() { const n = Math.round(Number($('keepDays').value)); $('keep
 function drawKeeping() {
   const k = keeping; if (document.activeElement !== $('keepDays')) $('keepDays').value = k.days; $('collectAt').value = k.at || ''; $('collectOff').hidden = !k.at;
   $('keepNote').textContent = `Claude Code deletes its own logs after a while. A small daily summary stays on this computer, with numbers only. ${k.daysSaved ? `${many(k.daysSaved, 'day')} saved so far, ${k.saved}.` : 'Nothing is saved yet.'}`;
-  $('collectNote').textContent = k.at ? `Every day at ${clock(k.at)}, or the next chance if the computer is off.` : 'Off. It’s collected when a Claude Code session starts, at most twice a day.'; sizeNote(); drawCopies();
+  $('collectNote').textContent = k.at ? `Every day at ${clock(k.at)}, or the next chance if the computer is off.` : 'Off. It’s collected when a Claude Code session starts, at most twice a day, plus after every reply while Live is on.'; sizeNote(); drawCopies();
 }
 const confirmed = (title, note, label, fn) => { review = { done: fn }; showEdit(title, note, [], label); };
 function drawCopies() {
