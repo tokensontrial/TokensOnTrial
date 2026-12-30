@@ -4,7 +4,7 @@
 
 A free plugin for [Claude Code](https://code.claude.com/docs). It shows where your tokens go, suggests what to trim, and changes nothing until you've seen the exact edit and said yes. Any trim can be undone.
 
-> **Status: version 0.9.30.** The automated tests pass on Linux, and it has been used on Windows. It hasn't been tried on a Mac yet. Please [open an issue](https://github.com/tokensontrial/TokensOnTrial/issues) if something goes wrong.
+> **Status: version 0.9.31.** The automated tests pass on Linux, and it has been used on Windows. It hasn't been tried on a Mac yet. Please [open an issue](https://github.com/tokensontrial/TokensOnTrial/issues) if something goes wrong.
 
 ## Install
 
