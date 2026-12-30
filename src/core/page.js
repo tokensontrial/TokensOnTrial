@@ -123,7 +123,7 @@ function create({ core, daily, key, build = codeNow(), exec, machine, onUse = ()
       const url = new URL(req.url, `http://${HOST}`), file = FILES[url.pathname];
       if (req.method === 'GET' && file) return send(200, fs.readFileSync(path.join(ASSETS, file[0])), file[1]);
       // No other site can send this header, so no other site can read or change anything.
-      if (!good(req.headers['x-page-key'])) return send(403, { error: 'This link is out of date. Type /tokens-on-trial:stats-page in Claude Code to get a new one.' });
+      if (!good(req.headers['x-page-key'])) return send(403, { error: 'This link doesn’t work any more. Open the page with the Tokens On Trial icon if you added one, or type /tokens-on-trial:stats-page in Claude Code.' });
       if (req.method === 'GET' && url.pathname === '/ping') return send(200, { ok: true });
       if (req.method === 'POST' && url.pathname === '/stop') { send(200, { ok: true }); return onStop(); }
       onUse();

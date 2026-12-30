@@ -1,5 +1,10 @@
 'use strict';
-const key = location.hash.slice(1);
+// The private code comes after the # in the address. A tab remembers it, in case
+// the address is entered again without it.
+const key = location.hash.slice(1) || store.get('key') || '';
+if (key) store.set('key', key);
+// A new link in the same tab only changes that last part, which doesn't load the page by itself.
+addEventListener('hashchange', () => { const k = location.hash.slice(1); if (k && k !== key) location.reload(); });
 let seen = Date.now(), stopped = null, pinged = 0;
 let stepsFor = { at: '' };
 let picked = '', shown = '', limit = 5, busy = false, redo = false;
@@ -51,6 +56,7 @@ function stopText() {
 }
 const problem = t => { $('last').classList.toggle('stopped', !!(t && stopped)); $('problem').hidden = !t; $('problem').textContent = t || ''; };
 async function ask(where, body) {
+  if (!key) throw new Error('This address is missing its last part, the private code after the #. Open the page with the Tokens On Trial icon if you added one, or type /tokens-on-trial:stats-page in Claude Code.');
   let r; try { r = await fetch(where, { method: body ? 'POST' : 'GET', headers: { 'X-Page-Key': key }, body: body && JSON.stringify(body) }); seen = Date.now(); stopped = null; }
   catch { stopped = stopped || { from: seen, to: Date.now() }; throw new Error(stopText()); }
   const j = await r.json(); if (!r.ok) throw new Error(j.error); return j;
