@@ -6,7 +6,6 @@ if (key) store.set('key', key);
 // A new link in the same tab only changes that last part, which doesn't load the page by itself.
 addEventListener('hashchange', () => { const k = location.hash.slice(1); if (k && k !== key) location.reload(); });
 let seen = Date.now(), stopped = null, pinged = 0;
-let stepsFor = { at: '' };
 // What the page shows. place: '' for the newest run anywhere, a project's code,
 // or 'online ' and the name of a project whose chats run online. picked: a
 // session in it, or one online chat. Both empty means it follows the newest run.
@@ -16,7 +15,7 @@ const open = new Set();
 // Tokens of the last minutes or hours, up to now. The slider itself is never
 // redrawn, so it can be dragged while the numbers change.
 const BACK = [['5 minutes', '5 min'], ['10 minutes', '10 min'], ['20 minutes', '20 min'], ['30 minutes', '30 min'], ['hour', '1 hr'], ['2 hours', '2 hr'], ['6 hours', '6 hr'], ['day', '1 day']];
-let movesShown = 5, checked = 0;
+let checked = 0;
 function drawRecent() {
   const d = data && !onlineNow() && data.recent; $('recent').hidden = !d; if (!d) return;
   const i = Number($('recentSpan').value), r = d.windows[i], where = picked ? 'in this session' : place ? `in ${data.session.project}` : 'by Claude Code on this computer', off = data.recentHidden;
@@ -24,17 +23,7 @@ function drawRecent() {
   $('recentHead').textContent = `${num(r.total)} tokens in the last ${BACK[i][0]}`;
   $('recentNote').textContent = (r.total ? `Used ${where}${picked ? '' : `, in ${many(r.sessions, 'session')}`}.` : `Nothing was used ${where} in that time.`) + (off ? ` ${many(off, 'session')} with the breakdown off ${off === 1 ? 'isn’t' : 'aren’t'} counted.` : '');
   $('recentBar').replaceChildren(...(r.total ? [bar(r, true)] : [])); $('recentMore').hidden = !r.total; $('recentParts').replaceChildren(...(r.total ? [parts({ ...r, cost: null })] : []));
-  drawMoves(d, r, i); drawFresh();
-}
-// The newest steps inside the time picked. Each row is what one step added.
-function drawMoves(d, r, i) {
-  const from = Date.now() - [5, 10, 20, 30, 60, 120, 360, 1440][i] * 6e4, all = r.steps + r.helperSteps, l = d.steps.filter(x => x.at > from), again = d.steps.length && r.total ? r.startup + r.reread : 0, own = r.total - r.helpers;
-  for (const id of ['movesHead', 'movesNote', 'moves']) $(id).hidden = !l.length; $('movesMore').hidden = l.length <= movesShown;
-  if (!l.length) return $('moves').replaceChildren();
-  $('movesNote').textContent = `${many(all, 'step')}, newest first. ${again > own / 2 ? `Each step sends the whole conversation again, so ${pct(again, own)} of these tokens is text Claude had already been sent.` : 'The number goes up each time Claude finishes a step.'}`;
-  $('moves').replaceChildren(...l.slice(0, movesShown).map(x => make('div', 'move', make('span', 'soft', inZone(x.at, { hour: 'numeric', minute: '2-digit', second: '2-digit' })), make('span', '', `${x.helper ? 'A helper agent: ' : ''}${x.did}`), make('span', 'n', `+${num(x.total)}`),
-    make('small', '', `${num(x.again)} sent again, ${num(x.fresh)} new, ${num(x.output)} written${picked ? '' : `. ${place ? '' : x.project + ', '}${quoted(x.name)}`}`))),
-    ...(movesShown >= l.length && all > l.length ? [make('p', 'soft', `And ${num(all - l.length)} earlier steps. The Log tab has every run.`)] : []));
+  drawFresh();
 }
 // How old the numbers are. It counts up by itself between two checks.
 function drawFresh() {
@@ -42,11 +31,10 @@ function drawFresh() {
   const s = Math.max(0, Math.round((Date.now() - checked) / 1000));
   $('fresh').textContent = `Checked ${s < 2 ? 'just now' : s < 90 ? `${s} seconds ago` : when(checked)}. ${d.newest ? `The newest step finished ${dateOf(d.newest) === dateOf(Date.now()) ? 'at' : `on ${dateOf(d.newest)} at`} ${inZone(d.newest, { hour: 'numeric', minute: '2-digit', second: '2-digit' })}.` : ''}${d.working ? ' Claude is working on the next one, which counts when it finishes.' : ''}`;
 }
-$('movesMore').addEventListener('click', () => { movesShown += 20; drawRecent(); });
 setInterval(drawFresh, 1000);
 $('recentTicks').replaceChildren(...BACK.map(b => make('span', '', b[1])));
 if (/^[0-7]$/.test(store.get('back') || '')) $('recentSpan').value = store.get('back');
-$('recentSpan').addEventListener('input', () => { store.set('back', $('recentSpan').value); movesShown = 5; drawRecent(); });
+$('recentSpan').addEventListener('input', () => { store.set('back', $('recentSpan').value); drawRecent(); });
 
 function draw(d) {
   const s = d.session, runs = s && s.runs, r = runs && runs[0], last = $('last');
@@ -55,10 +43,7 @@ function draw(d) {
   if (!s) last.replaceChildren(make('h1', '', 'No runs yet'), make('p', 'soft', 'Send Claude Code a message on this computer. The breakdown shows up here when it finishes.'));
   else if (!runs) last.replaceChildren(make('h1', '', 'The breakdown is off'), make('p', 'soft', d.every ? 'It’s off for this session. Turn it on in Settings, or pick another session above.' : 'It’s off for every session. Turn it on in Settings.'), button('Turn it on in Settings', () => { showTab('settings'); $(d.every ? 'here' : 'every').focus(); }));
   else if (!r) last.replaceChildren(make('h1', '', 'No runs in this session yet'));
-  else last.replaceChildren(...headline(r, r.working ? `${num(r.total)} tokens so far` : `${picked ? 'The last run in this session' : place ? `The last run in ${s.project}` : s.byProject ? 'The last run' : 'Your last run'} used ${num(r.total)} tokens`, `${titleOf(r)}, ${s.byProject ? 'started by a Claude project, ' : ''}${r.working ? 'still working' : when(r.end)}`).flatMap((e, i) => i === 1 ? [e, make('p', 'soft began', `This session started on ${fullTime(s.began)}. Only Claude Code on this computer is counted.${since(d)}`)] : [e]), ...trouble(r.failed), ...(s.unknown ? [make('p', 'soft cost', `Claude Code counted ${num(s.unknown)} more tokens in this session, but its logs don’t show what they were for. They aren’t part of the numbers above.`)] : []), ...sums(s, place || picked ? null : d.online));
-  const at = s && r ? s.id + r.at : '';
-  $('steps').hidden = !r;
-  if (at !== stepsFor.at || (r && r.steps !== stepsFor.n)) { stepsFor = { at, n: r ? r.steps : 0, session: s && s.id, run: r && r.at }; if ($('steps').open) showSteps(); }
+  else last.replaceChildren(...headline(r, r.working ? `${num(r.total)} tokens so far` : `${picked ? 'The last run in this session' : place ? `The last run in ${s.project}` : s.byProject ? 'The last run' : 'Your last run'} used ${num(r.total)} tokens`, `${titleOf(r)}, ${s.byProject ? 'started by a Claude project, ' : ''}${r.working ? 'still working' : when(r.end)}`).flatMap((e, i) => i === 1 ? [e, make('p', 'soft began', `This session started on ${fullTime(s.began)}. Only Claude Code on this computer is counted.${since(d)}`)] : [e]), walkButton(s.id, r.at), ...trouble(r.failed), ...(s.unknown ? [make('p', 'soft cost', `Claude Code counted ${num(s.unknown)} more tokens in this session, but its logs don’t show what they were for. They aren’t part of the numbers above.`)] : []), ...sums(s, place || picked ? null : d.online));
   $('switches').hidden = !s;
   if (s) {
     $('every').checked = d.every; $('here').checked = d.every && s.on; $('here').disabled = !d.every;
@@ -114,12 +99,20 @@ function drawChosen(p, d) {
   const t = p.list.find(x => x.id === picked), n = !picked ? p.total : t ? t.tokens : p.chat, each = make('details', '', make('summary', '', 'Each task'), make('div', 'inner', ...p.list.map(x => row(x.name, x.tokens))));
   each.open = tasksOpen; each.addEventListener('toggle', () => { tasksOpen = each.open; });
   $('last').replaceChildren(make('h1', '', `${!picked ? 'This online project' : t ? 'This task' : 'The project chat'} used ${num(n)} tokens`), make('p', 'soft asked', `${t ? `“${t.name}”` : p.name}, looked up ${when(p.at)}`),
-    make('p', 'soft', 'This is the total since it started, up to when it was looked up. It isn’t live: it changes only when Claude looks it up again. The page has no single runs, steps or times for online chats, so the slider for the last minutes and hours can’t show them.'),
-    make('div', 'sum', ...(picked ? [row(t ? 'This task' : 'Project chat', n), row(`Everything else in ${p.name}`, p.total - n)] : [row('Project chat', p.chat), row('Tasks', p.tasks, many(p.list.length, 'task'))]), row('Online total', p.total)), ...(!picked && p.list.length ? [each] : []));
-  for (const id of ['online', 'steps', 'earlier', 'how']) $(id).hidden = true; stepsFor = { at: '' };
+    make('p', 'soft', 'This is the total since it started, up to when it was looked up. It isn’t live: it changes only when Claude looks it up again. The slider and the step-by-step view read this computer’s logs, so they can’t show online chats.'),
+    make('div', 'sum', ...(picked ? [row(t ? 'This task' : 'Project chat', n), row(`Everything else in ${p.name}`, p.total - n)] : [row('Project chat', p.chat), row('Tasks', p.tasks, many(p.list.length, 'task'))]), row('Online total', p.total)), ...(!picked && p.list.length ? [each] : []), ...wrote(p));
+  for (const id of ['online', 'earlier', 'how']) $(id).hidden = true;
   $('switches').hidden = !d.session; showTab(tab);
 }
-function choose(p, s) { place = p; picked = s; limit = 5; logCount = 30; return refresh(true).then(stale); }
+// What the person wrote online, with what the reply to each message used.
+let wroteShown = 10;
+function wrote(p) {
+  const l = (p.messages || []).filter(m => !picked || (picked === 'chat' ? !m.task : m.task === picked)); if (!l.length) return [];
+  return [make('h2', 'sum-head', 'What you wrote'), make('p', 'soft', 'Your messages, newest first, with the tokens used online to answer each one. Work that a message started on this computer is counted in that project instead.'),
+    ...l.slice(0, wroteShown).map(m => make('div', 'line', make('div', '', make('div', 'said', `“${m.text}”`), make('small', '', `${when(m.at)}${picked ? '' : `, ${m.where}`}, ${many(m.steps, 'step')}`)), make('span', '', num(m.tokens)))),
+    ...(l.length > wroteShown ? [button('Show more', () => { wroteShown += 20; draw(data); })] : [])];
+}
+function choose(p, s) { walkFor = null; walked = null; stopWalk(); place = p; picked = s; limit = 5; logCount = 30; return refresh(true).then(stale); }
 // Said under the breakdown when a helper was lost or a request was sent again.
 function trouble(f) {
   if (!f) return [];
@@ -160,6 +153,7 @@ async function refresh(force) {
     if (d.build !== build && !midway) { location.reload(); return; }
     data = d; checked = Date.now(); drawFresh(); problem(''); if ((d.zone || undefined) !== ZONE) { ZONE = d.zone || undefined; fresh = {}; if (trims) drawTrims(); } follow();
     // Redrawing only on a change keeps the keyboard focus where it is.
+    if (tab === 'walk') load();
     if (force || text !== shown) { shown = text; const at = document.activeElement, n = at && at.closest && at.closest('.run') ? [...$('runs').children].indexOf(at.closest('.run')) : -1; draw(d); if (n >= 0 && $('runs').children[n]) $('runs').children[n].querySelector('summary').focus(); }
   } catch (e) { problem(e.message); }
   busy = false; if (redo) { redo = false; refresh(true); }
@@ -175,15 +169,6 @@ $('place').addEventListener('change', e => choose(e.target.value, ''));
 $('pick').addEventListener('change', e => choose(place, e.target.value));
 $('newest').addEventListener('click', () => { showTab('last'); choose('', '').then(() => $('place').focus()); });
 
-async function showSteps() {
-  const { session, run } = stepsFor; if (!run) return;
-  let list; try { list = await ask(`/steps?session=${encodeURIComponent(session)}&at=${run}`); } catch (e) { return problem(e.message); }
-  if (run !== stepsFor.run) return;
-  const sec = list.length > 1 ? Math.round((list[list.length - 1].at - list[0].at) / 1000) : 0, models = [...new Set(list.map(x => x.model))].join(', ');
-  $('stepList').replaceChildren(make('p', 'soft', `${list.length} ${list.length === 1 ? 'step' : 'steps'}${sec ? ` over ${sec < 90 ? sec + ' seconds' : Math.round(sec / 60) + ' minutes'}` : ''}, with ${models}. The number on the right is everything that step sent and wrote.`),
-    ...list.slice(0, 200).map((x, i) => make('div', 'step', make('span', 'soft', String(i + 1)), make('span', '', x.did.length ? 'Used ' + x.did.join(', ') : 'Answered'), make('span', 'n', num(x.total)), make('small', '', `${num(x.newInput)} new, ${num(x.output)} written`))));
-}
-$('steps').addEventListener('toggle', () => { if ($('steps').open) showSteps(); });
 
 // Suggestions
 let handSeen = false, trims = null, stuck = {}, wants = new Set(), whole = false, stamp = '', job = '', review = null, hide;

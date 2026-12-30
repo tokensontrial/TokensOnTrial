@@ -17,6 +17,7 @@
 </header>
 <nav role="tablist" aria-label="Sections">
   <button type="button" role="tab" id="tab-last" aria-controls="p-last" aria-selected="true">Last run</button>
+  <button type="button" role="tab" id="tab-walk" aria-controls="p-walk" aria-selected="false">Step by step</button>
   <button type="button" role="tab" id="tab-log" aria-controls="p-log" aria-selected="false">Log</button>
   <button type="button" role="tab" id="tab-time" aria-controls="p-time" aria-selected="false">Over time</button>
   <button type="button" role="tab" id="tab-trim" aria-controls="p-trim" aria-selected="false">Trim</button>
@@ -37,15 +38,10 @@
       <div class="ticks" id="recentTicks" aria-hidden="true"></div>
     </div>
     <div id="recentBar"></div>
-    <h3 id="movesHead">What added to it</h3>
-    <p class="soft" id="movesNote"></p>
-    <div id="moves"></div>
-    <button id="movesMore" type="button" class="quiet">Show more steps</button>
     <details id="recentMore"><summary>What it went to</summary><div class="inner" id="recentParts"></div></details>
   </section>
   <section id="last" aria-live="polite"></section>
   <section id="online" hidden></section>
-  <details id="steps" hidden><summary>Step by step</summary><div class="inner" id="stepList"></div></details>
   <section id="earlier" hidden><h2>Other runs in this session</h2><div id="runs"></div><p data-about="earlier"></p><button id="more" type="button" class="quiet">Show more</button></section>
   <details id="how" hidden>
     <summary>How this is counted</summary>
@@ -56,6 +52,21 @@
     <p>Only Claude Code sessions on this computer are here. When a project in the Claude app works on this computer, its runs count too and are marked in the Log tab, but the page shows your own last run first, unless it’s over a day older than theirs. Opening this page takes one short run in Claude Code, which stays in the list but isn’t shown as your last run. After that the page uses no Claude tokens and sends nothing anywhere, with two exceptions that you control. Asking Claude to look for trims sends your instruction files to Claude, as every session does. A page on your own site gets numbers and times only.</p>
     <p>Trim sizes are estimated from the length of the text. Claude Code limits how much room the skill list gets. When yours is over that limit, the Trim tab says so and promises no saving for hiding a skill.</p>
   </details>
+</div>
+<div id="p-walk" role="tabpanel" aria-labelledby="tab-walk" hidden>
+  <p id="walkNone" class="soft" hidden></p>
+  <div id="walk" hidden>
+    <label class="soft runpick">Run <select id="walkRun"></select></label>
+    <section class="you"><h2 id="youHead">You wrote</h2><blockquote id="you"></blockquote><p class="soft" id="youNote"></p></section>
+    <div class="walk-top"><div><span class="soft" id="walkWhere"></span><strong id="walkTotal"></strong></div><span class="soft" id="walkSum"></span></div>
+    <div id="cols"></div>
+    <div class="walk-go"><button type="button" class="quiet" id="walkBack">Back</button><button type="button" class="quiet" id="walkPlay">Play</button><button type="button" id="walkNext">Next step</button></div>
+    <div class="walk-step"><div aria-live="polite"><h2 id="stepHead"></h2><p class="soft" id="stepTime"></p><h3>What it did</h3><p id="stepDid"></p><h3>Why</h3><p id="stepWhy"></p><p class="soft" id="stepGuess"><small>Worked out from the order of the steps. Claude Code doesn’t record a reason.</small></p><h3>What came back</h3><p id="stepCame"></p><div id="stepSaidBox"><h3>What Claude said</h3><p id="stepSaid"></p></div></div>
+    <div><h3>Tokens this step added</h3><div id="stepParts"></div></div></div>
+    <div class="walk-log"><h3 id="stepLines"></h3><div id="stepLog"></div><div class="raw" id="stepRaw"></div></div>
+    <h2 id="walkListHead"></h2><div id="walkList"></div>
+    <h2 id="walkEnd"></h2><p id="walkEndNote"></p><p class="soft" id="walkFile"></p>
+  </div>
 </div>
 <div id="p-log" role="tabpanel" aria-labelledby="tab-log" hidden>
   <h1>What Claude did</h1>
@@ -149,6 +160,7 @@
 <script src="about.js"></script>
 <script src="view.js"></script>
 <script src="more.js"></script>
+<script src="walk.js"></script>
 <script src="page.js"></script>
 </body>
 </html>

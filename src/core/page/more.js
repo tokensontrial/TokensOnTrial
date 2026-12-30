@@ -1,7 +1,7 @@
 'use strict';
 // The tabs, and what the Over time, Tools and Settings tabs show.
-const TABS = ['last', 'log', 'time', 'trim', 'tools', 'settings'], SPANS = [1, 2, 3, 4, 5, 6, 7, 14, 21, 28, 60, 90, 180, 270, 365], NAMED = { 1: '1 day', 7: '1 week', 28: '4 weeks', 90: '3 months', 365: '1 year' };
-const EMPTY = { log: 'This tab lists every run, and what Claude did in it.', time: 'This tab shows how your use and its cost add up over days.', trim: 'This tab lists what you could cut from the text that loads with every session.', tools: 'This tab checks connectors, repeated rules, skill descriptions and tickets in your project.' };
+const TABS = ['last', 'walk', 'log', 'time', 'trim', 'tools', 'settings'], SPANS = [1, 2, 3, 4, 5, 6, 7, 14, 21, 28, 60, 90, 180, 270, 365], NAMED = { 1: '1 day', 7: '1 week', 28: '4 weeks', 90: '3 months', 365: '1 year' };
+const EMPTY = { walk: 'This tab goes through one run step by step, starting with what you wrote.', log: 'This tab lists every run, and what Claude did in it.', time: 'This tab shows how your use and its cost add up over days.', trim: 'This tab lists what you could cut from the text that loads with every session.', tools: 'This tab checks connectors, repeated rules, skill descriptions and tickets in your project.' };
 const store = { get: k => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* private window */ } } };
 let tab = TABS.includes(store.get('tab')) ? store.get('tab') : 'last', time = null, range = null, tools = null, keeping = null, fresh = {}, sorting = null;
 const money = n => n > 0 && n < 0.01 ? '<$0.01' : `$${n.toFixed(2)}`, big = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} billion` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : num(n);
@@ -28,11 +28,12 @@ document.querySelector('nav').addEventListener('keydown', e => {
 // A tab is read when it's opened, and again after a run or a change.
 function stale() { fresh = {}; load(); }
 async function load() {
-  const id = sid(), mark = id + (tab === 'time' ? JSON.stringify(range) : tab === 'log' ? ` ${place} ${picked}` : ''); if (((!id || onlineNow()) && tab !== 'settings') || fresh[tab] === (mark || 'none')) return;
+  const id = sid(), mark = id + (tab === 'time' ? JSON.stringify(range) : tab === 'log' ? ` ${place} ${picked}` : tab === 'walk' ? walkMark() : ''); if (((!id || onlineNow()) && tab !== 'settings') || fresh[tab] === (mark || 'none')) return;
   fresh[tab] = mark || 'none';
   try {
     if (tab === 'trim') await drawHabits();
     if (tab === 'log') { const d = await ask(logFrom()); if (fresh.log === mark) { logged = d; drawLog(); } }
+    if (tab === 'walk') await loadWalk(mark);
     if (tab === 'time') { const d = await ask('/time?' + inProject(range ? `&from=${range.from}&to=${range.to}` : '')); if (id === sid() && fresh.time === mark) { time = d; drawTime(); } }
     if (tab === 'tools') { const d = await ask('/tools?' + inProject()); if (id === sid()) { tools = d; drawTools(); } }
     if (tab === 'settings') { keeping = await ask('/keeping'); drawKeeping(); }
@@ -59,7 +60,7 @@ function logDetails(r) {
     out.push(make('h3', '', head), make('ul', '', ...v.list.map(item))); const more = (k === 'apps' ? 0 : v.count - v.list.length); if (more > 0) out.push(make('p', 'soft', `And ${num(more)} more.`));
   }
   if (r.did.searches) out.push(make('p', 'soft', `Searched your files ${r.did.searches === 1 ? 'once' : `${num(r.did.searches)} times`}.`));
-  return [...out, make('h3', '', 'Tokens'), bar(r), parts(r)];
+  return [walkButton(r.id.split(' ')[0], r.at), ...out, make('h3', '', 'Tokens'), bar(r), parts(r)];
 }
 function drawLog() {
   const d = logged, out = []; let day = '';

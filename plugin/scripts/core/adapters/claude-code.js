@@ -573,4 +573,4 @@ function startupTokens(file, text, setup, set) {
 
 const readSetup = (dir, root, start) => ({ files: instructionFiles(dir, root, start), ...skills(dir, root) });
 
-module.exports = { id, name, PICTURE, defaultDir, readLog, readSessions, projectRoot, readSetup, regroup, knownServers, glob, overrides, startupTokens, settingsFiles, projectServers, serverOff, serverDeny, outsideServers, nameOf, serversOff, serverKey };
+module.exports = { id, name, wordsOf, PICTURE, defaultDir, readLog, readSessions, projectRoot, readSetup, regroup, knownServers, glob, overrides, startupTokens, settingsFiles, projectServers, serverOff, serverDeny, outsideServers, nameOf, serversOff, serverKey };

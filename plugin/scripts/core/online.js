@@ -25,8 +25,18 @@ function add(home, v, now = Date.now()) {
   const all = kept(home), own = Object.hasOwn(all.projects, name) ? all.projects[name] : { items: [] };
   if (own.at > at) fail('Newer totals are already saved.');
   const byId = new Map(own.items.map(x => [x.id, x])); for (const x of items) byId.set(x.id, x);
+  // What the person wrote there, with what each reply used. Kept only for chats that are listed.
+  const said = new Map((own.messages || []).map(x => [x.id, x])), at0 = t => { const n = Date.parse(t); return n > 0 && n <= now + 6e5 ? n : fail('Every message needs the time it was sent, "at".'); };
+  if (v.messages !== undefined && !Array.isArray(v.messages)) fail('"messages" has to be a list.');
+  for (const x of v.messages || []) {
+    if (!x || !/^[\w-]{4,100}$/.test(x.id) || !byId.has(x.item)) fail('Every message needs an "id", and an "item" that is one of the chats or tasks.');
+    const text = typeof x.text === 'string' ? x.text.trim() : ''; if (!text || text.length > 4000) fail('Every message needs a "text" of up to 4,000 characters.');
+    for (const k of ['tokens', 'steps']) if (!Number.isSafeInteger(x[k]) || x[k] < 0) fail(`"${k}" of a message has to be a whole number.`);
+    said.set(x.id, { id: x.id, item: x.item, at: at0(x.at), text, tokens: x.tokens, steps: x.steps });
+  }
+  const messages = [...said.values()].sort((a, b) => b.at - a.at).slice(0, MOST);
   if (byId.size > MOST) fail('That is too many chats for one project.');
-  all.projects = { ...all.projects, [name]: { at, items: [...byId.values()] } };
+  all.projects = { ...all.projects, [name]: { at, items: [...byId.values()], ...(messages.length && { messages }) } };
   fs.mkdirSync(home, { recursive: true }); writeFile(fileOf(home), JSON.stringify(all));
   return show(home).find(p => p.name === name);
 }
@@ -36,7 +46,8 @@ const sum = l => l.reduce((n, x) => n + x.tokens, 0);
 function show(home) {
   return Object.entries(kept(home).projects).map(([name, p]) => {
     const chats = p.items.filter(x => x.kind === 'chat'), tasks = p.items.filter(x => x.kind === 'task').sort((a, b) => b.tokens - a.tokens);
-    return { name, at: p.at, chat: sum(chats), tasks: sum(tasks), total: sum(p.items), list: tasks.map(x => ({ id: x.id, name: x.name, tokens: x.tokens })) };
+    return { name, at: p.at, chat: sum(chats), tasks: sum(tasks), total: sum(p.items), list: tasks.map(x => ({ id: x.id, name: x.name, tokens: x.tokens })),
+      messages: (p.messages || []).slice(0, 200).map(({ item, ...m }) => { const x = p.items.find(i => i.id === item) || {}; return { ...m, task: x.kind === 'task' ? item : null, where: x.kind === 'task' ? x.name : 'Project chat' }; }) };
   }).sort((a, b) => b.at - a.at);
 }
 const clear = home => { const had = fs.existsSync(fileOf(home)); fs.rmSync(fileOf(home), { force: true }); return had; };

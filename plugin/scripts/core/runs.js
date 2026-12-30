@@ -12,13 +12,7 @@ function split(x, startup) {
   return { startup: start, reread: again, newInput: all - start - again, output: x.output };
 }
 
-// What Claude did in each step of one run, for the page's details.
 const label = n => { const m = /^mcp__(.+?)__(.+)$/.exec(n); return m ? `${m[1]}: ${m[2]}` : n; };
-function stepsOf(s, at) {
-  const i = s.runs.findIndex(r => r.at === at);
-  return s.steps.filter(x => x.run === i).map(x => { const k = split(x, loadedOf(s)), tools = {}; for (const t of x.tools) tools[label(t)] = (tools[label(t)] || 0) + 1;
-    return { at: x.at, model: x.model, did: Object.entries(tools).map(([t, n]) => n > 1 ? `${t} (${n})` : t), newInput: k.newInput, output: k.output, total: k.startup + k.reread + k.newInput + k.output }; });
-}
 
 // Claude is still at it when its newest step ended by using a tool, not long ago.
 const isWorking = (s, now = Date.now()) => { const x = s.steps[s.steps.length - 1]; return !!x && x.stop === 'tool_use' && now - Math.max(x.at, s.changed || 0) < 6e5; };
@@ -79,4 +73,4 @@ function sessionsOf(projects) {
 }
 const helpersOf = (projects, id) => projects.flatMap(p => p.sessions).filter(s => s.helper && parentOf(s.file) === id);
 
-module.exports = { label, split, runsOf, lead, latest, isReal, isWorking, stepsOf, sessionsOf, helpersOf, nameOf, parentOf, PARTS };
+module.exports = { label, split, runsOf, lead, latest, isReal, isWorking, sessionsOf, helpersOf, nameOf, parentOf, PARTS };

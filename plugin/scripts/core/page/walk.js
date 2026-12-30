@@ -1,0 +1,64 @@
+'use strict';
+// The Step by step tab: one run, played one step at a time. It opens on the
+// newest run of what's picked at the top, or on the run whose button was pressed.
+let walked = null, walkFor = null, stepNo = 0, playing = null;
+const runsNow = () => data && data.session && data.session.runs || [];
+const walkWho = () => { const r = runsNow()[0]; return walkFor || (r ? { session: data.session.id, at: r.at } : null); };
+// Changes when there's something new to read: another run, or one more step in this one.
+const walkMark = () => { const w = walkWho(), r = w && data.session.id === w.session && runsNow().find(x => x.at === w.at); return w ? ` ${w.session} ${w.at} ${r ? `${r.total} ${r.working}` : ''}` : ''; };
+const walkButton = (session, at) => { const b = button('Go through it step by step', () => { stopWalk(); walkFor = { session, at }; walked = null; showTab('walk'); scrollTo(0, 0); }); b.classList.add('go-walk'); return b; };
+const same = (a, b) => a && b && a.session === b.session && a.at === b.at;
+
+async function loadWalk(mark) {
+  const w = walkWho(), none = t => { walked = null; $('walk').hidden = true; $('walkNone').hidden = false; $('walkNone').textContent = t; };
+  if (!w) return none(data.session && !data.session.runs ? 'The breakdown is off, so there’s nothing to go through. Turn it on in Settings.' : 'There’s no run to go through yet.');
+  const d = await ask(`/walk?session=${encodeURIComponent(w.session)}&at=${w.at}`); if (fresh.walk !== mark) return;
+  // Someone at the end of a run that's still going stays at its end.
+  const was = same(walked, d) ? walked : null, atEnd = was && stepNo === was.steps.length - 1;
+  walked = d; stepNo = was ? atEnd && was.working ? d.steps.length - 1 : Math.min(stepNo, d.steps.length - 1) : d.working ? d.steps.length - 1 : 0;
+  $('walkNone').hidden = true; $('walk').hidden = !d.steps.length; if (d.steps.length) drawWalk();
+}
+
+function drawWalk() {
+  const d = walked, whole = Math.max(1, d.steps.reduce((n, s) => n + s.total, 0)); let sum = 0;
+  for (const s of d.steps) { s.before = sum; sum += s.total; }
+  const l = runsNow().map(r => ({ session: data.session.id, at: r.at, text: r.text })); if (!l.some(x => same(x, d))) l.unshift({ session: d.session, at: d.at, text: d.asked.replace(/\s+/g, ' ') });
+  $('walkRun').replaceChildren(...l.map((x, i) => { const t = `${dateOf(x.at)}, ${clockOf(x.at)}: ${x.text || 'A message without text'}`, o = make('option', '', t.length > 90 ? t.slice(0, 89) + '…' : t); o.value = i; o.selected = same(x, d); return o; })); $('walkRun').runs = l;
+  const ours = !d.asked || OURS.test(d.asked);
+  $('youHead').textContent = ours ? 'What started this run' : 'You wrote'; $('you').textContent = d.asked ? quoted(d.asked) : 'A message without text';
+  $('youNote').textContent = `${fullTime(d.at)}, ${d.byProject ? `in the Claude app. Your project worked on it here, in ${d.project}` : `in Claude Code, in ${d.project}`}.${d.askedLine ? ` It’s on line ${num(d.askedLine)} of the log.` : ''}`;
+  const seg = (cls, n) => { const e = make('i', cls); e.style.height = `${100 * n / whole}%`; return e; };
+  const wide = d.steps.length > 30 ? Math.ceil(d.steps.length / 15) : 1;
+  $('cols').replaceChildren(...d.steps.map((s, i) => { const b = make('button', '', make('span', 'col', seg('add output', s.output), seg('add newInput', s.newInput), seg('add reread', s.reread), seg('add startup', s.startup), seg('before', s.before)), make('small', '', (i + 1) % wide ? '' : String(i + 1))); b.type = 'button'; b.setAttribute('aria-label', `Step ${i + 1}: ${s.title}`); b.addEventListener('click', () => { stopWalk(); showStep(i); }); return b; }));
+  $('walkListHead').textContent = `All ${many(d.steps.length, 'step')}`;
+  $('walkList').replaceChildren(...d.steps.map((s, i) => { const b = make('button', '', make('span', '', String(i + 1)), make('span', 'time', inZone(s.at, { hour: 'numeric', minute: '2-digit', second: '2-digit' })), make('div', '', s.title + (s.bad ? ' (ended with an error)' : '')), make('b', '', '+' + num(s.total))); b.type = 'button'; b.addEventListener('click', () => { stopWalk(); showStep(i); $('stepHead').scrollIntoView({ block: 'center' }); }); return b; }));
+  const fresh1 = d.steps.reduce((n, s) => n + s.newInput + s.output, 0), first = d.steps.find(s => !s.helper);
+  $('walkEnd').textContent = `${num(sum)} tokens${d.working ? ' so far' : ''}, and ${num(fresh1)} of them were new`;
+  $('walkEndNote').textContent = `That’s what Claude wrote, and what it hadn’t seen before. The other ${num(sum - fresh1)} are the startup content and the conversation, which go along with every step.${first && first.reread > first.startup ? ` That conversation was already ${num(first.reread)} tokens long when this run began.` : ''}`;
+  $('walkFile').textContent = `The log is the file ${d.file} in the projects folder inside .claude, in your user folder. Times, commands, results, Claude’s words and the token counts under them are copied from it. Long text is shortened, and passwords and keys are hidden where we recognize them. The split into startup, sent again and new is worked out from the size of each step.`;
+  showStep(stepNo);
+}
+
+function showStep(i) {
+  const d = walked, s = d.steps[i], n = d.steps.length, last = i === n - 1; stepNo = i;
+  [...$('cols').children].forEach((b, j) => { b.className = (j < i ? 'done' : j === i ? 'now' : 'later') + (d.steps[j].bad ? ' bad' : ''); });
+  for (const box of [$('cols'), $('walkList')]) [...box.children].forEach((b, j) => b.setAttribute('aria-current', j === i ? 'step' : 'false'));
+  $('walkWhere').textContent = `Total after step ${num(i + 1)} of ${num(n)}${d.working ? ' so far' : ''}`; $('walkTotal').textContent = num(s.before + s.total); $('walkSum').textContent = i ? `${num(s.before)} before + ${num(s.total)} this step` : 'The first step';
+  $('stepHead').textContent = `Step ${i + 1}: ${s.title}`; $('stepTime').textContent = `Finished at ${inZone(s.at, { hour: 'numeric', minute: '2-digit', second: '2-digit' })}${last && d.working ? '. Claude is working on the next step, which shows up when it finishes.' : ''}`;
+  $('stepDid').textContent = s.did; $('stepWhy').textContent = !i && (!d.asked || OURS.test(d.asked)) ? 'It’s the first step of this run.' : s.why; $('stepGuess').hidden = !s.guess; $('stepCame').textContent = s.back; $('stepSaidBox').hidden = !s.said; $('stepSaid').textContent = s.said;
+  const row = (cls, name, v, note) => make('div', 'part', make('i', cls), make('span', '', name), make('span', 'n', num(v)), make('small', '', note));
+  $('stepParts').replaceChildren(row('startup', 'Startup', s.startup, 'Instructions, skills and tools, sent at every step'), row('reread', 'Sent again', s.reread, 'The conversation up to here'), row('newInput', 'New to Claude', s.newInput, i ? 'Mostly what came back from the step before' : 'Your message and anything sent with it'), row('output', 'Written by Claude', s.output, 'Its thinking, words and commands'), line('This step', '+' + num(s.total)));
+  $('stepLines').textContent = s.helper ? `From the helper’s own log, ${s.file}` : `From the log, ${s.lines.length > 1 ? `lines ${num(s.lines[0])} to ${num(s.lines[s.lines.length - 1])}` : `line ${num(s.lines[0] || 0)}`}`;
+  $('stepLog').replaceChildren(...(s.log.length ? s.log.flatMap(x => [make('small', '', x.head + (x.line ? `, line ${num(x.line)}` : '') + (x.bad ? ', marked as an error' : '')), make('pre', '', x.text)]) : [make('p', 'soft', s.helper ? 'Only the helper’s totals are shown here.' : 'No tool was used in this step.')]));
+  $('stepRaw').replaceChildren(...['Input', 'Cache read', 'Cache write', 'Output'].map((k, j) => make('span', '', k, make('b', '', num(s.raw[j])))), make('span', '', 'Added up', make('b', '', num(s.total))));
+  $('walkBack').disabled = !i; $('walkNext').textContent = last ? 'Start again' : 'Next step';
+}
+function stopWalk() { clearInterval(playing); playing = null; $('walkPlay').textContent = 'Play'; }
+$('walkNext').addEventListener('click', () => { stopWalk(); showStep((stepNo + 1) % walked.steps.length); });
+$('walkBack').addEventListener('click', () => { stopWalk(); showStep(Math.max(0, stepNo - 1)); });
+$('walkPlay').addEventListener('click', () => {
+  if (playing) return stopWalk();
+  if (stepNo === walked.steps.length - 1) showStep(0);
+  $('walkPlay').textContent = 'Pause'; playing = setInterval(() => { if (!walked || tab !== 'walk' || stepNo >= walked.steps.length - 1) return stopWalk(); showStep(stepNo + 1); if (stepNo === walked.steps.length - 1) stopWalk(); }, 4000);
+});
+$('walkRun').addEventListener('change', e => { const x = e.target.runs[e.target.value]; stopWalk(); walked = null; walkFor = same(x, runsNow()[0] && { session: data.session.id, at: runsNow()[0].at }) ? null : x; load(); });

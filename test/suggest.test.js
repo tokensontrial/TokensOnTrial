@@ -76,6 +76,6 @@ test('the page can’t name a file, a folder or a setting of its own', async () 
     assert.equal((await ask('/preview', { ids: ['000000000000'] })).code, 409); assert.equal((await ask('/apply', { ids: [id], code: 'no' })).code, 409);
     assert.equal((await ask('/undo', { id: '../../etc' })).code, 409); assert.equal((await ask('/checks', { when: 'always' })).code, 400); assert.equal((await ask('/checks', { claude: 'yes' })).code, 400);
     assert.equal((await ask('/suggest?session=nope')).code, 409);
-    const run = (await ask('/data')).json.session.runs[0], steps = (await ask('/steps?at=' + run.at)).json; assert.equal(steps.length, run.steps); assert.equal(steps.reduce((n, s) => n + s.total, 0), run.total - run.helpers);
+    const run = (await ask('/data')).json.session.runs[0], { steps } = (await ask('/walk?at=' + run.at)).json; assert.equal(steps.length, run.steps); assert.equal(steps.reduce((n, s) => n + s.total, 0), run.total - run.helpers);
   } finally { server.close(); server.closeAllConnections(); }
 });

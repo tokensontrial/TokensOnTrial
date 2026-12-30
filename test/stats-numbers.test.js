@@ -2,7 +2,7 @@
 // Numbers on the stats page that were checked against sessions whose right
 // answers are known, because the test decides what every token was for.
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
-const { Core } = require('../src/core/index'), { Daily, fromLogs, day } = require('../src/core/daily'), { overview } = require('../src/core/overview'), { runsOf, stepsOf } = require('../src/core/runs'), page = require('../src/core/page'), habits = require('../src/core/habits'), { build } = require('./fixture');
+const { Core } = require('../src/core/index'), { Daily, fromLogs, day } = require('../src/core/daily'), { overview } = require('../src/core/overview'), { runsOf, sessionsOf } = require('../src/core/runs'), { walk } = require('../src/core/walk'), page = require('../src/core/page'), habits = require('../src/core/habits'), { build } = require('./fixture');
 const read = f => fs.readFileSync(path.join(__dirname, '..', 'src', 'core', f), 'utf8');
 
 const START = 20000, words = n => 'w'.repeat(n * 3.5);
@@ -23,9 +23,9 @@ const pick = r => [r.startup, r.reread, r.newInput, r.output];
 // 20,000 load, the message is 10,000, and the second question adds 100.
 const LONG = [say(words(10000)), reply(0, START + 10000, 500), say(words(100)), reply(START + 10000, 600, 200)];
 test('a long first message is new, then re-read, and never startup', async () => {
-  const { s } = await open(LONG), [a, b] = runsOf(s);
+  const f0 = await open(LONG), { s } = f0, [a, b] = runsOf(s);
   assert.deepEqual(pick(a), [START, 0, 10000, 500]); assert.deepEqual(pick(b), [START, 10500, 100, 200]);
-  assert.equal(stepsOf(s, s.runs[0].at)[0].newInput, 10000);
+  const { core } = f0, w = walk({ projects: core.projects, wordsOf: core.adapter.wordsOf }, sessionsOf(core.projects)[0], s.runs[0].at); assert.equal(w.steps[0].newInput, 10000);
 });
 test('a long first message: the days and the cost split agree with the runs', async () => {
   const x = await open(LONG), d = fromLogs([x.s])[day(Date.now())], o = overview(x, x.p);
