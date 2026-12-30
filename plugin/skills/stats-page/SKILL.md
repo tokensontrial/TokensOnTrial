@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # Stats page
 
-Open a web page that runs only on this computer. It has six tabs: one run step by step, use over time (the last minutes and hours, the last run, then days to a year), a log of every run with what Claude did in it, trims to tick, tools (connectors, repeated rules, skill descriptions, tickets and trial results), and settings, including how long the history is kept.
+Open a web page that runs only on this computer. It has five tabs: Your tokens, with one run step by step on the left and use over time on the right (the last minutes and hours, the last run, then days to a year), a log of every run with what Claude did in it, trims to tick, tools (connectors, repeated rules, skill descriptions, tickets and trial results), and settings, including how long the history is kept.
 
 ## Steps
 
@@ -20,9 +20,9 @@ Don't repeat numbers from the page, or read it. It updates by itself after each 
 - Opening it takes this one short run. It stays in the page's list, but the page shows the run before it as the last run. After that the page uses no tokens.
 - **Count current session**, at the top of the page, reads the newest session at once, even while Claude is still working, and shows its last run, the whole session, and the project's total with it in. It uses no tokens, and the session is never counted twice.
 - **Project** and **Session**, at the top, pick what the page shows. The page says what is picked, and **Back to the newest run** undoes it. Projects that run online can be picked too, but have only totals.
-- The Step by step tab goes through one run, starting with the person's own message. Everything in it comes from Claude Code's log, except the reason for a step, which is worked out from the step before it. It uses no tokens. Passwords and keys it recognizes are hidden.
+- Step by step, on the Your tokens tab, goes through one run, starting with the person's own message. Everything in it comes from Claude Code's log, except the reason for a step, which is worked out from the step before it. It uses no tokens. Passwords and keys it recognizes are hidden.
 - Startup, sent again, new and written are each split into smaller rows, such as skills, connectors and command results. Those rows are estimates from the length of the texts in the log, and they add up to the part above them.
-- The first slider on the Over time tab shows the tokens of the last 5, 10, 20 or 30 minutes, 1, 2 or 6 hours, or day, for what is picked at the top. Each step counts at the time it happened. Online chats have no steps here, so they aren't in it.
+- The first slider under Over time shows the tokens of the last 5, 10, 20 or 30 minutes, 1, 2 or 6 hours, or day, for what is picked at the top. Each step counts at the time it happened. Online chats have no steps here, so they aren't in it.
 - It stops by itself 30 minutes after it was last open. This command starts it again, and so does the shortcut, which needs no Claude Code and no tokens. Add it with `/tokens-on-trial:stats-page shortcut`, or under Settings on the page.
 - The page counts Claude Code on this computer. Chats in the Claude app run online and aren't in it. A Claude that works in an app project can look up that project's token totals and add them as a separate part with `tot.js online --plan <file>`; they don't update by themselves. The plan can also hold `messages`: what the person wrote there, each with `id`, `item` (the id of its chat or task), `at`, `text`, `tokens` and `steps` of the reply. The page lists them for that project. When a Claude project works on this computer, its runs are marked, and the person's own last run is shown first unless it's over a day older.
 - The link holds a private key, so it shouldn't be shared. It works only on this computer.

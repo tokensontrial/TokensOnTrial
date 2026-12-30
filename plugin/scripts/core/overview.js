@@ -2,7 +2,7 @@
 // Token use over a range of days: what it cost, what the cost went to, and
 // where a conversation had to be sent again in full.
 const { stepCost, spanCost, sizeOf, loadedOf } = require('./prices'), { comeBack } = require('./back'), { smallJobs } = require('./small'), { failures } = require('./fails'), { usage } = require('./report'), { day, dayBefore } = require('./daily');
-const { sessionsOf, helpersOf, runsOf, lead, latest, label } = require('./runs'), { openingOf, filesOf } = require('./detail');
+const { sessionsOf, helpersOf, runsOf, lead, latest, label, split: partsOf, PARTS } = require('./runs'), { openingOf, filesOf, detailOf, add: addTo, none } = require('./detail');
 const POINTS = 500, FILES = 15, SHOWN = 7, RELOADS = 50, BIG = 1000, LONG = 4000, RESULTS = 10;
 const BEFORE = [['files', 'CLAUDE.md, rules and memory'], ['skills', 'Skill descriptions'], ['connectors', 'Connectors'], ['agents', 'List of helper agents'], ['hooks', 'Text added by hooks'], ['own', 'Claude Code’s own instructions and tools']];
 const DURING = [['writing', 'Claude’s own writing'], ['code', 'Code, files and commands'], ['messages', 'Messages and notes'], ['apps', 'Connected apps'], ['web', 'Web pages'], ['browser', 'Browser and screenshots'], ['agents', 'Reports from helper agents'], ['summary', 'Summaries of shortened conversations']];
@@ -58,14 +58,17 @@ function overview({ core, daily }, p, { from, to } = {}, now = Date.now()) {
   const files = filesOf(core, p, now);
   const cost = { before: {}, during: {} }, results = [], stops = { resent: { times: 0, tokens: 0, cost: 0, list: [] }, shortened: 0, blank: 0 }, reads = new Map(), shots = new Map(), chats = [], sessions = [], points = [];
   const add = (side, k, i, n) => { if (n > 0) { const r = cost[side][k] = cost[side][k] || []; r[i] = (r[i] || 0) + n; } };
+  // The tokens of these days in the same parts as a run, with their smaller pieces.
+  const whole = { steps: 0, helperCount: 0, total: 0, ...Object.fromEntries(PARTS.map(k => [k, 0])), more: none() };
   let sum = 0; const unknown = [];
   for (const m of sessionsOf([p]).reverse()) {
     const logs = [m.session, ...helpersOf([p], m.id)]; if (!logs.some(s => s.steps.some(x => inside(x.at)))) continue;
     const i = sessions.length, row = { name: m.name, at: m.session.steps[0].at, cost: 0, tokens: 0, helpers: logs.length - 1 }; sessions.push(row); chats.push({ name: m.name, session: m.session, helpers: logs.slice(1) });
     // In the order it happened, so the work of helpers is in the line where it was done.
-    const parts = new Map(logs.map(s => [s, openingOf(s, files)]));
+    const parts = new Map(logs.map(s => [s, openingOf(s, files)])); whole.helperCount += logs.slice(1).filter(s => s.steps.some(x => inside(x.at))).length;
     for (const { s, x, n } of logs.flatMap(s => s.steps.map((x, n) => ({ s, x, n }))).filter(v => inside(v.x.at)).sort((a, b) => a.x.at - b.x.at)) {
-      const all = x.input + x.read + x.write5m + x.write1h, front = loadedOf(s), c = stepCost(x, front), opening = parts.get(s); row.tokens += all + x.output;
+      const all = x.input + x.read + x.write5m + x.write1h, front = loadedOf(s), c = stepCost(x, front), opening = parts.get(s); row.tokens += all + x.output; whole.total += all + x.output;
+      if (s.helper) whole.helpers += all + x.output; else { const k = partsOf(x, front); whole.steps++; for (const p in k) whole[p] += k[p]; addTo(whole.more, detailOf(s, files)[n]); }
       for (const g of x.got) if (g.pictures) { const k = label(g.tool) || 'Another tool'; shots.set(k, (shots.get(k) || 0) + g.pictures); }
       const again = s.helper ? null : resent(x);
       if (again) { stops.resent.times++; stops.resent.tokens += again.tokens; stops.resent.cost += again.cost; stops.resent.list.push({ at: x.at, name: m.name, ...reasonOf(x), ...again }); }
@@ -74,9 +77,9 @@ function overview({ core, daily }, p, { from, to } = {}, now = Date.now()) {
       if (c) {
         row.cost += c.total; sum += c.total;
         for (const k in opening) add('before', k, i, front ? c.startup * opening[k] / front : 0);
-        const quiet = stepCost({ ...x, output: 0 }, front), mix = x.mix || {}, whole = Object.values(mix).reduce((a, b) => a + b, 0), work = quiet.total - c.startup;
+        const quiet = stepCost({ ...x, output: 0 }, front), mix = x.mix || {}, held = Object.values(mix).reduce((a, b) => a + b, 0), work = quiet.total - c.startup;
         add('during', 'writing', i, c.total - quiet.total);
-        if (whole) for (const k in mix) add('during', k, i, work * mix[k] / whole); else add('during', 'messages', i, work);
+        if (held) for (const k in mix) add('during', k, i, work * mix[k] / held); else add('during', 'messages', i, work);
       }
       if (!s.helper) points.push([i, sum, all, !n ? 1 : again ? 2 : x.shortened ? 3 : 0, n + 1]);
     }
@@ -98,7 +101,7 @@ function overview({ core, daily }, p, { from, to } = {}, now = Date.now()) {
   const root = p.root ? p.root + (p.root.includes('\\') ? '\\' : '/') : null;
   const short = f => root && f.startsWith(root) ? f.slice(root.length) : f, reasons = {};
   for (const r of stops.resent.list) { const v = reasons[r.why] = reasons[r.why] || { why: r.why, times: 0, cost: 0 }; v.times++; v.cost += r.cost; }
-  return { project: p.name, from, to, days: count, first: known[0] || null, logsStart: u.logsStart, now: u.now, lastRun: runs.length ? runs[0].total : null, sessions: names, steps: points.length, line,
+  return { project: p.name, from, to, days: count, first: known[0] || null, logsStart: u.logsStart, now: u.now, split: whole, lastRun: runs.length ? runs[0].total : null, sessions: names, steps: points.length, line,
     // The days whose logs Claude Code has deleted still count in the totals.
     logged: +(sum + unknown.reduce((a, b) => a + (b || 0), 0)).toFixed(2), unknown: unknown.some(Boolean) ? [{ name: 'Counted, but not in the logs', by: split(unknown) }] : [], before: rows('before', BEFORE), during: rows('during', DURING), stops: { ...stops, resent: { ...stops.resent, cost: +stops.resent.cost.toFixed(2), reasons: Object.values(reasons).sort((a, b) => b.cost - a.cost || b.times - a.times), list: stops.resent.list.sort((a, b) => b.at - a.at).slice(0, RELOADS) } },
     results: { cost: results.reduce((n, r) => n + r.cost, 0), count: results.length, list: results.slice(0, RESULTS).map(({ tool, what, at, ...r }) => ({ ...r, name: what ? `${label(tool)}: ${short(what)}` : r.name })) }, small: smallJobs(chats, inside), fails: failures(chats, inside), long: longOf(results),

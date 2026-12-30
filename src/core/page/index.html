@@ -13,31 +13,31 @@
 <body>
 <header>
   <strong class="brand"><img src="tot-logo.svg" alt="" width="40" height="40">Tokens On Trial</strong>
-  <div class="tools"><label>Project <select id="place"></select></label><label><span id="pickName">Session</span> <select id="pick"></select></label><button type="button" id="count" hidden>Count current session</button></div>
+  <nav role="tablist" aria-label="Sections">
+    <button type="button" role="tab" id="tab-use" aria-controls="p-use" aria-selected="true">Your tokens</button>
+    <button type="button" role="tab" id="tab-log" aria-controls="p-log" aria-selected="false">Log</button>
+    <button type="button" role="tab" id="tab-trim" aria-controls="p-trim" aria-selected="false">Trim</button>
+    <button type="button" role="tab" id="tab-tools" aria-controls="p-tools" aria-selected="false">Tools</button>
+    <button type="button" role="tab" id="tab-settings" aria-controls="p-settings" aria-selected="false">Settings</button>
+  </nav>
 </header>
-<nav role="tablist" aria-label="Sections">
-  <button type="button" role="tab" id="tab-walk" aria-controls="p-walk" aria-selected="true">Step by step</button>
-  <button type="button" role="tab" id="tab-time" aria-controls="p-time" aria-selected="false">Over time</button>
-  <button type="button" role="tab" id="tab-log" aria-controls="p-log" aria-selected="false">Log</button>
-  <button type="button" role="tab" id="tab-trim" aria-controls="p-trim" aria-selected="false">Trim</button>
-  <button type="button" role="tab" id="tab-tools" aria-controls="p-tools" aria-selected="false">Tools</button>
-  <button type="button" role="tab" id="tab-settings" aria-controls="p-settings" aria-selected="false">Settings</button>
-</nav>
-<main>
+<main class="side">
+  <div class="tools"><label>Project <select id="place"></select></label><label><span id="pickName">Session</span> <select id="pick"></select></label><button type="button" id="count" hidden>Count current session</button></div>
   <p id="problem" role="alert" hidden></p>
   <div id="showing" hidden><span id="showingText"></span><button type="button" id="newest" class="quiet">Back to the newest run</button></div>
   <section id="empty" hidden><h1 id="emptyHead"></h1><p class="soft" id="emptyNote"></p></section>
-<div id="p-walk" role="tabpanel" aria-labelledby="tab-walk">
+<div id="p-use" role="tabpanel" aria-labelledby="tab-use">
+<div id="p-walk" role="group" aria-labelledby="walkTitle">
+  <div class="walk-title"><h1 class="side-head" id="walkTitle">Step by step</h1><label class="soft runpick" id="walkPick" hidden>Run <select id="walkRun"></select></label></div>
   <p id="walkNone" class="soft" hidden></p>
   <div id="walk" hidden>
-    <label class="soft runpick">Run <select id="walkRun"></select></label>
     <section class="you"><h2 id="youHead">You wrote</h2><blockquote id="you"></blockquote><p class="soft" id="youNote"></p></section>
     <div class="walk-top"><div><span class="soft" id="walkWhere"></span><strong id="walkTotal"></strong></div><span class="soft" id="walkSum"></span></div>
+    <div class="walk-go"><button type="button" class="quiet" id="walkBack">Back</button><button type="button" class="quiet" id="walkPlay">Play</button><button type="button" id="walkNext">Next step</button></div>
+    <div id="walkTime" aria-hidden="true"><i></i></div>
     <div class="graph-key"><span><i class="key-line"></i>Line: total so far, up to <b id="keyLine"></b></span><span><i class="key-bar"></i>Bars: added by each step, up to <b id="keyBar"></b></span></div>
     <div id="graph"><div id="cols"></div><div id="line" aria-hidden="true"></div></div>
     <p class="soft" id="colsSum"></p>
-    <div class="walk-go"><button type="button" class="quiet" id="walkBack">Back</button><button type="button" class="quiet" id="walkPlay">Play</button><button type="button" id="walkNext">Next step</button></div>
-    <div id="walkTime" aria-hidden="true"><i></i></div>
     <div class="walk-step"><div id="stepWords" aria-live="polite"><h2 id="stepHead"></h2><p class="soft" id="stepTime"></p><h3>What it did</h3><p id="stepDid"></p><h3>Why</h3><p id="stepWhy"></p><p class="soft" id="stepGuess"><small>Worked out from the order of the steps. Claude Code doesn’t record a reason.</small></p><h3>What came back</h3><p id="stepCame"></p><div id="stepSaidBox"><h3>What Claude said</h3><p id="stepSaid"></p></div></div>
     <div><h3>Tokens this step added</h3><div id="stepParts"></div><p class="soft" id="stepOf"></p></div></div>
     <div class="walk-log"><h3 id="stepLines"></h3><div id="stepLog"></div><div class="raw" id="stepRaw"></div></div>
@@ -45,7 +45,8 @@
     <h2 id="walkEnd"></h2><p id="walkEndNote"></p><p class="soft" id="walkFile"></p>
   </div>
 </div>
-<div id="p-time" role="tabpanel" aria-labelledby="tab-time" hidden>
+<div id="p-time" role="group" aria-labelledby="timeTitle">
+  <h1 class="side-head" id="timeTitle">Over time</h1>
   <section id="recent" hidden>
     <h2 id="recentHead" aria-live="polite"></h2>
     <p class="soft" id="recentNote"></p>
@@ -55,7 +56,7 @@
       <div class="ticks" id="recentTicks" aria-hidden="true"></div>
     </div>
     <div id="recentBar"></div>
-    <details id="recentMore"><summary>What it went to</summary><div class="inner" id="recentParts"></div></details>
+    <div id="recentParts"></div>
   </section>
   <section id="last" aria-live="polite"></section>
   <section id="online" hidden></section>
@@ -69,6 +70,7 @@
     <div class="ticks" id="ticks" aria-hidden="true"></div>
     <div class="dates"><label>From <input type="date" id="from"></label><label>to <input type="date" id="to"></label><strong id="covers"></strong></div>
   </div>
+  <section id="spanParts" hidden></section>
   <section id="share1" aria-live="polite"></section>
   <section id="running" hidden><h2>Running cost</h2><div class="legend" id="legend"></div><div class="chart" id="costChart"></div><p data-about="running"></p></section>
   <details id="types"><summary>Cost by type and session</summary><div class="inner" id="typesList"></div><p data-about="types"></p></details>
@@ -93,6 +95,7 @@
     <p>Only Claude Code sessions on this computer are here. When a project in the Claude app works on this computer, its runs count too and are marked in the Log tab, but the page shows your own last run first, unless it’s over a day older than theirs. Opening this page takes one short run in Claude Code, which stays in the list but isn’t shown as your last run. After that the page uses no Claude tokens and sends nothing anywhere, with two exceptions that you control. Asking Claude to look for trims sends your instruction files to Claude, as every session does. A page on your own site gets numbers and times only.</p>
     <p>Trim sizes are estimated from the length of the text. Claude Code limits how much room the skill list gets. When yours is over that limit, the Trim tab says so and promises no saving for hiding a skill.</p>
   </details>
+</div>
 </div>
 <div id="p-log" role="tabpanel" aria-labelledby="tab-log" hidden>
   <h1>What Claude did</h1>

@@ -1,7 +1,7 @@
 'use strict';
 // The finer split of startup, sent again, new and written.
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), os = require('os'), path = require('path');
-const { Core } = require('../src/core'), { detailOf, GROUPS } = require('../src/core/detail'), { split, runsOf, sessionsOf } = require('../src/core/runs'), { loadedOf } = require('../src/core/prices'), { recent } = require('../src/core/recent');
+const { Core } = require('../src/core'), { detailOf, GROUPS } = require('../src/core/detail'), { split, runsOf, sessionsOf } = require('../src/core/runs'), { loadedOf } = require('../src/core/prices'), { recent } = require('../src/core/recent'), { overview } = require('../src/core/overview'), { Daily } = require('../src/core/daily');
 const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
 
 async function build(rowsOf) {
@@ -30,6 +30,8 @@ test('the pieces say where tokens came from and always add up to their part', as
   assert.ok(Math.abs(c.newInput.apps - 700 / 2.3) < 2); assert.equal(c.reread.code, b.newInput.code, 'what came in stays in the conversation'); assert.ok(b.output.tools >= 200);
   const run = runsOf(s, [], Date.now(), detailOf(s))[0]; for (const g of GROUPS) assert.equal(sum(run.more[g]), run[g]); assert.equal(runsOf(s)[0].more, undefined, 'nothing is added unless asked for');
   const w = recent(core.projects, sessionsOf(core.projects)).windows[7]; for (const g of GROUPS) assert.equal(sum(w.more[g]), w[g]);
+  const days = overview({ core, daily: new Daily(fs.mkdtempSync(path.join(os.tmpdir(), 'tot-days-'))) }, core.projects[0], { from: '2020-01-01' }).split;
+  for (const k of ['steps', 'total', 'helpers', 'more', ...GROUPS]) assert.deepEqual(days[k], w[k], `the days say the same as the hours: ${k}`);
 });
 
 test('thinking is taken from the log when it says how much there was', async () => {

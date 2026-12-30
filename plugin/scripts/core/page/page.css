@@ -1,11 +1,13 @@
 /* Layout of the stats page. The look itself is in ../look/look.css. */
-header { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; justify-content: space-between; padding: 14px 32px; border-bottom: 1px solid var(--line); }
-header label { display: flex; align-items: center; gap: 8px; color: var(--soft); min-width: 0; }
-select { max-width: min(380px, 60vw); text-overflow: ellipsis; } header select { max-width: min(260px, 60vw); }
+header { display: flex; flex-wrap: wrap; gap: 0 32px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+header .brand { padding: 12px 0; } header nav { border: 0; padding: 0; min-width: 0; max-width: 100%; } header nav button { min-height: 64px; }
+.tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 14px; align-items: end; margin-bottom: 26px; padding-bottom: 22px; border-bottom: 1px solid var(--line); }
+.tools label { display: grid; gap: 4px; color: var(--soft); min-width: 0; } .tools select { width: 100%; max-width: none; }
+.side-head { font-size: 26px; margin: 0; } #p-time > .side-head { margin-bottom: 16px; }
+select { max-width: min(380px, 60vw); text-overflow: ellipsis; }
 #showing { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-radius: 6px; padding: 10px 16px; margin-bottom: 28px; overflow-wrap: anywhere; } #showing[hidden] { display: none; }
-main { max-width: 860px; margin: 0 auto; padding: 40px 32px 64px; }
+main { max-width: 860px; margin: 0 auto; padding: 28px 32px 64px; }
 section { margin-bottom: 44px; }
-header .tools { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; min-width: 0; }
 .sum-head { margin: 32px 0 8px; } .sum .line:last-child { font-weight: 700; }
 .asked { overflow-wrap: anywhere; }
 .lead { font-size: 18px; margin: 20px 0 14px; }
@@ -45,6 +47,7 @@ th:first-child, td:first-child { text-align: left; padding-left: 0; }
 .inner h3 { font-size: 16px; margin: 16px 0 6px; }
 .range { margin-bottom: 32px; }
 #recent { border-bottom: 1px solid var(--line); padding-bottom: 8px; } #recent .range { margin: 16px 0 8px; } .fresh { font-size: 14px; margin: 4px 0 0; } .fresh::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #2a9d8f; margin-right: 8px; }
+#recentBar { margin-top: 18px; } #recentBar .bar { height: 44px; } #recentParts { margin-bottom: 24px; } #recentParts > div > .part:last-of-type { border-bottom: 0; }
 #recentHead { font-size: 28px; margin: 0 0 4px; font-variant-numeric: tabular-nums; }
 .ticks { display: flex; justify-content: space-between; margin: 0 13px 14px; } .ticks span { width: 0; display: flex; justify-content: center; white-space: nowrap; font-size: 14px; }
 .dates { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; } .dates strong { margin-left: auto; }
@@ -66,9 +69,7 @@ small.last { display: block; padding-bottom: 14px; }
 .pickable { align-items: center; } .sorter { padding-top: 18px; } .sorter .row { margin-top: 16px; } .sorter h3 { font-size: 16px; margin: 0 0 6px; }
 .pick .set { display: flex; flex-wrap: wrap; gap: 10px; } #keepDays, #copyDays { width: 7em; }
 @media (max-width: 600px) {
-  header { display: block; padding: 14px 20px 16px; }
-  header .tools { display: block; } #count { width: 100%; margin-top: 12px; }
-  header label { display: block; margin-top: 8px; }
+  .tools { grid-template-columns: minmax(0, 1fr); } #count { width: 100%; }
   select { display: block; width: 100%; max-width: none; margin-top: 4px; }
   #updated { display: block; margin-top: 4px; }
   main { padding: 28px 20px 48px; }
@@ -86,11 +87,12 @@ small.last { display: block; padding-bottom: 14px; }
   th:nth-child(2), td:nth-child(2), #dayNote { display: none; }
 }
 /* Keeps clear of the notch when a phone is held sideways. */
-header, main, nav { padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
-@media (min-width: 601px) { header, main, nav { padding-inline: max(32px, env(safe-area-inset-left)); } }
+header, main { padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
+@media (min-width: 601px) { header, main { padding-inline: max(32px, env(safe-area-inset-left)); } }
 /* Step by step */
 .go-walk { margin: 16px 0; }
-.runpick { display: flex; gap: 8px; align-items: center; margin-bottom: 20px; } .runpick select { flex: 1; max-width: 100%; min-width: 0; }
+.walk-title { display: flex; gap: 10px 28px; align-items: center; margin-bottom: 20px; } .walk-title h1 { flex: none; }
+.runpick { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; } .runpick[hidden] { display: none; } .runpick select { flex: 1; width: 0; max-width: 100%; min-width: 0; }
 .you { margin-bottom: 28px; } .you h2 { font-size: 16px; margin-bottom: 4px; } .you blockquote { margin: 0 0 8px; font-size: 22px; line-height: 1.35; font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9.5em; overflow-y: auto; }
 .walk-top { display: flex; flex-wrap: wrap; gap: 4px 24px; align-items: end; justify-content: space-between; } .walk-top strong { display: block; font-size: clamp(34px, 8vw, 48px); line-height: 1.05; font-variant-numeric: tabular-nums; }
 .graph-key { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 18px 0 12px; color: var(--soft); } .graph-key span { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; } .graph-key b { color: var(--ink); font-variant-numeric: tabular-nums; } .key-line { width: 22px; height: 4px; border-radius: 2px; background: var(--ink); } .key-bar { width: 14px; height: 14px; border-radius: 3px; background: var(--part-startup); }
@@ -100,7 +102,7 @@ header, main, nav { padding-left: max(20px, env(safe-area-inset-left)); padding-
 #cols button { all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; flex-direction: column; cursor: pointer; text-align: center; } #cols button:focus-visible, #walkList button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .col { flex: none; height: 260px; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 clamp(0px, 8%, 8px); } .col i { display: block; flex: none; } .later .col i, .done .col i { opacity: .5; }
 #cols em { font-style: normal; font-size: 14px; line-height: 20px; height: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--soft); } #cols .now em { color: var(--ink); font-weight: 800; } #cols.packed button:not(.now) em { visibility: hidden; margin: 0; width: 0; overflow: hidden; } #cols.packed em { margin: 0 -20px; } #cols.packed button:first-child em { margin: 0 -40px 0 0; text-align: left; } #cols.packed button:last-child em { margin: 0 0 0 -40px; text-align: right; }
-#colsSum { margin: 4px 0 0; }
+#colsSum { margin: 4px 0 24px; }
 #cols small { padding: 6px 0 0; min-height: 27px; } #cols .now small { color: var(--ink); font-weight: 800; box-shadow: inset 0 3px var(--ink); } #cols .bad small { color: light-dark(#b3261e, #ff9a92); font-weight: 800; }
 .walk-go { display: flex; gap: 10px; padding: 12px 0; position: sticky; top: 0; background: var(--bg); z-index: 1; } .walk-go button { min-height: 46px; } #walkNext { flex: 1; } .walk-go button:disabled { opacity: .45; cursor: default; }
 #walkTime { height: 3px; margin-bottom: 10px; } #walkTime i { display: block; width: 0; height: 100%; background: var(--part-startup); }
@@ -114,3 +116,13 @@ header, main, nav { padding-left: max(20px, env(safe-area-inset-left)); padding-
 @media (max-width: 700px) { .walk-step { grid-template-columns: minmax(0, 1fr); } #walkList button { grid-template-columns: 3ch minmax(0, 1fr) auto; } #walkList .time { display: none; } #cols.dense button:not(.now) em { visibility: hidden; width: 0; overflow: hidden; } }
 /* Over time: the last minutes and the last run on top, days to a year below. */
 #longer { border-top: 1px solid var(--line); margin-top: 48px; padding-top: 28px; } #longer .big { font-size: 26px; line-height: 1.2; font-weight: 700; margin: 0 0 8px; text-wrap: balance; }
+/* On a computer, Step by step stands on the left and Over time on the right. The last row takes up
+   the height that the right side has more, so nothing on the left moves apart. */
+@media (min-width: 1100px) {
+  main.side { max-width: 1720px; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr; gap: 0 56px; align-items: start; }
+  .side > * { grid-column: 1; } .side > .tools { grid-row: 1; } .side > #problem { grid-row: 2; } .side > #showing { grid-row: 3; } .side > #empty { grid-row: 4; }
+  .side > #p-use { display: contents; } .side #p-walk { grid-column: 1; grid-row: 5; } .side #p-time { grid-column: 2; grid-row: 1 / -1; align-self: stretch; border-left: 1px solid var(--line); padding-left: 56px; }
+}
+@media (min-width: 1100px) and (max-width: 1500px) { main.side { column-gap: 32px; } .side #p-time { padding-left: 32px; } .side .walk-step { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1099px) { .side #p-time { margin-top: 28px; padding-top: 28px; border-top: 1px solid var(--line); } }
+@media (max-width: 660px) { header nav button { min-height: 48px; } .walk-title { display: block; } .runpick { margin-top: 10px; } }

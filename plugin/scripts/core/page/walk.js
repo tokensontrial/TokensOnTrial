@@ -1,23 +1,23 @@
 'use strict';
-// The Step by step tab: one run, played one step at a time. It opens on the
+// Step by step, the left side of Your tokens: one run, played one step at a time. It opens on the
 // newest run of what's picked at the top, or on the run whose button was pressed.
-let walked = null, walkFor = null, stepNo = 0, playing = tab === 'walk', timer = null;
+let walked = null, walkFor = null, stepNo = 0, playing = tab === 'use', timer = null;
 const runsNow = () => data && data.session && data.session.runs || [];
 const walkWho = () => { const r = runsNow()[0]; return walkFor || (r ? { session: data.session.id, at: r.at } : null); };
 // Changes when there's something new to read: another run, or one more step in this one.
 const walkMark = () => { const w = walkWho(), r = w && data.session.id === w.session && runsNow().find(x => x.at === w.at); return w ? ` ${w.session} ${w.at} ${r ? `${r.total} ${r.working}` : ''}` : ''; };
-const walkButton = (session, at) => { const b = button('Go through it step by step', () => { walkFor = { session, at }; walked = null; showTab('walk'); scrollTo(0, 0); }); b.classList.add('go-walk'); return b; };
+const walkButton = (session, at) => { const b = button('Go through it step by step', () => { walkFor = { session, at }; walked = null; showTab('use'); scrollTo(0, 0); }); b.classList.add('go-walk'); return b; };
 const short = v => v < 1000 ? String(v) : v < 999500 ? `${(v / 1000).toFixed(v < 99950 ? 1 : 0)}K` : `${(v / 1e6).toFixed(2)}M`;
 const same = (a, b) => a && b && a.session === b.session && a.at === b.at;
 
 async function loadWalk(mark) {
-  const w = walkWho(), none = t => { walked = null; tick(); $('walk').hidden = true; $('walkNone').hidden = false; $('walkNone').textContent = t; };
+  const w = walkWho(), none = t => { walked = null; tick(); $('walk').hidden = $('walkPick').hidden = true; $('walkNone').hidden = false; $('walkNone').textContent = t; };
   if (!w) return none(data.session && !data.session.runs ? 'The breakdown is off, so there’s nothing to go through. Turn it on in Settings.' : 'There’s no run to go through yet.');
   const d = await ask(`/walk?session=${encodeURIComponent(w.session)}&at=${w.at}`); if (fresh.walk !== mark) return;
   // Someone who paused at the end of a run that's still going stays at its end.
   const was = same(walked, d) ? walked : null, atEnd = was && !playing && stepNo === was.steps.length - 1;
   walked = d; stepNo = was ? atEnd && was.working ? d.steps.length - 1 : Math.min(stepNo, d.steps.length - 1) : 0;
-  $('walkNone').hidden = true; $('walk').hidden = !d.steps.length; if (d.steps.length) drawWalk();
+  $('walkNone').hidden = true; $('walk').hidden = $('walkPick').hidden = !d.steps.length; if (d.steps.length) drawWalk();
   if (!was || was.steps.length < 2) tick();
 }
 
@@ -68,7 +68,7 @@ function showStep(i) {
   $('stepRaw').replaceChildren(...['Input', 'Cache read', 'Cache write', 'Output'].map((k, j) => make('span', '', k, make('b', '', num(s.raw[j])))), make('span', '', 'Added up', make('b', '', num(s.total))));
   $('walkBack').disabled = !i; $('walkNext').textContent = last ? 'Start again' : 'Next step';
 }
-// It plays by itself from the moment the tab is opened, and starts over after the last step. Each step
+// It plays by itself from the moment the page is opened, and starts over after the last step. Each step
 // stays for as long as its words take to read. Going to a step by hand pauses it there.
 const secondsFor = s => Math.min(30, Math.max(8, 4 + [s.title, s.did, s.why, s.back, s.said].join(' ').split(/\s+/).length / 3.8));
 function stopWalk() { playing = false; tick(); }
@@ -78,7 +78,8 @@ function tick() {
   $('walkPlay').textContent = on ? 'Pause' : 'Play'; $('walkPlay').disabled = n < 2; $('stepWords').setAttribute('aria-live', on ? 'off' : 'polite');
   bar.style.transition = 'none'; bar.style.width = '0'; if (!on || document.hidden) return;
   const secs = secondsFor(walked.steps[stepNo]); bar.getBoundingClientRect(); bar.style.transition = `width ${secs}s linear`; bar.style.width = '100%';
-  timer = setTimeout(() => { showStep((stepNo + 1) % walked.steps.length); tick(); }, secs * 1000);
+  // A step that isn't on the screen waits, so nothing moves under someone who reads further down.
+  timer = setTimeout(() => { if ($('stepWords').getBoundingClientRect().bottom > 0) showStep((stepNo + 1) % walked.steps.length); tick(); }, secs * 1000);
 }
 document.addEventListener('visibilitychange', tick);
 $('walkNext').addEventListener('click', () => { stopWalk(); showStep((stepNo + 1) % walked.steps.length); });

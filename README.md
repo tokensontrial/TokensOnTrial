@@ -8,10 +8,10 @@ A free plugin for [Claude Code](https://code.claude.com/docs). It changes nothin
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/step-by-step-dark.png">
-  <img src="docs/step-by-step-light.png" width="780" alt="The Step by step tab. It shows the message you wrote, the total after step 5 of 7, and a graph with a bar for the tokens each step added and a line for the total so far.">
+  <img src="docs/step-by-step-light.png" width="780" alt="The Your tokens tab. On the left, one run step by step: the message you wrote, the total after step 5 of 7, and a graph with a bar for each step and a line for the total. On the right, the tokens of the last hour and what they went to.">
 </picture>
 
-*One run, step by step: a bar for what each step added and a line for the total. Sample data.*
+*One run step by step on the left, and your use over time on the right. Sample data.*
 
 ## Install
 
@@ -34,7 +34,7 @@ To have new versions arrive by themselves, type `/plugin`, open **Marketplaces**
 
 ## Start here
 
-Type `/tokens-on-trial:stats-page`. A page opens on your computer that goes through your last run step by step: what each step did, what came back, and the tokens it added. Other tabs show use over time, a log of every run, and what you could trim.
+Type `/tokens-on-trial:stats-page`. A page opens on your computer that goes through your last run step by step: what each step did, what came back, and the tokens it added. Beside it is your use over time, from the last 5 minutes to a year. Other tabs show a log of every run, and what you could trim.
 
 To open the page without Claude Code next time, press **Add it** under Settings on the page. That adds a shortcut to your computer.
 
