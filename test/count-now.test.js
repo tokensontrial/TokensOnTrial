@@ -61,3 +61,10 @@ test('a project and a session can be picked, for the page and the log', async ()
   const server = page.create({ ...s, key: 'k' }), at = `http://127.0.0.1:${await page.listen(server, 0)}`, names = async q => (await (await fetch(`${at}/log?count=9&${q}`, { headers: { 'X-Page-Key': 'k' } })).json()).list.map(r => r.name);
   try { assert.deepEqual(await names(''), ['Elsewhere', 'New work', 'Old work']); assert.deepEqual(await names('project=' + id('shop')), ['New work', 'Old work']); assert.deepEqual(await names(`project=${id('shop')}&session=old`), ['Old work']); } finally { server.close(); server.closeAllConnections(); }
 });
+
+test('folders with the same name are one line in the project list', async () => {
+  const s = build(); old(s); for (const [root, at] of [['a/shop', 20], ['b/shop', 30]]) s.write(root, 'n' + at + '.jsonl', [s.user(root, at, 'Work ' + at), s.step(root, at + 1, 'm' + at, 0, 3000, 10)]);
+  await s.core.load(); const all = page.report(s, ''); assert.deepEqual(all.projects.map(p => [p.name, p.folders]), [['shop', 3]]);
+  const one = page.report(s, '', all.projects[0].id); assert.deepEqual(one.sessions.map(x => x.id), ['n30', 'n20', 'old']); assert.equal(page.report(s, 'n20', all.projects[0].id).session.id, 'n20');
+  assert.ok(!JSON.stringify(one).includes(s.base), 'no folder is named');
+});

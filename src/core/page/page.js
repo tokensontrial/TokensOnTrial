@@ -65,7 +65,7 @@ function fill(list, opts, value) {
 }
 function drawPicks(d) {
   const on = d.online || []; if (place && !d.projects.some(p => p.id === place) && !onlineNow()) { place = ''; picked = ''; }
-  fill($('place'), [['', 'Newest run'], ...d.projects.map(p => [p.id, p.name]), ...on.map(p => [OFF + p.name, `Online: ${p.name}`])], place);
+  fill($('place'), [['', 'Newest run'], ...d.projects.map(p => [p.id, p.folders > 1 ? `${p.name} (${p.folders} folders)` : p.name]), ...on.map(p => [OFF + p.name, `Online: ${p.name}`])], place);
   const o = onlineNow(), named = x => `${dateOf(x.began)}, ${clockOf(x.began)}: ${x.byProject ? 'Claude project, ' : ''}${place ? '' : x.project + ', '}${x.name}`;
   const opts = o ? [['', 'Chat and tasks together'], ['chat', 'Project chat'], ...o.list.map(t => [t.id, `Task: ${t.name}`])] : [['', 'Newest session'], ...d.sessions.map(x => [x.id, named(x)])];
   if (picked && !opts.some(x => x[0] === picked)) picked = '';

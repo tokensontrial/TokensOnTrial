@@ -34,14 +34,15 @@ function sumOf(daily, pick) {
   return { session: whole, runs: runs.length, others: Math.max(0, all - whole), all: Math.max(all, whole), since: Object.keys(days).sort()[0], byProject: sessionsOf([pick.project]).some(s => s.byProject && s.id !== pick.id) };
 }
 
-// A project is named by a short code, so the page never names a folder.
-const codeOf = p => crypto.createHash('sha256').update(p.key).digest('hex').slice(0, 12);
+// Folders with the same name are one line in the project list, which stands for
+// all their sessions. The page never names the folders themselves.
+const codeOf = p => crypto.createHash('sha256').update(p.name).digest('hex').slice(0, 12);
 
 function report({ core, daily }, want, place) {
-  const b = breakdown(daily), every = sessionsOf(core.projects), projects = new Map(); for (const s of every) if (!projects.has(s.project)) projects.set(s.project, { id: codeOf(s.project), name: s.project.name });
-  const own = place && every.filter(s => projects.get(s.project).id === place), all = own && own.length ? own : every, pick = all.find(s => s.id === want) || latest(all);
+  const b = breakdown(daily), every = sessionsOf(core.projects), projects = new Map(); for (const s of every) { const id = codeOf(s.project), p = projects.get(id) || { id, name: s.project.name, roots: new Set() }; projects.set(id, p); p.roots.add(s.project.key); }
+  const own = place && every.filter(s => codeOf(s.project) === place), all = own && own.length ? own : every, pick = all.find(s => s.id === want) || latest(all);
   const on = s => !b.off.includes(s.id);
-  const out = { every: b.on, projects: [...projects.values()], sessions: all.slice(0, 50).map(s => ({ id: s.id, name: s.name, project: s.project.name, began: (s.session.runs[0] || {}).at || s.session.steps[0].at, last: s.last, byProject: s.byProject })), session: null };
+  const out = { every: b.on, projects: [...projects.values()].map(({ id, name, roots }) => ({ id, name, folders: roots.size })), sessions: all.slice(0, 50).map(s => ({ id: s.id, name: s.name, project: s.project.name, began: (s.session.runs[0] || {}).at || s.session.steps[0].at, last: s.last, byProject: s.byProject })), session: null };
   if (!pick) return out;
   out.session = { id: pick.id, name: pick.name, began: (pick.session.runs[0] || {}).at || pick.session.steps[0].at, last: pick.last, project: pick.project.name, on: on(pick), byProject: pick.byProject, runs: null };
   // What a Claude project did here since then, so it's clear why the page shows an older run.
