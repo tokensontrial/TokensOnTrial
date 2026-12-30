@@ -2,22 +2,10 @@
 // Token use over a range of days: what it cost, what the cost went to, and
 // where a conversation had to be sent again in full.
 const { stepCost, spanCost, sizeOf, loadedOf } = require('./prices'), { comeBack } = require('./back'), { smallJobs } = require('./small'), { failures } = require('./fails'), { usage } = require('./report'), { day, dayBefore } = require('./daily');
-const { sessionsOf, helpersOf, runsOf, lead, latest, label } = require('./runs'), md = require('./markdown');
+const { sessionsOf, helpersOf, runsOf, lead, latest, label } = require('./runs'), { openingOf, filesOf } = require('./detail');
 const POINTS = 500, FILES = 15, SHOWN = 7, RELOADS = 50, BIG = 1000, LONG = 4000, RESULTS = 10;
 const BEFORE = [['files', 'CLAUDE.md, rules and memory'], ['skills', 'Skill descriptions'], ['connectors', 'Connectors'], ['agents', 'List of helper agents'], ['hooks', 'Text added by hooks'], ['own', 'Claude Code’s own instructions and tools']];
 const DURING = [['writing', 'Claude’s own writing'], ['code', 'Code, files and commands'], ['messages', 'Messages and notes'], ['apps', 'Connected apps'], ['web', 'Web pages'], ['browser', 'Browser and screenshots'], ['agents', 'Reports from helper agents'], ['summary', 'Summaries of shortened conversations']];
-
-// How big each part of the opening was. What isn't in the log is what's left.
-function openingOf(s, files) {
-  const model = s.steps[0] ? s.steps[0].model : '', size = (n, kind) => md.estimate(n, kind, model);
-  const chars = (k, kind) => size(s.opening.filter(o => o.kind === k).reduce((n, o) => n + (o.text || '').length, 0), kind);
-  const listed = size(s.opening.flatMap(o => o.files || []).reduce((n, f) => n + f.chars, 0), 'prose');
-  const out = { files: s.helper ? listed : Math.max(listed, files), skills: chars('skills', 'list'), agents: chars('agents', 'list'), hooks: chars('hooks', 'prose'),
-    connectors: size(s.opening.flatMap(o => Object.values(o.servers || {})).reduce((n, v) => n + v.chars, 0), 'connector') };
-  const whole = loadedOf(s), sum = Object.values(out).reduce((a, b) => a + b, 0), fit = sum > whole && sum ? whole / sum : 1;
-  for (const k in out) out[k] *= fit;
-  return { ...out, own: Math.max(0, whole - sum) };
-}
 
 // The step's prompt was sent before, but the saved copy was gone, so most of it
 // was paid for as new. Leaving a chat for a while or reopening it does this.
@@ -67,7 +55,7 @@ function overview({ core, daily }, p, { from, to } = {}, now = Date.now()) {
   to = to && to < today ? to : today; from = from && from <= to ? from : dayBefore(to, 6);
   const count = Math.round((new Date(to + 'T12:00') - new Date(from + 'T12:00')) / 864e5) + 1, inside = t => { const d = day(t); return d >= from && d <= to; };
   const u = usage(p, count, core.history.list(), days, new Date(to + 'T12:00').getTime());
-  let files = 0; try { files = core.setupOf(p).files.reduce((n, f) => n + f.tokens, 0); } catch { /* the folder is gone */ }
+  const files = filesOf(core, p, now);
   const cost = { before: {}, during: {} }, results = [], stops = { resent: { times: 0, tokens: 0, cost: 0, list: [] }, shortened: 0, blank: 0 }, reads = new Map(), shots = new Map(), chats = [], sessions = [], points = [];
   const add = (side, k, i, n) => { if (n > 0) { const r = cost[side][k] = cost[side][k] || []; r[i] = (r[i] || 0) + n; } };
   let sum = 0; const unknown = [];

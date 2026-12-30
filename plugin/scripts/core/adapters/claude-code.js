@@ -200,7 +200,7 @@ async function readLog(file) {
     // Whether a project in the Claude app started it on this computer, and not the person.
     byProject: false };
   if (log.helper) try { log.callId = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, '.meta.json'), 'utf8')).toolUseId || null; } catch { /* older versions don't write one */ }
-  const steps = new Map(), uses = new Set(), did = new Map(), called = new Map(), counted = new Set(), bad = new Set();
+  const steps = new Map(), uses = new Set(), did = new Map(), wrote = new Map(), called = new Map(), counted = new Set(), bad = new Set();
   // What the conversation holds so far, by kind. Every step sends all of it again.
   let model = '', opener = { chars: 0, pictures: 0 }, mix = {}, shortened = false, got = [], waiting = []; const jobs = new Map();
   const hold = (kind, n) => { if (n > 0) mix = { ...mix, [kind]: (mix[kind] || 0) + n }; };
@@ -256,6 +256,9 @@ async function readLog(file) {
     if (r.type !== 'assistant' || !m || !m.usage || m.model === '<synthetic>') continue;
     for (const c of Array.isArray(m.content) ? m.content : [])
       if (c && c.type === 'tool_use' && c.name === 'Skill' && c.input) log.skills.push(String(c.input.skill || c.input.command || '').replace(/^\//, ''));
+    // How long the words and the commands of the reply are. A line can be in the log twice, so each text counts once.
+    { const id = m.id || r.uuid, w = wrote.get(id) || { words: new Map(), tools: new Map() }; wrote.set(id, w);
+      for (const c of Array.isArray(m.content) ? m.content : []) { if (c && c.type === 'text' && c.text) w.words.set(c.text, c.text.length); if (c && c.type === 'tool_use') w.tools.set(c.id, JSON.stringify(c.input || {}).length + String(c.name).length); } }
     const made = [];
     for (const c of Array.isArray(m.content) ? m.content : []) {
       if (c && c.type === 'tool_use') { made.push([c.id, { id: c.id, name: String(c.name), job: jobOf(String(c.name), c.input), what: whatOf(c.input), file: fileOf(c.input), skill: c.name === 'Skill' && c.input ? String(c.input.skill || c.input.command || '') : undefined }]); called.set(c.id, { name: String(c.name), what: whatOf(c.input), file: c.name === 'Read' && c.input && typeof c.input.file_path === 'string' ? c.input.file_path : null }); }
@@ -273,7 +276,7 @@ async function readLog(file) {
     if (!u.input_tokens && !u.cache_read_input_tokens && !w && !u.output_tokens) { note(id); continue; }
     const w5 = Math.min(w, (u.cache_creation && u.cache_creation.ephemeral_5m_input_tokens) || (u.cache_creation ? 0 : w));
     const now = { at: Date.parse(r.timestamp) || 0, model: m.model || '', input: u.input_tokens || 0,
-      read: u.cache_read_input_tokens || 0, write5m: w5, write1h: w - w5, output: u.output_tokens || 0, fast: u.speed === 'fast', run: log.runs.length - 1, stop: m.stop_reason || null, request: r.requestId || null };
+      read: u.cache_read_input_tokens || 0, write5m: w5, write1h: w - w5, output: u.output_tokens || 0, fast: u.speed === 'fast', thought: u.output_tokens_details && typeof u.output_tokens_details.thinking_tokens === 'number' ? u.output_tokens_details.thinking_tokens : null, run: log.runs.length - 1, stop: m.stop_reason || null, request: r.requestId || null };
     model = now.model;
     const k = replies.keyOf(id, now, !!r.isSidechain, turn), was = steps.get(k), said = Array.isArray(m.content) && m.content.some(c => c && (c.type === 'tool_use' || (c.type === 'text' && c.text && c.text.trim())));
     const first = was || { mix, shortened, got }; if (!was) { shortened = false; got = []; for (const w of waiting) w.next = k; waiting = []; }
@@ -284,6 +287,7 @@ async function readLog(file) {
     note(k);
   }
   log.steps = [...steps.values()]; log.shared = replies.shared; log.calls = callsOf(log.mcp);
+  for (const s of log.steps) { const w = wrote.get(s.message), n = l => md.estimate([...l.values()].reduce((a, b) => a + b, 0), 'prose', s.model); s.wrote = w && !log.shared.has(s.message) ? { words: n(w.words), tools: n(w.tools) } : { words: 0, tools: 0 }; }
   for (const s of log.steps) { const all = [...(did.get(s.id) || new Map()).values()]; s.tools = all.map(d => d.name); s.did = all.map(({ id, job, ...d }) => ({ ...d, failed: bad.has(id) })); s.jobs = { look: 0, edit: 0, other: 0 }; for (const d of all) s.jobs[d.job]++; }
   const life = link(log.steps, log.runs);
   const said = log.steps.length ? md.estimate(opener.chars, 'prose', log.steps[0].model) + opener.pictures * PICTURE : 0; log.opener = said < WORTH ? 0 : said;

@@ -9,6 +9,14 @@ const PARTS = [
   ['output', 'Claude’s writing', () => 'Answers, thinking and commands'],
   ['helpers', 'Helper agents', r => `${r.helperCount} started by Claude to do part of the work`],
 ];
+// The smaller pieces of each part. Their sizes are estimates from the length of the texts.
+const HELD = { code: 'Files, code and command results', apps: 'Results from connected apps', web: 'Web pages', browser: 'Pictures and browser pages', agents: 'Reports from helper agents', messages: 'Your messages, and notes with them', summary: 'Summary of the shortened conversation', other: 'Everything else' };
+const PIECES = {
+  startup: { files: 'CLAUDE.md, rules and memory', skills: 'Skill descriptions', connectors: 'Connectors', agents: 'List of helper agents', hooks: 'Text added by hooks', own: 'Claude Code’s own instructions and tools', other: 'Everything else' },
+  reread: { ...HELD, writing: 'What Claude wrote earlier' }, newInput: HELD,
+  output: { words: 'Words to you', tools: 'Commands and file changes', thinking: 'Thinking, and what the log doesn’t show', other: 'Everything else' },
+};
+const PIECES_NOTE = 'The small rows are estimates, from the length of each text in the log. They add up to the part above them.';
 const steps = n => n === 1 ? 'the one step' : `each of ${n.toLocaleString()} steps`;
 const LEAD = { startup: 'startup content', reread: 'Claude re-reading the conversation', newInput: 'new material', output: 'Claude’s own writing', helpers: 'helper agents' };
 const make = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
@@ -33,6 +41,11 @@ const OURS = /^(?:A picture|A file|\d+ (?:pictures|files)|Started by the Claude 
 const quoted = t => OURS.test(t) ? t : `“${t}”`;
 const titleOf = r => r.text ? quoted(r.text) : 'A message without text';
 
+// Biggest first. Pieces under 1% of their part, and any after the fifth, are one row.
+function pieces(r, k, share) {
+  const l = Object.entries(r.more && r.more[k] || {}).sort((a, b) => b[1] - a[1]), all = l.reduce((n, x) => n + x[1], 0), keep = l.filter(([c, n], i) => c !== 'other' && i < 5 && n >= all / 100), rest = all - keep.reduce((n, x) => n + x[1], 0);
+  return !all ? [] : [make('div', 'pieces', ...[...keep.map(([c, n]) => [PIECES[k][c], n]), ...(rest ? [['Everything else', rest]] : [])].map(([name, n]) => make('div', '', make('span', '', name), make('span', '', `about ${num(n)}`), make('span', 'share', share(n)))))];
+}
 function bar(r, thin) {
   const b = make('div', thin ? 'bar thin' : 'bar'); b.setAttribute('aria-hidden', 'true');
   for (const [k, name] of used(r)) { const i = make('i', k); i.style.flex = `${r[k]} 1 0`; i.title = `${name}: ${num(r[k])}, ${pct(r[k], r.total)}`; b.append(i); }
@@ -40,7 +53,8 @@ function bar(r, thin) {
 }
 function parts(r) {
   const box = make('div');
-  for (const [k, name, about] of used(r)) box.append(make('div', 'part', make('i', k), make('span', '', name), make('span', 'n', num(r[k])), make('span', 'share', pct(r[k], r.total)), make('small', '', about(r))));
+  for (const [k, name, about] of used(r)) box.append(make('div', 'part', make('i', k), make('span', '', name), make('span', 'n', num(r[k])), make('span', 'share', pct(r[k], r.total)), make('small', '', about(r)), ...pieces(r, k, n => pct(n, r.total))));
+  if (r.more) box.append(make('p', 'soft cost', PIECES_NOTE));
   if (r.cost !== null) box.append(make('p', 'soft cost', r.cost < 0.01 ? 'Less than a cent at list price.' : `About $${r.cost.toFixed(2)} at list price.`));
   return box;
 }

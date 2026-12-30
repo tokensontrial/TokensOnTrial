@@ -3,7 +3,7 @@
 // what came back, and the lines of the log that say so. It's read from Claude
 // Code's own log when the page asks for it, so it uses no tokens.
 const fs = require('fs'), path = require('path');
-const { split, runsOf, helpersOf, label, isWorking } = require('./runs'), { loadedOf } = require('./prices');
+const { split, runsOf, helpersOf, label, isWorking } = require('./runs'), { loadedOf } = require('./prices'), { detailOf, add, none } = require('./detail');
 const MOST = 8;
 
 // Passwords and keys in a command or a result don't belong on a screen.
@@ -67,10 +67,10 @@ function came(results) {
   return { text: !n ? 'It worked, and nothing was sent back.' : one ? `It answered: ${one}` : `It worked and sent back ${many(n, 'line')}.`, bad: false };
 }
 
-function walk({ projects, wordsOf }, pick, at) {
+function walk({ projects, wordsOf, files = 0 }, pick, at) {
   const s = pick.session, helpers = helpersOf(projects, pick.id), runs = runsOf(s, helpers), run = runs.find(r => r.at === at); if (!run) throw new Error('That run is no longer in the logs.');
   const loaded = loadedOf(s), short = shorter(pick.project.root), { replies, results, asked } = rowsOf(s.file, wordsOf), mine = s.steps.filter(x => ((s.runs[x.run] || {}).at || x.at) === at), next = (runs.find(r => r.at > at) || {}).at || Infinity;
-  let before = null;
+  const detail = new Map(detailOf(s, files).map((d, i) => [s.steps[i], d])); let before = null;
   const steps = mine.map((x, n) => {
     const g = replies.get(x.message) || { lines: [], said: [], uses: new Map() }, k = split(x, loaded), uses = [...g.uses.values()], told = uses.map(c => tell(c, short)), back = uses.map(c => results.get(c.id)), end = uses.length ? came(back) : null, last = n === mine.length - 1;
     const said = g.said.length ? cut(g.said.join('\n\n'), 8, 700) : '';
@@ -78,13 +78,13 @@ function walk({ projects, wordsOf }, pick, at) {
     before = { uses: uses.length, bad: end && end.bad };
     return { at: x.at, title: told.length ? told[0].title + (told.length > 1 ? `, and ${told.length - 1} more` : '') : last ? 'Answered you' : 'Wrote to you', did: told.length ? told.slice(0, MOST).map(t => t.did).join(' ') + (told.length > MOST ? ` It did ${told.length - MOST} more things in this step.` : '') : 'Claude wrote its answer and used no tools.',
       why, guess: n > 0, back: end ? end.text : 'Nothing. No tool was used.', bad: !!(end && end.bad), said, lines: g.lines, startup: k.startup, reread: k.reread, newInput: k.newInput, output: k.output, total: k.startup + k.reread + k.newInput + k.output,
-      raw: [x.input, x.read, x.write5m + x.write1h, x.output],
+      more: detail.get(x), raw: [x.input, x.read, x.write5m + x.write1h, x.output],
       log: uses.slice(0, MOST).flatMap((c, i) => [...(told[i].shown || []).map(([head, text]) => ({ head: `${label(c.name)}: ${head.toLowerCase()}`, text })), ...(back[i] ? [{ head: `Result of ${label(c.name)}`, line: back[i].line, bad: back[i].bad, text: cut(back[i].text, 10, 900) || '(empty)' }] : [])]) };
   });
   // A helper works beside the steps, so all of it is one row at the time it finished.
   for (const h of helpers) if (h.steps.length && h.steps[0].at < next && (h.steps[0].at >= at || runs[0] === run)) {
-    const sum = { startup: 0, reread: 0, newInput: 0, output: 0 }, raw = [0, 0, 0, 0]; for (const x of h.steps) { const k = split(x, loadedOf(h)); for (const p in sum) sum[p] += k[p]; [x.input, x.read, x.write5m + x.write1h, x.output].forEach((v, i) => { raw[i] += v; }); }
-    steps.push({ at: h.steps[h.steps.length - 1].at, helper: true, title: 'A helper agent finished its work', did: `A helper agent that Claude started did part of the work in ${many(h.steps.length, 'step')} of its own.`, why: 'Claude started it in this run.', guess: false, back: 'Its report went back to Claude.', bad: false, said: '', lines: [], file: path.basename(h.file), ...sum, total: sum.startup + sum.reread + sum.newInput + sum.output, raw, log: [] });
+    const sum = { startup: 0, reread: 0, newInput: 0, output: 0 }, raw = [0, 0, 0, 0], more = detailOf(h).reduce(add, none()); for (const x of h.steps) { const k = split(x, loadedOf(h)); for (const p in sum) sum[p] += k[p]; [x.input, x.read, x.write5m + x.write1h, x.output].forEach((v, i) => { raw[i] += v; }); }
+    steps.push({ at: h.steps[h.steps.length - 1].at, helper: true, title: 'A helper agent finished its work', did: `A helper agent that Claude started did part of the work in ${many(h.steps.length, 'step')} of its own.`, why: 'Claude started it in this run.', guess: false, back: 'Its report went back to Claude.', bad: false, said: '', lines: [], file: path.basename(h.file), ...sum, total: sum.startup + sum.reread + sum.newInput + sum.output, more, raw, log: [] });
   }
   steps.sort((a, b) => a.at - b.at);
   const row = asked.find(a => a.at === at), working = run === runs[runs.length - 1] && isWorking(s);

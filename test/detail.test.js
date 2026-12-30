@@ -1,0 +1,46 @@
+'use strict';
+// The finer split of startup, sent again, new and written.
+const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), os = require('os'), path = require('path');
+const { Core } = require('../src/core'), { detailOf, GROUPS } = require('../src/core/detail'), { split, runsOf, sessionsOf } = require('../src/core/runs'), { loadedOf } = require('../src/core/prices'), { recent } = require('../src/core/recent');
+const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
+
+async function build(rowsOf) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'tot-detail-')), dir = path.join(base, '.claude'), f = path.join(dir, 'projects', 'shop', 'one.jsonl'), cwd = path.join(base, 'shop'), rows = []; let had = 0, k = 0, at = Date.now() - 3e5;
+  const row = m => rows.push(JSON.stringify({ cwd, timestamp: new Date(at += 1000).toISOString(), ...m }));
+  rowsOf({ row, step: (fresh, out, content, more = {}) => { k++; const usage = { input_tokens: 0, cache_read_input_tokens: had, cache_creation_input_tokens: fresh, output_tokens: out, ...more }; had += fresh; for (const c of content) row({ type: 'assistant', message: { id: 'm' + k, model: 'claude-opus-5-6', stop_reason: 'end_turn', usage, content: [c] } }); },
+    result: (id, content) => row({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content }] } }), shorten: size => { had = size; row({ type: 'system', subtype: 'compact_boundary' }); } });
+  fs.mkdirSync(path.dirname(f), { recursive: true }); fs.mkdirSync(cwd); fs.writeFileSync(f, rows.join('\n') + '\n');
+  const core = new Core({ dir, historyDir: path.join(base, 'h') }); await core.load(); return { core, s: sessionsOf(core.projects)[0].session };
+}
+const use = (id, name, input) => ({ type: 'tool_use', id, name, input }), text = t => ({ type: 'text', text: t });
+const adds = s => detailOf(s).forEach((d, i) => { const k = split(s.steps[i], loadedOf(s)); for (const g of GROUPS) { assert.equal(sum(d[g]), k[g], `step ${i + 1}, ${g}`); assert.ok(Object.values(d[g]).every(n => Number.isInteger(n) && n > 0)); } });
+
+test('the pieces say where tokens came from and always add up to their part', async () => {
+  const { core, s } = await build(({ row, step, result }) => {
+    row({ type: 'attachment', attachment: { type: 'skill_listing', names: ['a'], content: 'x'.repeat(3000) } });
+    row({ type: 'user', message: { role: 'user', content: 'Fix it. '.repeat(100) } });
+    step(20000, 500, [text('w'.repeat(350)), use('a', 'Read', { file_path: 'x' })]); result('a', 'c'.repeat(3500));
+    step(1700, 400, [use('b', 'mcp__mail__find', { q: 'z'.repeat(700) })]); result('b', 'd'.repeat(700));
+    step(600, 90, [text('Done.')]);
+  });
+  adds(s); const [a, b, c] = detailOf(s);
+  assert.equal(a.startup.skills, 1000); assert.ok(a.startup.own > 15000); assert.deepEqual(Object.keys(a.newInput), ['messages']);
+  assert.equal(a.output.words, 100); assert.ok(a.output.thinking > 300, 'the rest is thinking');
+  assert.equal(b.newInput.code, 1000); assert.ok(b.reread.messages > 200); assert.equal(b.reread.writing, 500, 'the reply before is sent again');
+  assert.equal(c.newInput.apps, 200); assert.equal(c.reread.code, 1000, 'what came in stays in the conversation'); assert.ok(b.output.tools >= 200);
+  const run = runsOf(s, [], Date.now(), detailOf(s))[0]; for (const g of GROUPS) assert.equal(sum(run.more[g]), run[g]); assert.equal(runsOf(s)[0].more, undefined, 'nothing is added unless asked for');
+  const w = recent(core.projects, sessionsOf(core.projects)).windows[7]; for (const g of GROUPS) assert.equal(sum(w.more[g]), w[g]);
+});
+
+test('thinking is taken from the log when it says how much there was', async () => {
+  const { s } = await build(({ row, step }) => { row({ type: 'user', message: { role: 'user', content: 'Hi' } }); step(9000, 500, [text('w'.repeat(35)), use('a', 'Bash', { command: 'y'.repeat(300) })], { output_tokens_details: { thinking_tokens: 321 } }); });
+  adds(s); const o = detailOf(s)[0].output; assert.equal(o.thinking, 321); assert.equal(o.words + o.tools, 179); assert.ok(o.tools > o.words);
+});
+
+test('after a conversation is shortened, only its summary is left', async () => {
+  const { s } = await build(({ row, step, result, shorten }) => {
+    row({ type: 'user', message: { role: 'user', content: 'Go' } }); step(9000, 50, [use('a', 'Read', { file_path: 'x' })]); result('a', 'c'.repeat(35000)); step(10100, 50, [text('ok')]);
+    shorten(9000); row({ type: 'user', isCompactSummary: true, message: { role: 'user', content: 's'.repeat(3500) } }); step(1000, 40, [text('on')]); row({ type: 'user', message: { role: 'user', content: 'more' } }); step(60, 40, [text('ok')]);
+  });
+  adds(s); const d = detailOf(s); assert.deepEqual(Object.keys(d[2].reread), []); assert.ok(d[2].newInput.summary > 900); assert.equal(d[3].reread.code, undefined); assert.ok(d[3].reread.summary > 900);
+});

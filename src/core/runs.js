@@ -20,9 +20,10 @@ const isWorking = (s, now = Date.now()) => { const x = s.steps[s.steps.length - 
 const nameOf = f => f.split(/[\\/]/).pop().replace(/\.jsonl$/, '');
 const parentOf = f => { const m = /([^\\/]+)[\\/]subagents[\\/]/.exec(f); return m && m[1]; };
 
-function runsOf(s, helpers = [], now = Date.now()) {
+// detail: the finer split of each step, as detail.js gives it. Only the page asks for it.
+function runsOf(s, helpers = [], now = Date.now(), detail = null) {
   const runs = new Map(), list = [];
-  for (const x of s.steps) {
+  for (const [i, x] of s.steps.entries()) {
     let r = runs.get(x.run);
     if (!r) {
       const asked = s.runs[x.run] || { at: x.at, text: '' };
@@ -31,6 +32,7 @@ function runsOf(s, helpers = [], now = Date.now()) {
     }
     const k = split(x, loadedOf(s)), c = stepCost(x, loadedOf(s));
     for (const p in k) r[p] += k[p];
+    if (detail) { r.more = r.more || {}; for (const g in detail[i]) { const to = r.more[g] = r.more[g] || {}; for (const c in detail[i][g]) to[c] = (to[c] || 0) + detail[i][g][c]; } }
     r.steps++; r.end = Math.max(r.end, x.at); if (c) r.cost += c.total; else r.priced = false;
   }
   // A helper counts towards the run it was started in.
@@ -47,7 +49,7 @@ function runsOf(s, helpers = [], now = Date.now()) {
   }
   return list.map((r, i) => ({ at: r.at, end: r.end, text: r.text, steps: r.steps, helperCount: r.helperCount, ...Object.fromEntries(PARTS.map(p => [p, r[p]])),
     total: PARTS.reduce((n, p) => n + r[p], 0), cost: r.priced ? +r.cost.toFixed(4) : null,
-    working: i === list.length - 1 && isWorking(s, now) }));
+    working: i === list.length - 1 && isWorking(s, now), ...(r.more && { more: r.more }) }));
 }
 
 // The run to show first: the newest one that isn't a command of this plugin, as

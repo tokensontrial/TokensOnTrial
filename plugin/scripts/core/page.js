@@ -2,7 +2,7 @@
 // The stats page. A small server that answers only this computer, and only
 // someone who has the key from the link. It stops by itself when unused.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
-const { writeFile } = require('./history'), { runsOf, sessionsOf, helpersOf, lead, latest, isReal } = require('./runs'), { total } = require('./daily'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview } = require('./overview'), { Tools } = require('./tools'), { log } = require('./log'), { recent } = require('./recent'), { walk } = require('./walk'), online = require('./online'), { HABITS } = require('./habits'), { failedRun } = require('./fails');
+const { writeFile } = require('./history'), { runsOf, sessionsOf, helpersOf, lead, latest, isReal } = require('./runs'), { total } = require('./daily'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview } = require('./overview'), { Tools } = require('./tools'), { log } = require('./log'), { recent } = require('./recent'), { walk } = require('./walk'), { detailOf, filesOf } = require('./detail'), online = require('./online'), { HABITS } = require('./habits'), { failedRun } = require('./fails');
 const { PLACES } = require('./tickets'), { system } = require('./program');
 const PORT = 47821, IDLE = 30 * 60e3, HOST = '127.0.0.1', ASSETS = __dirname;
 const FILES = { '/': ['page/index.html', 'text/html'], '/more.js': ['page/more.js', 'text/javascript'], '/walk.js': ['page/walk.js', 'text/javascript'], '/view.js': ['page/view.js', 'text/javascript'], '/page.js': ['page/page.js', 'text/javascript'], '/page.css': ['page/page.css', 'text/css'],
@@ -50,9 +50,9 @@ function report({ core, daily }, want, place) {
   const mine = pick.byProject && all.find(s => !s.byProject && isReal(s)); if (mine) out.ownLast = mine.last;
   if (other) out.newer = { last: other.last, working: (runsOf(other.session).pop() || {}).working === true };
   // The slider: the picked session, or every session in the list above.
-  if (b.on) { const l = want && pick.id === want ? [pick] : all; out.recent = recent(core.projects, l.filter(on)); out.recentHidden = l.filter(s => !on(s)).length; }
+  if (b.on) { const l = want && pick.id === want ? [pick] : all; out.recent = recent(core.projects, l.filter(on), Date.now(), p => filesOf(core, p)); out.recentHidden = l.filter(s => !on(s)).length; }
   if (!b.on || !on(pick)) return out;
-  const helpers = helpersOf(core.projects, pick.id), made = runsOf(pick.session, helpers);
+  const helpers = helpersOf(core.projects, pick.id), made = runsOf(pick.session, helpers, Date.now(), detailOf(pick.session, filesOf(core, pick.project)));
   // Added here and not in the runs themselves, so it can't end up on the person's own site.
   made.forEach((r, i) => { r.failed = failedRun({ name: pick.name, session: pick.session, helpers }, i ? r.at : 0, i + 1 < made.length ? made[i + 1].at : Infinity); });
   const runs = lead(made.reverse());
@@ -78,7 +78,7 @@ function create({ core, daily, key, build = codeNow(), exec, machine, onUse = ()
   const need = (ok, v) => { if (!ok) throw Object.assign(new Error('That request isn’t valid.'), { code: 400 }); return v; };
   const get = {
     '/data': q => ({ ...report({ core, daily }, q.get('session'), q.get('project')), check: suggest.job, comeBack: daily.settings().comeBack !== false, share: share.status(), shortcut: shortcut.status(daily, machine), zone: zoneOf(daily), online: online.show(path.dirname(daily.file)), build }),
-    '/walk': q => { const p = pickOf(q.get('session')), b = breakdown(daily); need(b.on && !b.off.includes(p.id)); return walk({ projects: core.projects, wordsOf: core.adapter.wordsOf }, p, Number(q.get('at'))); },
+    '/walk': q => { const p = pickOf(q.get('session')), b = breakdown(daily); need(b.on && !b.off.includes(p.id)); return walk({ projects: core.projects, wordsOf: core.adapter.wordsOf, files: filesOf(core, p.project) }, p, Number(q.get('at'))); },
     '/time': q => { const from = q.get('from'), to = q.get('to'); need(isDay(from) && isDay(to)); return overview({ core, daily }, pickOf(q.get('session')).project, { from, to }); },
     '/log': q => { const n = Number(q.get('count')), b = breakdown(daily); need(Number.isInteger(n) && n > 0 && n <= 5000); const project = q.get('project') || null, session = q.get('session') || null; return b.on ? log({ core, off: id => b.off.includes(id), only: project && (p => codeOf(p) === project), session }, n) : { turnedOff: true, count: 0, hidden: 0, list: [] }; },
     '/replay': q => suggest.replay(pickOf(q.get('session')).project),
