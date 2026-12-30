@@ -1,7 +1,7 @@
 {
   "name": "tokens-on-trial",
   "displayName": "Tokens On Trial",
-  "version": "0.9.29",
+  "version": "0.9.30",
   "description": "See what Claude Code loads before it starts work, trim it with your approval, test the result, and undo it.",
   "author": { "name": "TheBigOso" },
   "homepage": "https://github.com/tokensontrial/TokensOnTrial",
