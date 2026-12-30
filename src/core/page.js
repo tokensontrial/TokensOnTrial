@@ -34,15 +34,19 @@ function sumOf(daily, pick) {
   return { session: whole, runs: runs.length, others: Math.max(0, all - whole), all: Math.max(all, whole), since: Object.keys(days).sort()[0], byProject: sessionsOf([pick.project]).some(s => s.byProject && s.id !== pick.id) };
 }
 
-function report({ core, daily }, want) {
-  const b = breakdown(daily), all = sessionsOf(core.projects), pick = all.find(s => s.id === want) || latest(all);
+// A project is named by a short code, so the page never names a folder.
+const codeOf = p => crypto.createHash('sha256').update(p.key).digest('hex').slice(0, 12);
+
+function report({ core, daily }, want, place) {
+  const b = breakdown(daily), every = sessionsOf(core.projects), projects = new Map(); for (const s of every) if (!projects.has(s.project)) projects.set(s.project, { id: codeOf(s.project), name: s.project.name });
+  const own = place && every.filter(s => projects.get(s.project).id === place), all = own && own.length ? own : every, pick = all.find(s => s.id === want) || latest(all);
   const on = s => !b.off.includes(s.id);
-  const out = { every: b.on, sessions: all.slice(0, 50).map(s => ({ id: s.id, name: s.name, project: s.project.name, last: s.last, byProject: s.byProject })), session: null };
+  const out = { every: b.on, projects: [...projects.values()], sessions: all.slice(0, 50).map(s => ({ id: s.id, name: s.name, project: s.project.name, began: (s.session.runs[0] || {}).at || s.session.steps[0].at, last: s.last, byProject: s.byProject })), session: null };
   if (!pick) return out;
   out.session = { id: pick.id, name: pick.name, began: (pick.session.runs[0] || {}).at || pick.session.steps[0].at, last: pick.last, project: pick.project.name, on: on(pick), byProject: pick.byProject, runs: null };
   // What a Claude project did here since then, so it's clear why the page shows an older run.
   const other = all.find(s => s.byProject && s.id !== pick.id && s.last > pick.last);
-  const own = pick.byProject && all.find(s => !s.byProject && isReal(s)); if (own) out.ownLast = own.last;
+  const mine = pick.byProject && all.find(s => !s.byProject && isReal(s)); if (mine) out.ownLast = mine.last;
   if (other) out.newer = { last: other.last, working: (runsOf(other.session).pop() || {}).working === true };
   if (!b.on || !on(pick)) return out;
   const helpers = helpersOf(core.projects, pick.id), made = runsOf(pick.session, helpers);
@@ -70,10 +74,10 @@ function create({ core, daily, key, build = codeNow(), exec, machine, onUse = ()
   const isIds = v => Array.isArray(v) && v.length > 0 && v.length <= 500 && v.every(i => /^[0-9a-f]{12}$/.test(i));
   const need = (ok, v) => { if (!ok) throw Object.assign(new Error('That request isn’t valid.'), { code: 400 }); return v; };
   const get = {
-    '/data': q => ({ ...report({ core, daily }, q.get('session')), check: suggest.job, comeBack: daily.settings().comeBack !== false, share: share.status(), shortcut: shortcut.status(daily, machine), zone: zoneOf(daily), online: online.show(path.dirname(daily.file)), build }),
+    '/data': q => ({ ...report({ core, daily }, q.get('session'), q.get('project')), check: suggest.job, comeBack: daily.settings().comeBack !== false, share: share.status(), shortcut: shortcut.status(daily, machine), zone: zoneOf(daily), online: online.show(path.dirname(daily.file)), build }),
     '/steps': q => stepsOf(pickOf(q.get('session')).session, Number(q.get('at'))),
     '/time': q => { const from = q.get('from'), to = q.get('to'); need(isDay(from) && isDay(to)); return overview({ core, daily }, pickOf(q.get('session')).project, { from, to }); },
-    '/log': q => { const n = Number(q.get('count')), b = breakdown(daily); need(Number.isInteger(n) && n > 0 && n <= 5000); return b.on ? log({ core, off: id => b.off.includes(id) }, n) : { turnedOff: true, count: 0, hidden: 0, list: [] }; },
+    '/log': q => { const n = Number(q.get('count')), b = breakdown(daily); need(Number.isInteger(n) && n > 0 && n <= 5000); const project = q.get('project') || null, session = q.get('session') || null; return b.on ? log({ core, off: id => b.off.includes(id), only: project && (p => codeOf(p) === project), session }, n) : { turnedOff: true, count: 0, hidden: 0, list: [] }; },
     '/replay': q => suggest.replay(pickOf(q.get('session')).project),
     '/habits': q => suggest.habits(pickOf(q.get('session')).project),
     '/tools': q => tools.list(pickOf(q.get('session')).project),

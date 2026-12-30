@@ -36,7 +36,7 @@ const sum = l => l.reduce((n, x) => n + x.tokens, 0);
 function show(home) {
   return Object.entries(kept(home).projects).map(([name, p]) => {
     const chats = p.items.filter(x => x.kind === 'chat'), tasks = p.items.filter(x => x.kind === 'task').sort((a, b) => b.tokens - a.tokens);
-    return { name, at: p.at, chat: sum(chats), tasks: sum(tasks), total: sum(p.items), list: tasks.map(x => ({ name: x.name, tokens: x.tokens })) };
+    return { name, at: p.at, chat: sum(chats), tasks: sum(tasks), total: sum(p.items), list: tasks.map(x => ({ id: x.id, name: x.name, tokens: x.tokens })) };
   }).sort((a, b) => b.at - a.at);
 }
 const clear = home => { const had = fs.existsSync(fileOf(home)); fs.rmSync(fileOf(home), { force: true }); return had; };

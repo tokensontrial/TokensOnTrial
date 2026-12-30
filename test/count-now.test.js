@@ -52,3 +52,12 @@ test('the button reads the logs again at once, and says so when there is nothing
     assert.equal((await fetch(at + '/now', { method: 'POST', body: '{}' })).status, 403);
   } finally { server.close(); server.closeAllConnections(); }
 });
+
+test('a project and a session can be picked, for the page and the log', async () => {
+  const s = build(); old(s); s.write('shop', 'new.jsonl', [s.user('shop', 10, 'New work'), s.step('shop', 11, 'n1', 0, 20000, 300)]); s.write('other', 'x.jsonl', [s.user('other', 50, 'Elsewhere'), s.step('other', 51, 'e1', 0, 7000, 1)]);
+  await s.core.load(); const all = page.report(s, ''), id = n => all.projects.find(p => p.name === n).id; assert.equal(all.session.id, 'x'); assert.equal(all.sessions.length, 3); assert.match(id('shop'), /^[0-9a-f]{12}$/);
+  const shop = page.report(s, '', id('shop')); assert.equal(shop.session.id, 'new'); assert.deepEqual(shop.sessions.map(x => x.id), ['new', 'old']); assert.equal(shop.projects.length, 2);
+  assert.equal(page.report(s, 'old', id('shop')).session.id, 'old'); assert.equal(page.report(s, '', 'gone').session.id, 'x', 'an unknown project falls back to the newest');
+  const server = page.create({ ...s, key: 'k' }), at = `http://127.0.0.1:${await page.listen(server, 0)}`, names = async q => (await (await fetch(`${at}/log?count=9&${q}`, { headers: { 'X-Page-Key': 'k' } })).json()).list.map(r => r.name);
+  try { assert.deepEqual(await names(''), ['Elsewhere', 'New work', 'Old work']); assert.deepEqual(await names('project=' + id('shop')), ['New work', 'Old work']); assert.deepEqual(await names(`project=${id('shop')}&session=old`), ['Old work']); } finally { server.close(); server.closeAllConnections(); }
+});

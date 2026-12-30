@@ -9,7 +9,7 @@ const plan = (items, m = 5) => ({ project: 'Garden', lookedUp: at(m), items });
 test('adds chats and tasks up, and a newer total replaces the older one', () => {
   const h = home(); online.add(h, plan([item('chat-1', 'chat', 100), item('chat-2', 'chat', 50), item('task-1', 'task', 10, 'Plant\n beans'), item('task-2', 'task', 30)], 9));
   const p = online.add(h, plan([item('task-1', 'task', 40, 'Plant beans')], 1));
-  assert.deepEqual([p.chat, p.tasks, p.total], [150, 70, 220]); assert.deepEqual(p.list, [{ name: 'Plant beans', tokens: 40 }, { name: 'task-2', tokens: 30 }]);
+  assert.deepEqual([p.chat, p.tasks, p.total], [150, 70, 220]); assert.deepEqual(p.list, [{ id: 'task-1', name: 'Plant beans', tokens: 40 }, { id: 'task-2', name: 'task-2', tokens: 30 }]);
   assert.throws(() => online.add(h, plan([item('task-1', 'task', 1)], 30)), /Newer totals/); assert.equal(online.show(h)[0].total, 220);
   assert.equal(online.clear(h), true); assert.deepEqual(online.show(h), []);
 });

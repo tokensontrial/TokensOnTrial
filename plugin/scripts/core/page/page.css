@@ -1,7 +1,8 @@
 /* Layout of the stats page. The look itself is in ../look/look.css. */
 header { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; justify-content: space-between; padding: 14px 32px; border-bottom: 1px solid var(--line); }
 header label { display: flex; align-items: center; gap: 8px; color: var(--soft); min-width: 0; }
-select { max-width: min(380px, 60vw); text-overflow: ellipsis; }
+select { max-width: min(380px, 60vw); text-overflow: ellipsis; } header select { max-width: min(260px, 60vw); }
+#showing { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-radius: 6px; padding: 10px 16px; margin-bottom: 28px; overflow-wrap: anywhere; } #showing[hidden] { display: none; }
 main { max-width: 860px; margin: 0 auto; padding: 40px 32px 64px; }
 section { margin-bottom: 44px; }
 header .tools { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; min-width: 0; }

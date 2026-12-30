@@ -7,19 +7,20 @@ if (key) store.set('key', key);
 addEventListener('hashchange', () => { const k = location.hash.slice(1); if (k && k !== key) location.reload(); });
 let seen = Date.now(), stopped = null, pinged = 0;
 let stepsFor = { at: '' };
-let picked = '', shown = '', limit = 5, busy = false, redo = false;
+// What the page shows. place: '' for the newest run anywhere, a project's code,
+// or 'online ' and the name of a project whose chats run online. picked: a
+// session in it, or one online chat. Both empty means it follows the newest run.
+let place = '', picked = '', shown = '', limit = 5, busy = false, redo = false;
 const open = new Set();
 
 function draw(d) {
   const s = d.session, runs = s && s.runs, r = runs && runs[0], last = $('last');
-  const list = $('pick'), opts = [['', 'Latest session'], ...d.sessions.map(x => [x.id, `${x.byProject ? 'Claude project in ' : ''}${x.project}: ${x.name}`])];
-  list.replaceChildren(...opts.map(([v, t]) => { const o = make('option', '', t.length > 70 ? t.slice(0, 69) + '…' : t); o.value = v; return o; }));
-  if (picked && !opts.some(o => o[0] === picked)) picked = '';
-  list.value = picked; list.disabled = !s; $('count').hidden = !s;
+  drawPicks(d); $('count').hidden = !s;
+  const online = onlineNow(); if (online) return drawChosen(online, d);
   if (!s) last.replaceChildren(make('h1', '', 'No runs yet'), make('p', 'soft', 'Send Claude Code a message on this computer. The breakdown shows up here when it finishes.'));
   else if (!runs) last.replaceChildren(make('h1', '', 'The breakdown is off'), make('p', 'soft', d.every ? 'It’s off for this session. Turn it on in Settings, or pick another session above.' : 'It’s off for every session. Turn it on in Settings.'), button('Turn it on in Settings', () => { showTab('settings'); $(d.every ? 'here' : 'every').focus(); }));
   else if (!r) last.replaceChildren(make('h1', '', 'No runs in this session yet'));
-  else last.replaceChildren(...headline(r, r.working ? `${num(r.total)} tokens so far` : `${!s.byProject ? 'Your last run' : picked ? 'This run' : 'The last run'} used ${num(r.total)} tokens`, `${titleOf(r)}, ${s.byProject ? 'started by a Claude project, ' : ''}${r.working ? 'still working' : when(r.end)}`).flatMap((e, i) => i === 1 ? [e, make('p', 'soft began', `This session started on ${fullTime(s.began)}. Only Claude Code on this computer is counted.${since(d)}`)] : [e]), ...trouble(r.failed), ...(s.unknown ? [make('p', 'soft cost', `Claude Code counted ${num(s.unknown)} more tokens in this session, but its logs don’t show what they were for. They aren’t part of the numbers above.`)] : []), ...sums(s, d.online));
+  else last.replaceChildren(...headline(r, r.working ? `${num(r.total)} tokens so far` : `${picked ? 'The last run in this session' : place ? `The last run in ${s.project}` : s.byProject ? 'The last run' : 'Your last run'} used ${num(r.total)} tokens`, `${titleOf(r)}, ${s.byProject ? 'started by a Claude project, ' : ''}${r.working ? 'still working' : when(r.end)}`).flatMap((e, i) => i === 1 ? [e, make('p', 'soft began', `This session started on ${fullTime(s.began)}. Only Claude Code on this computer is counted.${since(d)}`)] : [e]), ...trouble(r.failed), ...(s.unknown ? [make('p', 'soft cost', `Claude Code counted ${num(s.unknown)} more tokens in this session, but its logs don’t show what they were for. They aren’t part of the numbers above.`)] : []), ...sums(s, place || picked ? null : d.online));
   const at = s && r ? s.id + r.at : '';
   $('steps').hidden = !r;
   if (at !== stepsFor.at || (r && r.steps !== stepsFor.n)) { stepsFor = { at, n: r ? r.steps : 0, session: s && s.id, run: r && r.at }; if ($('steps').open) showSteps(); }
@@ -28,7 +29,7 @@ function draw(d) {
     $('every').checked = d.every; $('here').checked = d.every && s.on; $('here').disabled = !d.every;
     $('hereNote').textContent = d.every ? `${s.project}: ${s.name}` : 'Turn on “Every session” first.';
   }
-  drawOnline(d.online || []);
+  drawOnline(place || picked ? [] : d.online || []);
   drawRuns((runs || []).slice(1), limit, titleOf, x => s.id + x.at, open);
   $('comeBack').checked = d.comeBack; drawShare(d.share); drawShortcut(d.shortcut); drawZone(d.zone);
   $('how').hidden = false; showTab(tab);
@@ -36,7 +37,7 @@ function draw(d) {
 
 // Work that a Claude project did on this computer isn't the person's own last run.
 function since(d) {
-  const n = picked ? null : d.newer; if (!picked && d.session.byProject && d.ownLast) return ` You last started one here yourself on ${dateOf(d.ownLast)}.`; if (!n) return '';
+  const n = picked || place ? null : d.newer; if (!picked && !place && d.session.byProject && d.ownLast) return ` You last started one here yourself on ${dateOf(d.ownLast)}.`; if (!n) return '';
   return n.working ? ' A Claude project is working on this computer right now. The Log tab lists what it does.' : ` A Claude project worked on this computer after that, last ${when(n.last)}. The Log tab lists what it did.`;
 }
 // The run above as part of its session, and the session as part of the total.
@@ -46,6 +47,7 @@ function sums(s, online) {
 }
 // A project in the Claude app runs online, so its numbers are handed over now and
 // then. They have their own section and never go into the totals above.
+const OFF = 'online ', onlineNow = () => place.startsWith(OFF) && data && (data.online || []).find(p => p.name === place.slice(OFF.length)) || null;
 let tasksOpen = false;
 function drawOnline(all) {
   const row = (name, n, note) => make('div', 'line', make('div', '', make('div', '', name), ...(note ? [make('small', '', note)] : [])), make('span', '', num(n)));
@@ -56,6 +58,33 @@ function drawOnline(all) {
       make('div', 'sum', row('Project chat', p.chat), row('Tasks', p.tasks, many(p.list.length, 'task')), row('Online total', p.total)), ...(p.list.length ? [each] : [])];
   }));
 }
+// Options are replaced only when they changed, so an open list doesn't close.
+function fill(list, opts, value) {
+  const now = JSON.stringify(opts); if (list.dataset.now !== now) { list.dataset.now = now; list.replaceChildren(...opts.map(([v, t]) => { const o = make('option', '', t.length > 80 ? t.slice(0, 79) + '…' : t); o.value = v; return o; })); }
+  list.value = value;
+}
+function drawPicks(d) {
+  const on = d.online || []; if (place && !d.projects.some(p => p.id === place) && !onlineNow()) { place = ''; picked = ''; }
+  fill($('place'), [['', 'Newest run'], ...d.projects.map(p => [p.id, p.name]), ...on.map(p => [OFF + p.name, `Online: ${p.name}`])], place);
+  const o = onlineNow(), named = x => `${dateOf(x.began)}, ${clockOf(x.began)}: ${x.byProject ? 'Claude project, ' : ''}${place ? '' : x.project + ', '}${x.name}`;
+  const opts = o ? [['', 'Chat and tasks together'], ['chat', 'Project chat'], ...o.list.map(t => [t.id, `Task: ${t.name}`])] : [['', 'Newest session'], ...d.sessions.map(x => [x.id, named(x)])];
+  if (picked && !opts.some(x => x[0] === picked)) picked = '';
+  fill($('pick'), opts, picked); $('pickName').textContent = o ? 'Chat' : 'Session'; $('pick').disabled = !o && !d.session; $('place').disabled = !d.projects.length && !on.length;
+  $('showing').hidden = !place && !picked;
+  const x = opts.find(v => v[0] === picked)[1]; $('showingText').textContent = `Showing ${o ? `Online: ${o.name}, ${x}` : d.session ? `${d.session.project}, ${picked ? `“${d.session.name}”` : 'newest session'}` : ''}`;
+}
+// An online project, its chat, or one of its tasks. Only running totals exist.
+function drawChosen(p, d) {
+  const row = (name, n, note) => make('div', 'line', make('div', '', make('div', '', name), ...(note ? [make('small', '', note)] : [])), make('span', '', num(n)));
+  const t = p.list.find(x => x.id === picked), n = !picked ? p.total : t ? t.tokens : p.chat, each = make('details', '', make('summary', '', 'Each task'), make('div', 'inner', ...p.list.map(x => row(x.name, x.tokens))));
+  each.open = tasksOpen; each.addEventListener('toggle', () => { tasksOpen = each.open; });
+  $('last').replaceChildren(make('h1', '', `${!picked ? 'This online project' : t ? 'This task' : 'The project chat'} used ${num(n)} tokens`), make('p', 'soft asked', `${t ? `“${t.name}”` : p.name}, looked up ${when(p.at)}`),
+    make('p', 'soft', 'This is the total since it started, up to when it was looked up. It doesn’t update by itself. The page has no single runs, steps or startup share for online chats.'),
+    make('div', 'sum', ...(picked ? [row(t ? 'This task' : 'Project chat', n), row(`Everything else in ${p.name}`, p.total - n)] : [row('Project chat', p.chat), row('Tasks', p.tasks, many(p.list.length, 'task'))]), row('Online total', p.total)), ...(!picked && p.list.length ? [each] : []));
+  for (const id of ['online', 'steps', 'earlier', 'how']) $(id).hidden = true; stepsFor = { at: '' };
+  $('switches').hidden = !d.session; showTab(tab);
+}
+function choose(p, s) { place = p; picked = s; limit = 5; logCount = 30; return refresh(true).then(stale); }
 // Said under the breakdown when a helper was lost or a request was sent again.
 function trouble(f) {
   if (!f) return [];
@@ -89,10 +118,10 @@ async function refresh(force) {
   if (busy) { redo = redo || force; return; }
   busy = true;
   try {
-    const d = await ask('/data?session=' + encodeURIComponent(picked)), text = JSON.stringify(d) + picked + Math.floor(Date.now() / 6e4);
+    const d = await ask(`/data?session=${encodeURIComponent(onlineNow() ? '' : picked)}&project=${encodeURIComponent(onlineNow() ? '' : place)}`), text = JSON.stringify(d) + place + picked + Math.floor(Date.now() / 6e4);
     // An update puts a new server at the same address, so an open tab has to load the new page.
     // It waits while something is ticked, typed, sorted or being reviewed.
-    build = build || d.build; const at = document.activeElement, midway = wants.size || sorting || $('dialog').open || (at && at.matches('select, input:not([type=checkbox])'));
+    build = build || d.build; const at = document.activeElement, midway = wants.size || sorting || $('dialog').open || (at && at.matches('main select, input:not([type=checkbox])'));
     if (d.build !== build && !midway) { location.reload(); return; }
     data = d; problem(''); if ((d.zone || undefined) !== ZONE) { ZONE = d.zone || undefined; fresh = {}; if (trims) drawTrims(); } follow();
     // Redrawing only on a change keeps the keyboard focus where it is.
@@ -104,10 +133,12 @@ async function flip(body) { try { await ask('/switch', body); } catch (e) { prob
 $('count').addEventListener('click', () => press($('count'), async () => {
   $('count').textContent = 'Counting…';
   let c; try { c = await ask('/now', {}); } finally { $('count').textContent = 'Count current session'; }
-  picked = ''; limit = 5; showTab('last'); await refresh(true); stale();
+  showTab('last'); await choose('', '');
   toast(`Counted. This session is at ${num(c.session)} tokens, and it’s in your total.`);
 }));
-$('pick').addEventListener('change', e => { picked = e.target.value; limit = 5; refresh(true); });
+$('place').addEventListener('change', e => choose(e.target.value, ''));
+$('pick').addEventListener('change', e => choose(place, e.target.value));
+$('newest').addEventListener('click', () => { showTab('last'); choose('', '').then(() => $('place').focus()); });
 
 async function showSteps() {
   const { session, run } = stepsFor; if (!run) return;
@@ -141,7 +172,7 @@ function item(t) {
 }
 function total() {
   const t = trims.items.filter(x => wants.has(x.id)), sum = t.reduce((n, x) => n + x.tokens, 0), share = trims.startup ? 100 * sum / trims.startup : 0;
-  $('bar').hidden = !t.length || tab !== 'trim';
+  $('bar').hidden = !t.length || tab !== 'trim' || !!onlineNow();
   $('total').textContent = !sum ? `${t.length} picked: little or no saving` : `${t.length} picked: about ${num(sum)} fewer tokens at each start${share ? `, or ${share < 0.1 ? 'under 0.1' : share.toFixed(1)}%` : ''}`;
 }
 function drawTrims() {

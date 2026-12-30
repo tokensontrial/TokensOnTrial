@@ -38,9 +38,10 @@ function runsWith(s, projects) {
   return runs.map((r, i) => ({ kind: 'run', byProject: s.byProject, id: `${s.id} ${r.at}`, project: s.project.name, ...r, name: r.text, text: undefined, cost: null, calls: calls[i], short }));
 }
 
-function log({ core, off = () => false }, count) {
-  const all = sessionsOf(core.projects), shown = all.filter(s => !off(s.id)), rows = shown.flatMap(s => runsWith(s, core.projects));
-  for (const h of core.history.list()) rows.push({ kind: 'change', id: 'change ' + h.id, at: Date.parse(h.at), name: h.titles.join('. '), project: path.basename((h.project || '').replace(/\\/g, '/')), undone: h.undone ? Date.parse(h.undone) : null, saves: h.tokens > 0 ? h.tokens : 0 });
+// only: one project. session: one session, which a change isn't part of.
+function log({ core, off = () => false, only, session }, count) {
+  const all = sessionsOf(only ? core.projects.filter(only) : core.projects).filter(s => !session || s.id === session), keys = only && new Set(core.projects.filter(only).map(p => p.key)), shown = all.filter(s => !off(s.id)), rows = shown.flatMap(s => runsWith(s, core.projects));
+  if (!session) for (const h of core.history.list()) if (!keys || keys.has(h.project)) rows.push({ kind: 'change', id: 'change ' + h.id, at: Date.parse(h.at), name: h.titles.join('. '), project: path.basename((h.project || '').replace(/\\/g, '/')), undone: h.undone ? Date.parse(h.undone) : null, saves: h.tokens > 0 ? h.tokens : 0 });
   rows.sort((a, b) => b.at - a.at);
   return { count: rows.length, hidden: all.length - shown.length, list: rows.slice(0, count).map(({ calls, short, ...r }) => calls ? { ...r, did: doneIn(calls, short) } : r) };
 }

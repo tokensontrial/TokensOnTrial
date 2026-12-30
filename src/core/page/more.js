@@ -14,8 +14,9 @@ const inProject = x => `session=${encodeURIComponent(sid())}${x || ''}`;
 
 function showTab(t) {
   tab = t; store.set('tab', t);
-  // These tabs have nothing to show before the first session.
-  const none = data && !data.session ? EMPTY[t] : null; $('empty').hidden = !none; $('emptyNote').textContent = none ? `${none} Send Claude Code a message on this computer, and it fills in when Claude finishes.` : '';
+  // These tabs have nothing to show before the first session, or for chats that run online.
+  const online = onlineNow(), none = data && (online || !data.session) ? EMPTY[t] : null; $('empty').hidden = !none; $('emptyHead').textContent = online ? 'Not available for online chats' : 'No sessions yet';
+  $('emptyNote').textContent = !none ? '' : online ? `${none} It reads Claude Code’s logs, and online chats leave none on this computer. Pick a project on this computer above to use it.` : `${none} Send Claude Code a message on this computer, and it fills in when Claude finishes.`;
   for (const x of TABS) { const on = x === t, b = $('tab-' + x); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $('p-' + x).hidden = !on || !!none; }
   if (trims) total(); load();
 }
@@ -27,11 +28,11 @@ document.querySelector('nav').addEventListener('keydown', e => {
 // A tab is read when it's opened, and again after a run or a change.
 function stale() { fresh = {}; load(); }
 async function load() {
-  const id = sid(), mark = id + (tab === 'time' ? JSON.stringify(range) : ''); if ((!id && tab !== 'settings') || fresh[tab] === (mark || 'none')) return;
+  const id = sid(), mark = id + (tab === 'time' ? JSON.stringify(range) : tab === 'log' ? ` ${place} ${picked}` : ''); if (((!id || onlineNow()) && tab !== 'settings') || fresh[tab] === (mark || 'none')) return;
   fresh[tab] = mark || 'none';
   try {
     if (tab === 'trim') await drawHabits();
-    if (tab === 'log') { logged = await ask('/log?count=' + logCount); drawLog(); }
+    if (tab === 'log') { const d = await ask(logFrom()); if (fresh.log === mark) { logged = d; drawLog(); } }
     if (tab === 'time') { const d = await ask('/time?' + inProject(range ? `&from=${range.from}&to=${range.to}` : '')); if (id === sid() && fresh.time === mark) { time = d; drawTime(); } }
     if (tab === 'tools') { const d = await ask('/tools?' + inProject()); if (id === sid()) { tools = d; drawTools(); } }
     if (tab === 'settings') { keeping = await ask('/keeping'); drawKeeping(); }
@@ -41,6 +42,7 @@ async function load() {
 // Log
 let logged = null, logCount = 30; const logOpen = new Set();
 // In the order that matters most to the person: what changed comes first.
+const logFrom = () => `/log?count=${logCount}&project=${encodeURIComponent(place)}&session=${encodeURIComponent(picked)}`;
 const DID = [
   ['changed', n => `changed ${many(n, 'file')}`, 'Files changed'], ['ran', n => `ran ${many(n, 'command')}`, 'Commands run'], ['helpers', n => `sent out ${many(n, 'helper agent')}`, 'Helper agents'],
   ['read', n => `read ${many(n, 'file')}`, 'Files read'], ['web', n => `looked at the web ${n === 1 ? 'once' : `${num(n)} times`}`, 'Web'], ['apps', n => `used connected apps ${n === 1 ? 'once' : `${num(n)} times`}`, 'Connected apps'], ['skills', n => `used ${many(n, 'skill')}`, 'Skills'],
@@ -61,7 +63,7 @@ function logDetails(r) {
 }
 function drawLog() {
   const d = logged, out = []; let day = '';
-  $('logNote').textContent = d.turnedOff ? 'The breakdown is off for every session. Turn it on in Settings to see the log.' : `Every Claude Code run on this computer, newest first. Open one to see what was done. Chats in the Claude app run online, so they aren’t here.${d.hidden ? ` ${many(d.hidden, 'session')} with the breakdown turned off ${d.hidden === 1 ? 'isn’t' : 'aren’t'} listed.` : ''}`;
+  $('logNote').textContent = d.turnedOff ? 'The breakdown is off for every session. Turn it on in Settings to see the log.' : `Every Claude Code run ${picked ? 'in this session' : place ? 'in this project' : 'on this computer'}, newest first. Open one to see what was done. Chats in the Claude app run online, so they aren’t here.${d.hidden ? ` ${many(d.hidden, 'session')} with the breakdown turned off ${d.hidden === 1 ? 'isn’t' : 'aren’t'} listed.` : ''}`;
   for (const r of d.list) {
     const on = dateOf(r.at); if (on !== day) { day = on; out.push(make('h2', 'log-day', on === dateOf(Date.now()) ? `Today, ${on}` : on)); }
     const where = [clockOf(r.at), r.project].filter(Boolean).join(', ');
@@ -73,7 +75,7 @@ function drawLog() {
   }
   $('logList').replaceChildren(...out); $('logMore').hidden = d.list.length >= d.count;
 }
-$('logMore').addEventListener('click', () => press($('logMore'), async () => { logged = await ask('/log?count=' + (logCount += 50)); drawLog(); }));
+$('logMore').addEventListener('click', () => press($('logMore'), async () => { logCount += 50; logged = await ask(logFrom()); drawLog(); }));
 
 // Over time
 $('stops').replaceChildren(...SPANS.map((_, i) => { const o = make('option'); o.value = i; return o; }));
