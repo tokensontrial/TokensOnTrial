@@ -55,7 +55,7 @@ function current({ core, daily }) {
     ...Object.fromEntries([...PARTS, 'steps', 'helperCount'].map(k => [k, sum(k)])), unknown, total: whole, others: Math.max(0, all - whole), all: Math.max(all, whole), since: Object.keys(days).sort()[0], at: Date.now() };
 }
 
-function create({ core, daily, key, exec, machine, onUse = () => {}, onStop = () => {} }) {
+function create({ core, daily, key, build = codeNow(), exec, machine, onUse = () => {}, onStop = () => {} }) {
   // Asked for here, because the shortcut needs this file too.
   const shortcut = require('./shortcut'), at = { home: path.dirname(daily.file), core, daily, exec, machine };
   let loading = null, ready = 0;
@@ -69,7 +69,7 @@ function create({ core, daily, key, exec, machine, onUse = () => {}, onStop = ()
   const isIds = v => Array.isArray(v) && v.length > 0 && v.length <= 500 && v.every(i => /^[0-9a-f]{12}$/.test(i));
   const need = (ok, v) => { if (!ok) throw Object.assign(new Error('That request isn’t valid.'), { code: 400 }); return v; };
   const get = {
-    '/data': q => ({ ...report({ core, daily }, q.get('session')), check: suggest.job, comeBack: daily.settings().comeBack !== false, share: share.status(), shortcut: shortcut.status(daily, machine), zone: zoneOf(daily) }),
+    '/data': q => ({ ...report({ core, daily }, q.get('session')), check: suggest.job, comeBack: daily.settings().comeBack !== false, share: share.status(), shortcut: shortcut.status(daily, machine), zone: zoneOf(daily), build }),
     '/steps': q => stepsOf(pickOf(q.get('session')).session, Number(q.get('at'))),
     '/time': q => { const from = q.get('from'), to = q.get('to'); need(isDay(from) && isDay(to)); return overview({ core, daily }, pickOf(q.get('session')).project, { from, to }); },
     '/replay': q => suggest.replay(pickOf(q.get('session')).project),
@@ -145,7 +145,7 @@ async function serve({ core, daily, idle = IDLE }) {
   const home = path.dirname(daily.file), key = readState(home).key || crypto.randomBytes(18).toString('base64url');
   const build = codeNow(); let used = Date.now();
   const end = () => { server.close(); server.closeAllConnections(); clearInterval(timer); };
-  const server = create({ core, daily, key, onUse: () => { used = Date.now(); }, onStop: end });
+  const server = create({ core, daily, key, build, onUse: () => { used = Date.now(); }, onStop: end });
   // The usual port keeps a bookmark working. If it's taken, any free one will do.
   const port = await listen(server, PORT).catch(() => listen(server, 0));
   const timer = setInterval(() => { if (Date.now() - used > idle) end(); }, Math.min(idle, 60e3));

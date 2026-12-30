@@ -38,6 +38,7 @@ test('the button reads the logs again at once, and says so when there is nothing
   const s = build(), server = page.create({ ...s, key: 'k' }), at = `http://127.0.0.1:${await page.listen(server, 0)}`;
   const ask = async (w, body) => { const r = await fetch(at + w, { method: body ? 'POST' : 'GET', headers: { 'X-Page-Key': 'k' }, body: body && JSON.stringify(body) }); return [r.status, await r.json()]; };
   try {
+    assert.equal((await ask('/data'))[1].build, page.codeNow(), 'an open tab can tell that the page was updated');
     const [code, none] = await ask('/now', {}); assert.equal(code, 409); assert.match(none.error, /no session to count yet/);
     old(s);
     // A slow read normally holds off the next one. This makes every read slow.

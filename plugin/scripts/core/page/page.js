@@ -55,12 +55,16 @@ async function ask(where, body) {
   catch { stopped = stopped || { from: seen, to: Date.now() }; throw new Error(stopText()); }
   const j = await r.json(); if (!r.ok) throw new Error(j.error); return j;
 }
-let data = null;
+let data = null, build = null;
 async function refresh(force) {
   if (busy) { redo = redo || force; return; }
   busy = true;
   try {
     const d = await ask('/data?session=' + encodeURIComponent(picked)), text = JSON.stringify(d) + picked + Math.floor(Date.now() / 6e4);
+    // An update puts a new server at the same address, so an open tab has to load the new page.
+    // It waits while something is ticked, typed, sorted or being reviewed.
+    build = build || d.build; const at = document.activeElement, midway = wants.size || sorting || $('dialog').open || (at && at.matches('select, input:not([type=checkbox])'));
+    if (d.build !== build && !midway) { location.reload(); return; }
     data = d; problem(''); if ((d.zone || undefined) !== ZONE) { ZONE = d.zone || undefined; fresh = {}; if (trims) drawTrims(); drawNow(); } follow();
     // Redrawing only on a change keeps the keyboard focus where it is.
     if (force || text !== shown) { shown = text; const at = document.activeElement, n = at && at.closest && at.closest('.run') ? [...$('runs').children].indexOf(at.closest('.run')) : -1; draw(d); if (n >= 0 && $('runs').children[n]) $('runs').children[n].querySelector('summary').focus(); }
