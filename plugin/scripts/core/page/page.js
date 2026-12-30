@@ -19,7 +19,7 @@ function draw(d) {
   if (!s) last.replaceChildren(make('h1', '', 'No runs yet'), make('p', 'soft', 'Send Claude Code a message on this computer. The breakdown shows up here when it finishes.'));
   else if (!runs) last.replaceChildren(make('h1', '', 'The breakdown is off'), make('p', 'soft', d.every ? 'It’s off for this session. Turn it on in Settings, or pick another session above.' : 'It’s off for every session. Turn it on in Settings.'), button('Turn it on in Settings', () => { showTab('settings'); $(d.every ? 'here' : 'every').focus(); }));
   else if (!r) last.replaceChildren(make('h1', '', 'No runs in this session yet'));
-  else last.replaceChildren(...headline(r, r.working ? `${num(r.total)} tokens so far` : `${!s.byProject ? 'Your last run' : picked ? 'This run' : 'The last run'} used ${num(r.total)} tokens`, `${titleOf(r)}, ${s.byProject ? 'started by a Claude project, ' : ''}${r.working ? 'still working' : when(r.end)}`).flatMap((e, i) => i === 1 ? [e, make('p', 'soft began', `This session started on ${fullTime(s.began)}. Only Claude Code on this computer is counted.${since(d)}`)] : [e]), ...trouble(r.failed), ...(s.unknown ? [make('p', 'soft cost', `Claude Code counted ${num(s.unknown)} more tokens in this session, but its logs don’t show what they were for. They aren’t part of the numbers above.`)] : []), ...sums(s));
+  else last.replaceChildren(...headline(r, r.working ? `${num(r.total)} tokens so far` : `${!s.byProject ? 'Your last run' : picked ? 'This run' : 'The last run'} used ${num(r.total)} tokens`, `${titleOf(r)}, ${s.byProject ? 'started by a Claude project, ' : ''}${r.working ? 'still working' : when(r.end)}`).flatMap((e, i) => i === 1 ? [e, make('p', 'soft began', `This session started on ${fullTime(s.began)}. Only Claude Code on this computer is counted.${since(d)}`)] : [e]), ...trouble(r.failed), ...(s.unknown ? [make('p', 'soft cost', `Claude Code counted ${num(s.unknown)} more tokens in this session, but its logs don’t show what they were for. They aren’t part of the numbers above.`)] : []), ...sums(s, d.online));
   const at = s && r ? s.id + r.at : '';
   $('steps').hidden = !r;
   if (at !== stepsFor.at || (r && r.steps !== stepsFor.n)) { stepsFor = { at, n: r ? r.steps : 0, session: s && s.id, run: r && r.at }; if ($('steps').open) showSteps(); }
@@ -28,6 +28,7 @@ function draw(d) {
     $('every').checked = d.every; $('here').checked = d.every && s.on; $('here').disabled = !d.every;
     $('hereNote').textContent = d.every ? `${s.project}: ${s.name}` : 'Turn on “Every session” first.';
   }
+  drawOnline(d.online || []);
   drawRuns((runs || []).slice(1), limit, titleOf, x => s.id + x.at, open);
   $('comeBack').checked = d.comeBack; drawShare(d.share); drawShortcut(d.shortcut); drawZone(d.zone);
   $('how').hidden = false; showTab(tab);
@@ -39,9 +40,21 @@ function since(d) {
   return n.working ? ' A Claude project is working on this computer right now. The Log tab lists what it does.' : ` A Claude project worked on this computer after that, last ${when(n.last)}. The Log tab lists what it did.`;
 }
 // The run above as part of its session, and the session as part of the total.
-function sums(s) {
+function sums(s, online) {
   const c = s.sum, row = (name, n, note) => make('div', 'line', make('div', '', make('div', '', name), ...(note ? [make('small', '', note)] : [])), make('span', '', num(n)));
-  return [make('h2', 'sum-head', 'Added to your total'), make('div', 'sum', row('This session so far', c.session, (c.runs === 1 ? s.unknown ? 'The run above' : 'The run above is all of it' : `The run above and ${many(c.runs - 1, 'other run')}`) + (s.unknown ? ', plus what the logs don’t explain' : '')), row(`Other sessions in ${s.project}`, c.others, `Since ${dayName(c.since)}${c.byProject ? ', with the work a Claude project did here' : ''}`), row('Total', c.all)), make('p', 'soft cost', 'This counts Claude Code on this computer. Chats in the Claude app, project chats too, run online and aren’t in it.')];
+  return [make('h2', 'sum-head', 'Added to your total'), make('div', 'sum', row('This session so far', c.session, (c.runs === 1 ? s.unknown ? 'The run above' : 'The run above is all of it' : `The run above and ${many(c.runs - 1, 'other run')}`) + (s.unknown ? ', plus what the logs don’t explain' : '')), row(`Other sessions in ${s.project}`, c.others, `Since ${dayName(c.since)}${c.byProject ? ', with the work a Claude project did here' : ''}`), row('Total', c.all)), make('p', 'soft cost', `This counts Claude Code on this computer. Chats in the Claude app, project chats too, run online and aren’t in it.${online && online.length ? ' The next part shows those of your project.' : ''}`)];
+}
+// A project in the Claude app runs online, so its numbers are handed over now and
+// then. They have their own section and never go into the totals above.
+let tasksOpen = false;
+function drawOnline(all) {
+  const row = (name, n, note) => make('div', 'line', make('div', '', make('div', '', name), ...(note ? [make('small', '', note)] : [])), make('span', '', num(n)));
+  $('online').hidden = !all.length;
+  $('online').replaceChildren(...all.flatMap(p => {
+    const each = make('details', '', make('summary', '', 'Each task'), make('div', 'inner', ...p.list.map(t => row(t.name, t.tokens)))); each.open = tasksOpen; each.addEventListener('toggle', () => { tasksOpen = each.open; });
+    return [make('h2', '', `Online: ${p.name}`), make('p', 'soft', `Tokens this project’s chats used in the Claude app, looked up ${when(p.at)}. These don’t update by themselves, and they aren’t in the total above.`),
+      make('div', 'sum', row('Project chat', p.chat), row('Tasks', p.tasks, many(p.list.length, 'task')), row('Online total', p.total)), ...(p.list.length ? [each] : [])];
+  }));
 }
 // Said under the breakdown when a helper was lost or a request was sent again.
 function trouble(f) {

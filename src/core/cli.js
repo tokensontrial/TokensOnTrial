@@ -26,6 +26,8 @@ copies delete [--code <code>]       delete them now
 page [--open no]                    open the stats page, on this computer only
 page stop                           close it
 page shortcut [off]                 add an icon that opens it without Claude Code, or remove it
+online --plan <file>                add what a Claude app project used online to the stats page
+online clear                        forget it
 share --repo <address> [--folder tokens] [--branch <name>] [--code <code>]
                                     show what would go on your own site; with its code, put it there
 share status|now|on|off             the page on your own site
@@ -92,6 +94,12 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
     if (sub === 'shortcut' && rest[0] === 'off') return out(await shortcut.remove(at));
     if (sub) fail('Use “page”, “page stop”, “page shortcut” or “page shortcut off”.');
     return out(await page.start({ home, dir, open: o.open !== 'no' }));
+  }
+  if (cmd === 'online') {
+    const online = require('./online');
+    if (sub === 'clear') return out({ cleared: online.clear(home) });
+    if (sub) fail('Use “online --plan <file>” or “online clear”.');
+    return out(o.plan ? online.add(home, planFile(o.plan)) : { projects: online.show(home) });
   }
   if (cmd === 'share') {
     const share = new Share({ core, daily });
