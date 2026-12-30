@@ -1,10 +1,17 @@
+<img src="src/core/look/tot-icon.svg" width="72" alt="">
+
 # Tokens On Trial
 
-**Cut the bloat from your AI coding projects.**
+**See where your Claude Code tokens go, step by step. Trim what you don't need.**
 
-A free plugin for [Claude Code](https://code.claude.com/docs). It shows where your tokens go, suggests what to trim, and changes nothing until you've seen the exact edit and said yes. Any trim can be undone.
+A free plugin for [Claude Code](https://code.claude.com/docs). It changes nothing until you've seen the exact edit and said yes, and any trim can be undone for 90 days. More at [tokensontrial.com](https://tokensontrial.com).
 
-> **Status: version 0.9.39.** The automated tests pass on Linux, and it has been used on Windows. It hasn't been tried on a Mac yet. Please [open an issue](https://github.com/tokensontrial/TokensOnTrial/issues) if something goes wrong.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/step-by-step-dark.png">
+  <img src="docs/step-by-step-light.png" width="780" alt="The Step by step tab. It shows the message you wrote, the total after step 5 of 7, and a graph with a bar for the tokens each step added and a line for the total so far.">
+</picture>
+
+*One run, step by step: a bar for what each step added and a line for the total. Sample data.*
 
 ## Install
 
@@ -17,22 +24,37 @@ Type these two lines in Claude Code, one at a time:
 
 Then close Claude Code and open it again. You need [Node.js](https://nodejs.org) 20 or later.
 
+It has been used on Windows, and its automated tests pass on Linux. It hasn't been tried on a Mac yet. If you try it on one, please [say how it went](https://github.com/tokensontrial/TokensOnTrial/issues).
+
+### Get new versions
+
+Type `/plugin marketplace update tokensontrial` in Claude Code.
+
+To have new versions arrive by themselves, type `/plugin`, open **Marketplaces**, pick **tokensontrial** and choose **Turn on auto-update**. Then close Claude Code and open it again. It's off unless you turn it on.
+
 ## Start here
 
-Type `/tokens-on-trial:stats-page`. A page opens on your computer that goes through your last run step by step, with tabs for use over time, trims and settings.
+Type `/tokens-on-trial:stats-page`. A page opens on your computer that goes through your last run step by step: what each step did, what came back, and the tokens it added. Other tabs show use over time, a log of every run, and what you could trim.
 
-To open it without Claude Code next time, add a shortcut: type `/tokens-on-trial:stats-page shortcut`, or press **Add it** under Settings on the page.
+To open the page without Claude Code next time, press **Add it** under Settings on the page. That adds a shortcut to your computer.
 
-Two more to try first:
+Two more commands to try first:
 
 - `/tokens-on-trial:bloat-audit` lists what loads before Claude starts work, biggest first.
 - `/tokens-on-trial:trim-suggester` shortens a `CLAUDE.md` or skill file, and shows you the exact edit.
 
 The [plugin guide](plugin/README.md) lists all fifteen commands. They run only when you type them.
 
-## Your code stays yours
+## You see every edit first
 
-The plugin's script reads the logs Claude Code already keeps on your computer, and sends nothing anywhere unless you set up a page on your own website. What Claude reads while it runs a command goes to Claude, as in any session. [How it treats your files](plugin/README.md#how-it-treats-your-files) has the details, including where copies for undo are kept.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/exact-edit-dark.png">
+  <img src="docs/exact-edit-light.png" width="640" alt="The Check the changes window. It lists the lines that would go, says whether a rule would be lost, and shows the edit to CLAUDE.md with the removed lines struck out.">
+</picture>
+
+*Cutting an old section from a `CLAUDE.md` file. Sample data.*
+
+The plugin's script reads the logs Claude Code already keeps on your computer. It sends nothing anywhere unless you set up a page on your own website. What Claude reads while it runs a command goes to Claude, as in any session. [How it treats your files](plugin/README.md#how-it-treats-your-files) has the details, including where copies for undo are kept.
 
 ## Ideas and feedback
 
