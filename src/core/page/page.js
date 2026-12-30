@@ -19,7 +19,7 @@ function draw(d) {
   if (!s) last.replaceChildren(make('h1', '', 'No runs yet'), make('p', 'soft', 'Send Claude Code a message on this computer. The breakdown shows up here when it finishes.'));
   else if (!runs) last.replaceChildren(make('h1', '', 'The breakdown is off'), make('p', 'soft', d.every ? 'It’s off for this session. Turn it on in Settings, or pick another session above.' : 'It’s off for every session. Turn it on in Settings.'), button('Turn it on in Settings', () => { showTab('settings'); $(d.every ? 'here' : 'every').focus(); }));
   else if (!r) last.replaceChildren(make('h1', '', 'No runs in this session yet'));
-  else last.replaceChildren(...headline(r, r.working ? `${num(r.total)} tokens so far` : `Your last run used ${num(r.total)} tokens`, `${titleOf(r)}, ${r.working ? 'still working' : when(r.end)}`).flatMap((e, i) => i === 1 ? [e, make('p', 'soft began', `This session started on ${fullTime(s.began)}.`)] : [e]), ...trouble(r.failed), ...(s.unknown ? [make('p', 'soft cost', `Claude Code counted ${num(s.unknown)} more tokens in this session, but its logs don’t show what they were for. They aren’t part of the numbers above.`)] : []));
+  else last.replaceChildren(...headline(r, r.working ? `${num(r.total)} tokens so far` : `Your last run used ${num(r.total)} tokens`, `${titleOf(r)}, ${r.working ? 'still working' : when(r.end)}`).flatMap((e, i) => i === 1 ? [e, make('p', 'soft began', `This session started on ${fullTime(s.began)}.`)] : [e]), ...trouble(r.failed), ...(s.unknown ? [make('p', 'soft cost', `Claude Code counted ${num(s.unknown)} more tokens in this session, but its logs don’t show what they were for. They aren’t part of the numbers above.`)] : []), ...sums(s));
   const at = s && r ? s.id + r.at : '';
   $('steps').hidden = !r;
   if (at !== stepsFor.at || (r && r.steps !== stepsFor.n)) { stepsFor = { at, n: r ? r.steps : 0, session: s && s.id, run: r && r.at }; if ($('steps').open) showSteps(); }
@@ -33,6 +33,11 @@ function draw(d) {
   $('how').hidden = false; showTab(tab);
 }
 
+// The run above as part of its session, and the session as part of the total.
+function sums(s) {
+  const c = s.sum, row = (name, n, note) => make('div', 'line', make('div', '', make('div', '', name), ...(note ? [make('small', '', note)] : [])), make('span', '', num(n)));
+  return [make('h2', 'sum-head', 'Added to your total'), make('div', 'sum', row('This session so far', c.session, (c.runs === 1 ? s.unknown ? 'The run above' : 'The run above is all of it' : `The run above and ${many(c.runs - 1, 'other run')}`) + (s.unknown ? ', plus what the logs don’t explain' : '')), row(`Your other sessions in ${s.project}`, c.others, `Since ${dayName(c.since)}`), row('Total', c.all))];
+}
 // Said under the breakdown when a helper was lost or a request was sent again.
 function trouble(f) {
   if (!f) return [];
@@ -71,30 +76,18 @@ async function refresh(force) {
     // It waits while something is ticked, typed, sorted or being reviewed.
     build = build || d.build; const at = document.activeElement, midway = wants.size || sorting || $('dialog').open || (at && at.matches('select, input:not([type=checkbox])'));
     if (d.build !== build && !midway) { location.reload(); return; }
-    data = d; problem(''); if ((d.zone || undefined) !== ZONE) { ZONE = d.zone || undefined; fresh = {}; if (trims) drawTrims(); drawNow(); } follow();
+    data = d; problem(''); if ((d.zone || undefined) !== ZONE) { ZONE = d.zone || undefined; fresh = {}; if (trims) drawTrims(); } follow();
     // Redrawing only on a change keeps the keyboard focus where it is.
     if (force || text !== shown) { shown = text; const at = document.activeElement, n = at && at.closest && at.closest('.run') ? [...$('runs').children].indexOf(at.closest('.run')) : -1; draw(d); if (n >= 0 && $('runs').children[n]) $('runs').children[n].querySelector('summary').focus(); }
   } catch (e) { problem(e.message); }
   busy = false; if (redo) { redo = false; refresh(true); }
 }
 async function flip(body) { try { await ask('/switch', body); } catch (e) { problem(e.message); } refresh(true); }
-// The current session as it stands, and the total with it in.
-let counted = null;
-function drawNow() {
-  const c = counted; $('now').hidden = !c; if (!c) return $('now').replaceChildren();
-  const row = (name, n, note) => make('div', 'line', make('div', '', make('div', '', name), ...(note ? [make('small', '', note)] : [])), make('span', '', num(n)));
-  const sum = make('div', 'sum', row(`Your other sessions in ${c.project}`, c.others, `Since ${dayName(c.since)}`), row('This session so far', c.total), row('Total', c.all));
-  $('now').replaceChildren(make('h2', '', `This session has used ${num(c.total)} tokens so far`), make('p', 'soft asked', `${titleOf({ text: c.name })} in ${c.project}, started on ${fullTime(c.began)}.`),
-    bar(c), parts({ ...c, cost: null }), ...(c.unknown ? [make('p', 'soft cost', `The other ${num(c.unknown)} tokens were counted by Claude Code, but its logs don’t show what they were for.`)] : []),
-    make('h3', '', 'Added to your total'), sum,
-    make('p', 'soft cost', `Counted at ${clockOf(c.at)}.${c.working ? ' Claude is still working, and a step is counted once it’s in the log.' : ''} Press the button again for a new count. The session is only ever in the total once.`),
-    button('Close', () => { counted = null; drawNow(); $('count').focus(); }));
-}
 $('count').addEventListener('click', () => press($('count'), async () => {
   $('count').textContent = 'Counting…';
-  try { counted = await ask('/now', {}); } finally { $('count').textContent = 'Count current session'; }
-  // The rest of the page moves to the same session and is read again too.
-  picked = ''; limit = 5; drawNow(); await refresh(true); stale();
+  let c; try { c = await ask('/now', {}); } finally { $('count').textContent = 'Count current session'; }
+  picked = ''; limit = 5; showTab('last'); await refresh(true); stale();
+  toast(`Counted. This session is at ${num(c.session)} tokens, and it’s in your total.`);
 }));
 $('pick').addEventListener('change', e => { picked = e.target.value; limit = 5; refresh(true); });
 

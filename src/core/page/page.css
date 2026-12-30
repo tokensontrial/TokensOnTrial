@@ -5,7 +5,7 @@ select { max-width: min(380px, 60vw); text-overflow: ellipsis; }
 main { max-width: 860px; margin: 0 auto; padding: 40px 32px 64px; }
 section { margin-bottom: 44px; }
 header .tools { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; min-width: 0; }
-#now { border: 1px solid var(--line); border-radius: 6px; padding: 22px 24px; } #now h2 { margin-top: 0; } #now h3 { font-size: 16px; margin: 22px 0 6px; } #now button { margin-top: 6px; } .sum .line:last-child { font-weight: 700; }
+.sum-head { margin: 32px 0 8px; } .sum .line:last-child { font-weight: 700; }
 .asked { overflow-wrap: anywhere; }
 .lead { font-size: 18px; margin: 20px 0 14px; }
 .part { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto 4ch; gap: 0 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
@@ -64,7 +64,7 @@ small.last { display: block; padding-bottom: 14px; }
 .pick .set { display: flex; flex-wrap: wrap; gap: 10px; } #keepDays, #copyDays { width: 7em; }
 @media (max-width: 600px) {
   header { display: block; padding: 14px 20px 16px; }
-  header .tools { display: block; } #count { width: 100%; margin-top: 12px; } #now { padding: 18px 16px; }
+  header .tools { display: block; } #count { width: 100%; margin-top: 12px; }
   header label { display: block; margin-top: 8px; }
   select { display: block; width: 100%; max-width: none; margin-top: 4px; }
   #updated { display: block; margin-top: 4px; }

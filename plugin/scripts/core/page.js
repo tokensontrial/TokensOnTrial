@@ -2,7 +2,7 @@
 // The stats page. A small server that answers only this computer, and only
 // someone who has the key from the link. It stops by itself when unused.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
-const { writeFile } = require('./history'), { runsOf, stepsOf, sessionsOf, helpersOf, lead, latest, PARTS } = require('./runs'), { total } = require('./daily'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview } = require('./overview'), { Tools } = require('./tools'), { HABITS } = require('./habits'), { failedRun } = require('./fails');
+const { writeFile } = require('./history'), { runsOf, stepsOf, sessionsOf, helpersOf, lead, latest } = require('./runs'), { total } = require('./daily'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview } = require('./overview'), { Tools } = require('./tools'), { HABITS } = require('./habits'), { failedRun } = require('./fails');
 const { PLACES } = require('./tickets'), { system } = require('./program');
 const PORT = 47821, IDLE = 30 * 60e3, HOST = '127.0.0.1', ASSETS = __dirname;
 const FILES = { '/': ['page/index.html', 'text/html'], '/more.js': ['page/more.js', 'text/javascript'], '/view.js': ['page/view.js', 'text/javascript'], '/page.js': ['page/page.js', 'text/javascript'], '/page.css': ['page/page.css', 'text/css'],
@@ -26,6 +26,14 @@ function setBreakdown(daily, { session, on }) {
   daily.set({ breakdown: b });
 }
 
+// A whole session, and the project's total with it in. The total is worked out
+// from the same logs, so the session is in it once.
+function sumOf(daily, pick) {
+  const runs = runsOf(pick.session, helpersOf([pick.project], pick.id)), whole = runs.reduce((n, r) => n + r.total, 0) + (pick.session.unknown || []).reduce((n, u) => n + u.tokens, 0);
+  const days = daily.days(pick.project), all = Object.values(days).reduce((n, d) => n + total(d), 0);
+  return { session: whole, runs: runs.length, others: Math.max(0, all - whole), all: Math.max(all, whole), since: Object.keys(days).sort()[0] };
+}
+
 function report({ core, daily }, want) {
   const b = breakdown(daily), all = sessionsOf(core.projects), pick = all.find(s => s.id === want) || latest(all);
   const on = s => !b.off.includes(s.id);
@@ -39,20 +47,9 @@ function report({ core, daily }, want) {
   const runs = lead(made.reverse());
   // Counted by Claude Code for the whole session, with no step to put it on.
   out.session.unknown = (pick.session.unknown || []).reduce((n, u) => n + u.tokens, 0);
+  out.session.sum = sumOf(daily, pick);
   out.session.count = runs.length; out.session.runs = runs.slice(0, 50);
   return out;
-}
-
-// The whole current session so far, and the project's total with it in. The total
-// is worked out from the same logs, so the session is in it once, however often
-// this is asked for.
-function current({ core, daily }) {
-  const pick = latest(sessionsOf(core.projects)); if (!pick) throw new Error('There’s no session to count yet. Send Claude Code a message on this computer first.');
-  const helpers = helpersOf([pick.project], pick.id), runs = runsOf(pick.session, helpers), sum = k => runs.reduce((n, r) => n + r[k], 0);
-  const unknown = (pick.session.unknown || []).reduce((n, u) => n + u.tokens, 0), whole = sum('total') + unknown;
-  const days = daily.days(pick.project), all = Object.values(days).reduce((n, d) => n + total(d), 0);
-  return { id: pick.id, name: pick.name, project: pick.project.name, began: (pick.session.runs[0] || {}).at || pick.session.steps[0].at, working: runs[runs.length - 1].working, runs: runs.length,
-    ...Object.fromEntries([...PARTS, 'steps', 'helperCount'].map(k => [k, sum(k)])), unknown, total: whole, others: Math.max(0, all - whole), all: Math.max(all, whole), since: Object.keys(days).sort()[0], at: Date.now() };
 }
 
 function create({ core, daily, key, build = codeNow(), exec, machine, onUse = () => {}, onStop = () => {} }) {
@@ -80,7 +77,8 @@ function create({ core, daily, key, build = codeNow(), exec, machine, onUse = ()
     '/suggest': q => ({ ...suggest.list(pickOf(q.get('session')).project), history: suggest.history() }),
   };
   const post = {
-    '/now': () => current({ core, daily }),
+    // The logs were read just now, so what the page asks for next is up to date.
+    '/now': () => { const pick = latest(sessionsOf(core.projects)); if (!pick) throw new Error('There’s no session to count yet. Send Claude Code a message on this computer first.'); return sumOf(daily, pick); },
     '/switch': v => { need(typeof v.on === 'boolean' && (v.session === undefined || /^[\w-]{1,100}$/.test(v.session))); setBreakdown(daily, v); },
     '/checks': v => { need((v.when === undefined || WHEN.includes(v.when)) && (v.claude === undefined || typeof v.claude === 'boolean')); suggest.set({ ...(v.when && { when: v.when }), ...(v.claude !== undefined && { claude: v.claude }) }); },
     '/comeback': v => { need(typeof v.on === 'boolean'); daily.set({ comeBack: v.on }); },
@@ -183,4 +181,4 @@ async function start({ home, dir, open }) {
 }
 const stop = home => call(readState(home), 'POST', '/stop');
 
-module.exports = { start, stop, serve, running, codeNow, openLink, create, listen, report, current, breakdown, setBreakdown };
+module.exports = { start, stop, serve, running, codeNow, openLink, create, listen, report, breakdown, setBreakdown };

@@ -19,19 +19,18 @@ test('counts the whole current session, helpers too, and adds it to the projectâ
   s.write('shop', 'new.jsonl', [s.user('shop', 10, 'New work'), s.step('shop', 11, 'n1', 0, 20000, 300), s.user('shop', 20, 'More'), s.step('shop', 21, 'n2', 20000, 1000, 200, 'tool_use')]);
   s.write('shop', path.join('new', 'subagents', 'agent-1.jsonl'), [{ ...s.user('shop', 22, 'Look'), isSidechain: true }, { ...s.step('shop', 23, 'h1', 0, 900, 100), isSidechain: true }]);
   s.write('other', 'x.jsonl', [s.user('other', 0, 'Elsewhere'), s.step('other', 1, 'e1', 0, 7000, 1)]);
-  await s.core.load(); const c = page.current(s);
-  assert.equal(c.id, 'new'); assert.equal(c.name, 'New work'); assert.equal(c.runs, 2); assert.equal(c.steps, 2); assert.equal(c.working, true);
-  assert.equal(c.total, 20300 + 21200 + 1000); assert.equal(c.helpers, 1000);
-  assert.equal(c.startup + c.reread + c.newInput + c.output + c.helpers + c.unknown, c.total);
-  assert.equal(c.others, 5100); assert.equal(c.all, 5100 + c.total);
+  await s.core.load(); const d = page.report(s, '').session, c = d.sum;
+  assert.equal(d.id, 'new'); assert.equal(c.runs, 2); assert.equal(c.session, 20300 + 21200 + 1000);
+  assert.equal(d.runs.reduce((n, r) => n + r.total, 0), c.session, 'the runs on the page add up to the session');
+  assert.equal(c.others, 5100); assert.equal(c.all, 5100 + c.session);
   assert.equal(overview(s, s.core.projects.find(p => p.name === 'shop')).now.tokens, c.all, 'the Over time tab says the same');
   // Saving the day and asking again must not add it a second time.
-  s.daily.save(s.core.projects); await s.core.load(); assert.equal(page.current(s).all, c.all);
+  s.daily.save(s.core.projects); await s.core.load(); assert.equal(page.report(s, '').session.sum.all, c.all);
 });
 
 test('a session that only opened the stats page isnâ€™t taken for the current one', async () => {
   const s = build(); old(s); s.write('shop', 'own.jsonl', [s.user('shop', 50, '<command-name>/tokens-on-trial:stats-page</command-name>'), s.step('shop', 51, 'p1', 0, 9000, 10)]);
-  await s.core.load(); const c = page.current(s); assert.equal(c.id, 'old'); assert.equal(c.others, 9010);
+  await s.core.load(); const c = page.report(s, '').session; assert.equal(c.id, 'old'); assert.equal(c.sum.others, 9010);
 });
 
 test('the button reads the logs again at once, and says so when there is nothing to count', async () => {
@@ -43,13 +42,13 @@ test('the button reads the logs again at once, and says so when there is nothing
     old(s);
     // A slow read normally holds off the next one. This makes every read slow.
     const load = s.core.load.bind(s.core); let reads = 0; s.core.load = async () => { reads++; await new Promise(r => setTimeout(r, 150)); return load(); };
-    assert.equal((await ask('/now', {}))[1].total, 5100);
+    assert.equal((await ask('/now', {}))[1].session, 5100);
     s.write('shop', 'old.jsonl', [s.step('shop', 5, 'o2', 5100, 100, 50)]);
     const before = reads; await ask('/data'); assert.equal(reads, before, 'the page itself waits');
-    assert.equal((await ask('/now', {}))[1].total, 5100 + 5250);
+    assert.equal((await ask('/now', {}))[1].session, 5100 + 5250);
     // A read already under way may have missed the newest step, so it isn't reused.
     s.write('shop', 'old.jsonl', [s.step('shop', 6, 'o3', 5250, 100, 50)]);
-    const both = await Promise.all([ask('/now', {}), ask('/now', {})]); for (const [, c] of both) assert.equal(c.total, 5100 + 5250 + 5400);
+    const both = await Promise.all([ask('/now', {}), ask('/now', {})]); for (const [, c] of both) assert.equal(c.session, 5100 + 5250 + 5400);
     assert.equal((await fetch(at + '/now', { method: 'POST', body: '{}' })).status, 403);
   } finally { server.close(); server.closeAllConnections(); }
 });

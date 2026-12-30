@@ -18,7 +18,7 @@ Open a web page that runs only on this computer. It has five tabs: the last run,
 Don't repeat numbers from the page, or read it. It updates by itself after each run. Say that only if asked, along with these:
 
 - Opening it takes this one short run. It stays in the page's list, but the page shows the run before it as the last run. After that the page uses no tokens.
-- **Count current session**, at the top of the page, reads the newest session as it stands, even while Claude is still working, and shows the project's total with it in. It uses no tokens, and the session is never counted twice.
+- **Count current session**, at the top of the page, reads the newest session at once, even while Claude is still working, and shows its last run, the whole session, and the project's total with it in. It uses no tokens, and the session is never counted twice.
 - It stops by itself 30 minutes after it was last open. This command starts it again, and so does the shortcut, which needs no Claude Code and no tokens. Add it with `/tokens-on-trial:stats-page shortcut`, or under Settings on the page.
 - The link holds a private key, so it shouldn't be shared. It works only on this computer.
 - Trims change files only after the user has seen the exact edit on the page and pressed Make these changes. Undo is on the page too.
