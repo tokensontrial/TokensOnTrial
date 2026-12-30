@@ -1,6 +1,6 @@
 {
   "name": "tokens-on-trial",
-  "version": "0.9.21",
+  "version": "0.9.22",
   "description": "See what Claude Code loads before it starts work, and trim what you don’t need.",
   "license": "MIT",
   "author": "TheBigOso",
