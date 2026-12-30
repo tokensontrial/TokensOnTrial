@@ -13,9 +13,24 @@ let stepsFor = { at: '' };
 let place = '', picked = '', shown = '', limit = 5, busy = false, redo = false;
 const open = new Set();
 
+// Tokens of the last minutes or hours, up to now. The slider itself is never
+// redrawn, so it can be dragged while the numbers change.
+const BACK = [['5 minutes', '5 min'], ['10 minutes', '10 min'], ['20 minutes', '20 min'], ['30 minutes', '30 min'], ['hour', '1 hr'], ['2 hours', '2 hr'], ['6 hours', '6 hr'], ['day', '1 day']];
+function drawRecent() {
+  const l = data && !onlineNow() && data.recent; $('recent').hidden = !l; if (!l) return;
+  const i = Number($('recentSpan').value), r = l[i], where = picked ? 'in this session' : place ? `in ${data.session.project}` : 'by Claude Code on this computer', off = data.recentHidden;
+  $('recentSpan').setAttribute('aria-valuetext', `Last ${BACK[i][0]}`);
+  $('recentHead').textContent = `${num(r.total)} tokens in the last ${BACK[i][0]}`;
+  $('recentNote').textContent = (r.total ? `Used ${where}${picked ? '' : `, in ${many(r.sessions, 'session')}`}. The newest step was ${when(r.last)}.` : `Nothing was used ${where} in that time.`) + (off ? ` ${many(off, 'session')} with the breakdown off ${off === 1 ? 'isn’t' : 'aren’t'} counted.` : '');
+  $('recentBar').replaceChildren(...(r.total ? [bar(r, true)] : [])); $('recentMore').hidden = !r.total; $('recentParts').replaceChildren(...(r.total ? [parts({ ...r, cost: null })] : []));
+}
+$('recentTicks').replaceChildren(...BACK.map(b => make('span', '', b[1])));
+if (/^[0-7]$/.test(store.get('back') || '')) $('recentSpan').value = store.get('back');
+$('recentSpan').addEventListener('input', () => { store.set('back', $('recentSpan').value); drawRecent(); });
+
 function draw(d) {
   const s = d.session, runs = s && s.runs, r = runs && runs[0], last = $('last');
-  drawPicks(d); $('count').hidden = !s;
+  drawPicks(d); drawRecent(); $('count').hidden = !s;
   const online = onlineNow(); if (online) return drawChosen(online, d);
   if (!s) last.replaceChildren(make('h1', '', 'No runs yet'), make('p', 'soft', 'Send Claude Code a message on this computer. The breakdown shows up here when it finishes.'));
   else if (!runs) last.replaceChildren(make('h1', '', 'The breakdown is off'), make('p', 'soft', d.every ? 'It’s off for this session. Turn it on in Settings, or pick another session above.' : 'It’s off for every session. Turn it on in Settings.'), button('Turn it on in Settings', () => { showTab('settings'); $(d.every ? 'here' : 'every').focus(); }));
@@ -79,7 +94,7 @@ function drawChosen(p, d) {
   const t = p.list.find(x => x.id === picked), n = !picked ? p.total : t ? t.tokens : p.chat, each = make('details', '', make('summary', '', 'Each task'), make('div', 'inner', ...p.list.map(x => row(x.name, x.tokens))));
   each.open = tasksOpen; each.addEventListener('toggle', () => { tasksOpen = each.open; });
   $('last').replaceChildren(make('h1', '', `${!picked ? 'This online project' : t ? 'This task' : 'The project chat'} used ${num(n)} tokens`), make('p', 'soft asked', `${t ? `“${t.name}”` : p.name}, looked up ${when(p.at)}`),
-    make('p', 'soft', 'This is the total since it started, up to when it was looked up. It doesn’t update by itself. The page has no single runs, steps or startup share for online chats.'),
+    make('p', 'soft', 'This is the total since it started, up to when it was looked up. It doesn’t update by itself. The page has no single runs, steps or times for online chats, so the slider for the last minutes and hours can’t show them.'),
     make('div', 'sum', ...(picked ? [row(t ? 'This task' : 'Project chat', n), row(`Everything else in ${p.name}`, p.total - n)] : [row('Project chat', p.chat), row('Tasks', p.tasks, many(p.list.length, 'task'))]), row('Online total', p.total)), ...(!picked && p.list.length ? [each] : []));
   for (const id of ['online', 'steps', 'earlier', 'how']) $(id).hidden = true; stepsFor = { at: '' };
   $('switches').hidden = !d.session; showTab(tab);
@@ -121,7 +136,7 @@ async function refresh(force) {
     const d = await ask(`/data?session=${encodeURIComponent(onlineNow() ? '' : picked)}&project=${encodeURIComponent(onlineNow() ? '' : place)}`), text = JSON.stringify(d) + place + picked + Math.floor(Date.now() / 6e4);
     // An update puts a new server at the same address, so an open tab has to load the new page.
     // It waits while something is ticked, typed, sorted or being reviewed.
-    build = build || d.build; const at = document.activeElement, midway = wants.size || sorting || $('dialog').open || (at && at.matches('main select, input:not([type=checkbox])'));
+    build = build || d.build; const at = document.activeElement, midway = wants.size || sorting || $('dialog').open || (at && at.matches('main select, input:not([type=checkbox], #recentSpan)'));
     if (d.build !== build && !midway) { location.reload(); return; }
     data = d; problem(''); if ((d.zone || undefined) !== ZONE) { ZONE = d.zone || undefined; fresh = {}; if (trims) drawTrims(); } follow();
     // Redrawing only on a change keeps the keyboard focus where it is.

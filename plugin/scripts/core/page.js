@@ -2,7 +2,7 @@
 // The stats page. A small server that answers only this computer, and only
 // someone who has the key from the link. It stops by itself when unused.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
-const { writeFile } = require('./history'), { runsOf, stepsOf, sessionsOf, helpersOf, lead, latest, isReal } = require('./runs'), { total } = require('./daily'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview } = require('./overview'), { Tools } = require('./tools'), { log } = require('./log'), online = require('./online'), { HABITS } = require('./habits'), { failedRun } = require('./fails');
+const { writeFile } = require('./history'), { runsOf, stepsOf, sessionsOf, helpersOf, lead, latest, isReal } = require('./runs'), { total } = require('./daily'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview } = require('./overview'), { Tools } = require('./tools'), { log } = require('./log'), { recent } = require('./recent'), online = require('./online'), { HABITS } = require('./habits'), { failedRun } = require('./fails');
 const { PLACES } = require('./tickets'), { system } = require('./program');
 const PORT = 47821, IDLE = 30 * 60e3, HOST = '127.0.0.1', ASSETS = __dirname;
 const FILES = { '/': ['page/index.html', 'text/html'], '/more.js': ['page/more.js', 'text/javascript'], '/view.js': ['page/view.js', 'text/javascript'], '/page.js': ['page/page.js', 'text/javascript'], '/page.css': ['page/page.css', 'text/css'],
@@ -49,6 +49,8 @@ function report({ core, daily }, want, place) {
   const other = all.find(s => s.byProject && s.id !== pick.id && s.last > pick.last);
   const mine = pick.byProject && all.find(s => !s.byProject && isReal(s)); if (mine) out.ownLast = mine.last;
   if (other) out.newer = { last: other.last, working: (runsOf(other.session).pop() || {}).working === true };
+  // The slider: the picked session, or every session in the list above.
+  if (b.on) { const l = want && pick.id === want ? [pick] : all; out.recent = recent(core.projects, l.filter(on)); out.recentHidden = l.filter(s => !on(s)).length; }
   if (!b.on || !on(pick)) return out;
   const helpers = helpersOf(core.projects, pick.id), made = runsOf(pick.session, helpers);
   // Added here and not in the runs themselves, so it can't end up on the person's own site.

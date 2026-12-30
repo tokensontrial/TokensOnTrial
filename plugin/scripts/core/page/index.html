@@ -28,6 +28,16 @@
   <div id="showing" hidden><span id="showingText"></span><button type="button" id="newest" class="quiet">Back to the newest run</button></div>
   <section id="empty" hidden><h1 id="emptyHead"></h1><p class="soft" id="emptyNote"></p></section>
 <div id="p-last" role="tabpanel" aria-labelledby="tab-last">
+  <section id="recent" hidden>
+    <h2 id="recentHead" aria-live="polite"></h2>
+    <p class="soft" id="recentNote"></p>
+    <div class="range">
+      <input type="range" id="recentSpan" min="0" max="7" step="1" value="4" aria-label="How far back to count">
+      <div class="ticks" id="recentTicks" aria-hidden="true"></div>
+    </div>
+    <div id="recentBar"></div>
+    <details id="recentMore"><summary>What it went to</summary><div class="inner" id="recentParts"></div></details>
+  </section>
   <section id="last" aria-live="polite"></section>
   <section id="online" hidden></section>
   <details id="steps" hidden><summary>Step by step</summary><div class="inner" id="stepList"></div></details>
@@ -36,6 +46,7 @@
     <summary>How this is counted</summary>
     <p>The totals come from Claude Code’s own logs on this computer. A run is one message from you and everything Claude did until it finished.</p>
     <p>Claude works in steps, and each step sends the whole conversation again. That is why startup and re-reading grow with every step. The split between them is worked out from the size of each step. A long first message is taken out of startup by its length, so that part is an estimate.</p>
+    <p>The slider counts each step at the time it happened, so a long run only adds the steps inside the time you pick. Tokens that the logs don’t explain have no exact time, so they aren’t in it.</p>
     <p>Re-read tokens cost far less than new ones, so a big share of tokens is a smaller share of the cost. Dollar figures are list prices. On a subscription they aren’t a bill.</p>
     <p>Only Claude Code sessions on this computer are here. When a project in the Claude app works on this computer, its runs count too and are marked in the Log tab, but the page shows your own last run first, unless it’s over a day older than theirs. Opening this page takes one short run in Claude Code, which stays in the list but isn’t shown as your last run. After that the page uses no Claude tokens and sends nothing anywhere, with two exceptions that you control. Asking Claude to look for trims sends your instruction files to Claude, as every session does. A page on your own site gets numbers and times only.</p>
     <p>Trim sizes are estimated from the length of the text. Claude Code limits how much room the skill list gets. When yours is over that limit, the Trim tab says so and promises no saving for hiding a skill.</p>
