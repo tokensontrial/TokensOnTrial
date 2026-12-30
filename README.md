@@ -4,7 +4,7 @@
 
 A free plugin for [Claude Code](https://code.claude.com/docs). It shows where your tokens go, suggests what to trim, and changes nothing until you've seen the exact edit and said yes. Any trim can be undone.
 
-> **Status: version 0.9.36.** The automated tests pass on Linux, and it has been used on Windows. It hasn't been tried on a Mac yet. Please [open an issue](https://github.com/tokensontrial/TokensOnTrial/issues) if something goes wrong.
+> **Status: version 0.9.37.** The automated tests pass on Linux, and it has been used on Windows. It hasn't been tried on a Mac yet. Please [open an issue](https://github.com/tokensontrial/TokensOnTrial/issues) if something goes wrong.
 
 ## Install
 
@@ -19,7 +19,7 @@ Then close Claude Code and open it again. You need [Node.js](https://nodejs.org)
 
 ## Start here
 
-Type `/tokens-on-trial:stats-page`. A page opens on your computer that breaks down your last run, with tabs for use over time, trims and settings.
+Type `/tokens-on-trial:stats-page`. A page opens on your computer that goes through your last run step by step, with tabs for use over time, trims and settings.
 
 To open it without Claude Code next time, add a shortcut: type `/tokens-on-trial:stats-page shortcut`, or press **Add it** under Settings on the page.
 

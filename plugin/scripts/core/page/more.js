@@ -1,9 +1,9 @@
 'use strict';
 // The tabs, and what the Over time, Tools and Settings tabs show.
-const TABS = ['last', 'walk', 'log', 'time', 'trim', 'tools', 'settings'], SPANS = [1, 2, 3, 4, 5, 6, 7, 14, 21, 28, 60, 90, 180, 270, 365], NAMED = { 1: '1 day', 7: '1 week', 28: '4 weeks', 90: '3 months', 365: '1 year' };
-const EMPTY = { walk: 'This tab goes through one run step by step, starting with what you wrote.', log: 'This tab lists every run, and what Claude did in it.', time: 'This tab shows how your use and its cost add up over days.', trim: 'This tab lists what you could cut from the text that loads with every session.', tools: 'This tab checks connectors, repeated rules, skill descriptions and tickets in your project.' };
+const TABS = ['walk', 'time', 'log', 'trim', 'tools', 'settings'], SPANS = [1, 2, 3, 4, 5, 6, 7, 14, 21, 28, 60, 90, 180, 270, 365], NAMED = { 1: '1 day', 7: '1 week', 28: '4 weeks', 90: '3 months', 365: '1 year' };
+const EMPTY = { walk: 'This tab goes through one run step by step, starting with what you wrote.', log: 'This tab lists every run, and what Claude did in it.', trim: 'This tab lists what you could cut from the text that loads with every session.', tools: 'This tab checks connectors, repeated rules, skill descriptions and tickets in your project.' };
 const store = { get: k => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* private window */ } } };
-let tab = TABS.includes(store.get('tab')) ? store.get('tab') : 'last', time = null, range = null, tools = null, keeping = null, fresh = {}, sorting = null;
+let tab = TABS.includes(store.get('tab')) ? store.get('tab') : store.get('tab') === 'last' ? 'time' : 'walk', time = null, range = null, tools = null, keeping = null, fresh = {}, sorting = null;
 const money = n => n > 0 && n < 0.01 ? '<$0.01' : `$${n.toFixed(2)}`, big = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} billion` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : num(n);
 const dayName = d => new Date(d + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -18,6 +18,8 @@ function showTab(t) {
   const online = onlineNow(), none = data && (online || !data.session) ? EMPTY[t] : null; $('empty').hidden = !none; $('emptyHead').textContent = online ? 'Not available for online chats' : 'No sessions yet';
   $('emptyNote').textContent = !none ? '' : online ? `${none} It reads Claude Code’s logs, and online chats leave none on this computer. Pick a project on this computer above to use it.` : `${none} Send Claude Code a message on this computer, and it fills in when Claude finishes.`;
   for (const x of TABS) { const on = x === t, b = $('tab-' + x); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $('p-' + x).hidden = !on || !!none; }
+  // The days come from this computer's logs. The rest of Over time has something to say without them.
+  $('longer').hidden = !data || !data.session || !!online;
   if (trims) total(); load();
   // The page draws the open tab again whenever a number changes, and that mustn't undo a pause.
   if (opened) { if (t === 'walk') playWalk(); else stopWalk(); }
@@ -112,14 +114,14 @@ function drawTime() {
   $('covers').textContent = `${many(d.days, 'day')}, ${many(n.sessions, 'session')}`;
   const none = !n.tokens; $('running').hidden = !d.line.length;
   for (const id of ['types', 'context', 'stops1', 'back', 'fails', 'results', 'looks', 'small', 'files', 'daily', 'savings', 'covered']) $(id).hidden = none;
-  if (none) { $('share1').replaceChildren(make('h1', '', 'Nothing in these days'), make('p', 'soft', d.first ? `The first day with numbers is ${dayName(d.first)}.` : 'No sessions have been counted yet.')); return; }
+  if (none) { $('share1').replaceChildren(make('h3', 'big', 'Nothing in these days'), make('p', 'soft', d.first ? `The first day with numbers is ${dayName(d.first)}.` : 'No sessions have been counted yet.')); return; }
   const block = (cls, p, text) => { const e = make('div', cls, make('b', '', `${Math.round(p)}%`), est(), make('small', '', text)); e.style.flex = `${Math.max(p, 1)} 1 0`; return e; };
   const stat = (v, t) => make('div', '', make('b', '', v), make('small', '', t));
   const u = n.unknown, few = p => p === null ? 'Not checked' : u.tokens && p < 0.1 ? 'under 0.1%' : `${p}%`;
   const seen = n.cost && d.looks.cost / n.cost >= 0.01 ? Math.min(100 - share, 100 * d.looks.cost / n.cost) : 0;
-  $('share1').replaceChildren(make('h1', '', n.cost ? `About ${Math.round(share)}% of your cost was startup content, sent again at every step` : `${big(n.tokens)} tokens used`),
+  $('share1').replaceChildren(make('h3', 'big', n.cost ? `About ${Math.round(share)}% of your cost was startup content, sent again at every step` : `${big(n.tokens)} tokens used`),
     ...(n.cost ? [make('div', 'halves', block('startup', share, 'Startup'), block('reread', 100 - share - seen, u.tokens ? 'Used while working, or unknown' : 'Used while working'), ...(seen ? [block('visual', seen, 'Screenshots and browser')] : []))] : []),
-    make('div', 'stats', stat(big(n.tokens), 'tokens used'), stat(money(n.cost), 'total cost, at list price'), stat(d.lastRun ? big(d.lastRun) : 'None', 'tokens in your last run'), stat(few(u.percent), 'of tokens unknown')), make('p', 'soft cost', unknownText(u, few)), ...(n.cost ? [make('p', 'soft cost', 'These are shares of cost. The Last run tab shows shares of tokens, and tokens that are sent again cost much less than new ones.'), about('share1')] : []));
+    make('div', 'stats', stat(big(n.tokens), 'tokens used'), stat(money(n.cost), 'total cost, at list price'), stat(few(u.percent), 'of tokens unknown')), make('p', 'soft cost', unknownText(u, few)), ...(n.cost ? [make('p', 'soft cost', 'These are shares of cost. The last run above shows shares of tokens, and tokens that are sent again cost much less than new ones.'), about('share1')] : []));
   $('legend').replaceChildren(...legend(d));
   const group = (name, rows, measured) => {
     const all = rows.reduce((a, r) => a + r.by.reduce((x, y) => x + y, 0), 0), whole = d.logged || 1, most = Math.max(...d.before.concat(d.during, d.unknown).map(r => r.by.reduce((x, y) => x + y, 0)));

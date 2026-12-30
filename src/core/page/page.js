@@ -112,7 +112,12 @@ function wrote(p) {
     ...l.slice(0, wroteShown).map(m => make('div', 'line', make('div', '', make('div', 'said', `“${m.text}”`), make('small', '', `${when(m.at)}${picked ? '' : `, ${m.where}`}, ${many(m.steps, 'step')}`)), make('span', '', num(m.tokens)))),
     ...(l.length > wroteShown ? [button('Show more', () => { wroteShown += 20; draw(data); })] : [])];
 }
-function choose(p, s) { walkFor = null; walked = null; if (tab === 'walk') playWalk(); place = p; picked = s; limit = 5; logCount = 30; return refresh(true).then(stale); }
+function choose(p, s) {
+  walkFor = null; walked = null; place = p; picked = s;
+  // Online chats have no steps, so their numbers are on Over time.
+  if (tab === 'walk') { if (onlineNow()) showTab('time'); else playWalk(); }
+  limit = 5; logCount = 30; return refresh(true).then(stale);
+}
 // Said under the breakdown when a helper was lost or a request was sent again.
 function trouble(f) {
   if (!f) return [];
@@ -162,12 +167,12 @@ async function flip(body) { try { await ask('/switch', body); } catch (e) { prob
 $('count').addEventListener('click', () => press($('count'), async () => {
   $('count').textContent = 'Counting…';
   let c; try { c = await ask('/now', {}); } finally { $('count').textContent = 'Count current session'; }
-  showTab('last'); await choose('', '');
+  showTab('time'); await choose('', '');
   toast(`Counted. This session is at ${num(c.session)} tokens, and it’s in your total.`);
 }));
 $('place').addEventListener('change', e => choose(e.target.value, ''));
 $('pick').addEventListener('change', e => choose(place, e.target.value));
-$('newest').addEventListener('click', () => { showTab('last'); choose('', '').then(() => $('place').focus()); });
+$('newest').addEventListener('click', () => { showTab('time'); choose('', '').then(() => $('place').focus()); });
 
 
 // Suggestions

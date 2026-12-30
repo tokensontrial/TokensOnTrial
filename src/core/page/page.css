@@ -111,3 +111,5 @@ header, main, nav { padding-left: max(20px, env(safe-area-inset-left)); padding-
 #walkFile { overflow-wrap: anywhere; }
 .said { white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 600; }
 @media (max-width: 700px) { .walk-step { grid-template-columns: minmax(0, 1fr); } #walkList button { grid-template-columns: 3ch minmax(0, 1fr) auto; } #walkList .time { display: none; } #cols.dense button:not(.now) em { visibility: hidden; width: 0; overflow: hidden; } }
+/* Over time: the last minutes and the last run on top, days to a year below. */
+#longer { border-top: 1px solid var(--line); margin-top: 48px; padding-top: 28px; } #longer .big { font-size: 26px; line-height: 1.2; font-weight: 700; margin: 0 0 8px; text-wrap: balance; }

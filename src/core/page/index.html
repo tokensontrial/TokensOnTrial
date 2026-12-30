@@ -16,10 +16,9 @@
   <div class="tools"><label>Project <select id="place"></select></label><label><span id="pickName">Session</span> <select id="pick"></select></label><button type="button" id="count" hidden>Count current session</button></div>
 </header>
 <nav role="tablist" aria-label="Sections">
-  <button type="button" role="tab" id="tab-last" aria-controls="p-last" aria-selected="true">Last run</button>
-  <button type="button" role="tab" id="tab-walk" aria-controls="p-walk" aria-selected="false">Step by step</button>
-  <button type="button" role="tab" id="tab-log" aria-controls="p-log" aria-selected="false">Log</button>
+  <button type="button" role="tab" id="tab-walk" aria-controls="p-walk" aria-selected="true">Step by step</button>
   <button type="button" role="tab" id="tab-time" aria-controls="p-time" aria-selected="false">Over time</button>
+  <button type="button" role="tab" id="tab-log" aria-controls="p-log" aria-selected="false">Log</button>
   <button type="button" role="tab" id="tab-trim" aria-controls="p-trim" aria-selected="false">Trim</button>
   <button type="button" role="tab" id="tab-tools" aria-controls="p-tools" aria-selected="false">Tools</button>
   <button type="button" role="tab" id="tab-settings" aria-controls="p-settings" aria-selected="false">Settings</button>
@@ -28,32 +27,7 @@
   <p id="problem" role="alert" hidden></p>
   <div id="showing" hidden><span id="showingText"></span><button type="button" id="newest" class="quiet">Back to the newest run</button></div>
   <section id="empty" hidden><h1 id="emptyHead"></h1><p class="soft" id="emptyNote"></p></section>
-<div id="p-last" role="tabpanel" aria-labelledby="tab-last">
-  <section id="recent" hidden>
-    <h2 id="recentHead" aria-live="polite"></h2>
-    <p class="soft" id="recentNote"></p>
-    <p class="fresh" id="fresh"></p>
-    <div class="range">
-      <input type="range" id="recentSpan" min="0" max="7" step="1" value="4" aria-label="How far back to count">
-      <div class="ticks" id="recentTicks" aria-hidden="true"></div>
-    </div>
-    <div id="recentBar"></div>
-    <details id="recentMore"><summary>What it went to</summary><div class="inner" id="recentParts"></div></details>
-  </section>
-  <section id="last" aria-live="polite"></section>
-  <section id="online" hidden></section>
-  <section id="earlier" hidden><h2>Other runs in this session</h2><div id="runs"></div><p data-about="earlier"></p><button id="more" type="button" class="quiet">Show more</button></section>
-  <details id="how" hidden>
-    <summary>How this is counted</summary>
-    <p>The totals come from Claude Code’s own logs on this computer. A run is one message from you and everything Claude did until it finished.</p>
-    <p>Claude works in steps, and each step sends the whole conversation again. That is why startup and re-reading grow with every step. The split between them is worked out from the size of each step. A long first message is taken out of startup by its length, so that part is an estimate.</p>
-    <p>The slider counts each step at the time it happened, so a long run only adds the steps inside the time you pick. Tokens that the logs don’t explain have no exact time, so they aren’t in it.</p>
-    <p>Re-read tokens cost far less than new ones, so a big share of tokens is a smaller share of the cost. Dollar figures are list prices. On a subscription they aren’t a bill.</p>
-    <p>Only Claude Code sessions on this computer are here. When a project in the Claude app works on this computer, its runs count too and are marked in the Log tab, but the page shows your own last run first, unless it’s over a day older than theirs. Opening this page takes one short run in Claude Code, which stays in the list but isn’t shown as your last run. After that the page uses no Claude tokens and sends nothing anywhere, with two exceptions that you control. Asking Claude to look for trims sends your instruction files to Claude, as every session does. A page on your own site gets numbers and times only.</p>
-    <p>Trim sizes are estimated from the length of the text. Claude Code limits how much room the skill list gets. When yours is over that limit, the Trim tab says so and promises no saving for hiding a skill.</p>
-  </details>
-</div>
-<div id="p-walk" role="tabpanel" aria-labelledby="tab-walk" hidden>
+<div id="p-walk" role="tabpanel" aria-labelledby="tab-walk">
   <p id="walkNone" class="soft" hidden></p>
   <div id="walk" hidden>
     <label class="soft runpick">Run <select id="walkRun"></select></label>
@@ -71,13 +45,23 @@
     <h2 id="walkEnd"></h2><p id="walkEndNote"></p><p class="soft" id="walkFile"></p>
   </div>
 </div>
-<div id="p-log" role="tabpanel" aria-labelledby="tab-log" hidden>
-  <h1>What Claude did</h1>
-  <p class="soft" id="logNote"></p>
-  <div id="logList"></div>
-  <button id="logMore" type="button" class="quiet" hidden>Show more</button>
-</div>
 <div id="p-time" role="tabpanel" aria-labelledby="tab-time" hidden>
+  <section id="recent" hidden>
+    <h2 id="recentHead" aria-live="polite"></h2>
+    <p class="soft" id="recentNote"></p>
+    <p class="fresh" id="fresh"></p>
+    <div class="range">
+      <input type="range" id="recentSpan" min="0" max="7" step="1" value="4" aria-label="How far back to count">
+      <div class="ticks" id="recentTicks" aria-hidden="true"></div>
+    </div>
+    <div id="recentBar"></div>
+    <details id="recentMore"><summary>What it went to</summary><div class="inner" id="recentParts"></div></details>
+  </section>
+  <section id="last" aria-live="polite"></section>
+  <section id="online" hidden></section>
+  <section id="earlier" hidden><h2>Other runs in this session</h2><div id="runs"></div><p data-about="earlier"></p><button id="more" type="button" class="quiet">Show more</button></section>
+  <div id="longer" hidden>
+  <h2>Over days, weeks and months</h2>
   <p class="soft" id="timeFor"></p>
   <div class="range">
     <input type="range" id="span" min="0" max="14" step="1" value="6" list="stops" aria-label="How many days to show">
@@ -99,6 +83,22 @@
   <details id="daily"><summary>Day by day</summary><div class="wide"><table><thead><tr><th>Day<th>Sessions<th>Startup<th>Re-reading<th>Total</thead><tbody id="days"></tbody></table></div><p class="soft" id="dayNote" hidden></p><p data-about="daily"></p></details>
   <details id="savings"><summary>Savings from finished trims</summary><div class="inner" id="savingsList"></div><p data-about="savings"></p></details>
   <details id="covered"><summary>What these numbers cover</summary><div class="inner" id="coveredList"></div></details>
+  </div>
+  <details id="how" hidden>
+    <summary>How this is counted</summary>
+    <p>The totals come from Claude Code’s own logs on this computer. A run is one message from you and everything Claude did until it finished.</p>
+    <p>Claude works in steps, and each step sends the whole conversation again. That is why startup and re-reading grow with every step. The split between them is worked out from the size of each step. A long first message is taken out of startup by its length, so that part is an estimate.</p>
+    <p>The slider counts each step at the time it happened, so a long run only adds the steps inside the time you pick. Tokens that the logs don’t explain have no exact time, so they aren’t in it.</p>
+    <p>Re-read tokens cost far less than new ones, so a big share of tokens is a smaller share of the cost. Dollar figures are list prices. On a subscription they aren’t a bill.</p>
+    <p>Only Claude Code sessions on this computer are here. When a project in the Claude app works on this computer, its runs count too and are marked in the Log tab, but the page shows your own last run first, unless it’s over a day older than theirs. Opening this page takes one short run in Claude Code, which stays in the list but isn’t shown as your last run. After that the page uses no Claude tokens and sends nothing anywhere, with two exceptions that you control. Asking Claude to look for trims sends your instruction files to Claude, as every session does. A page on your own site gets numbers and times only.</p>
+    <p>Trim sizes are estimated from the length of the text. Claude Code limits how much room the skill list gets. When yours is over that limit, the Trim tab says so and promises no saving for hiding a skill.</p>
+  </details>
+</div>
+<div id="p-log" role="tabpanel" aria-labelledby="tab-log" hidden>
+  <h1>What Claude did</h1>
+  <p class="soft" id="logNote"></p>
+  <div id="logList"></div>
+  <button id="logMore" type="button" class="quiet" hidden>Show more</button>
 </div>
 <div id="p-trim" role="tabpanel" aria-labelledby="tab-trim" hidden>
   <section id="trims" hidden>
