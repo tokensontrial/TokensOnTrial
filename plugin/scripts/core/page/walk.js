@@ -7,6 +7,7 @@ const walkWho = () => { const r = runsNow()[0]; return walkFor || (r ? { session
 // Changes when there's something new to read: another run, or one more step in this one.
 const walkMark = () => { const w = walkWho(), r = w && data.session.id === w.session && runsNow().find(x => x.at === w.at); return w ? ` ${w.session} ${w.at} ${r ? `${r.total} ${r.working}` : ''}` : ''; };
 const walkButton = (session, at) => { const b = button('Go through it step by step', () => { stopWalk(); walkFor = { session, at }; walked = null; showTab('walk'); scrollTo(0, 0); }); b.classList.add('go-walk'); return b; };
+const short = v => v < 1000 ? String(v) : v < 999500 ? `${(v / 1000).toFixed(v < 99950 ? 1 : 0)}K` : `${(v / 1e6).toFixed(2)}M`;
 const same = (a, b) => a && b && a.session === b.session && a.at === b.at;
 
 async function loadWalk(mark) {
@@ -27,9 +28,17 @@ function drawWalk() {
   const ours = !d.asked || OURS.test(d.asked);
   $('youHead').textContent = ours ? 'What started this run' : 'You wrote'; $('you').textContent = d.asked ? quoted(d.asked) : 'A message without text';
   $('youNote').textContent = `${fullTime(d.at)}, ${d.byProject ? `in the Claude app. Your project worked on it here, in ${d.project}` : `in Claude Code, in ${d.project}`}.${d.askedLine ? ` It’s on line ${num(d.askedLine)} of the log.` : ''}`;
-  const seg = (cls, n) => { const e = make('i', cls); e.style.height = `${100 * n / whole}%`; return e; };
-  const wide = d.steps.length > 30 ? Math.ceil(d.steps.length / 15) : 1;
-  $('cols').replaceChildren(...d.steps.map((s, i) => { const b = make('button', '', make('span', 'col', seg('add output', s.output), seg('add newInput', s.newInput), seg('add reread', s.reread), seg('add startup', s.startup), seg('before', s.before)), make('small', '', (i + 1) % wide ? '' : String(i + 1))); b.type = 'button'; b.setAttribute('aria-label', `Step ${i + 1}: ${s.title}`); b.addEventListener('click', () => { stopWalk(); showStep(i); }); return b; }));
+  // One graph. The line is the total so far, and each bar is only what its step added. A total is many
+  // times bigger than a step, so each has its own height, and the key above says how much the highest is.
+  const n = d.steps.length, most = Math.max(1, ...d.steps.map(s => s.total)), wide = n > 30 ? Math.ceil(n / 15) : 1, x = i => 100 * (i + 0.5) / n, y = s => 100 - 100 * (s.before + s.total) / whole;
+  const svg = (tag, at) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in at) e.setAttribute(k, at[k]); return e; }, path = cls => svg('polyline', { class: cls, 'vector-effect': 'non-scaling-stroke' }), g = svg('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none' });
+  g.append(path('edge'), path('all'), path('sofar')); for (const e of g.children) e.setAttribute('points', d.steps.map((s, i) => `${x(i)},${y(s)}`).join(' '));
+  $('keyLine').textContent = num(sum); $('keyBar').textContent = num(most);
+  $('line').replaceChildren(g, ...d.steps.map((s, i) => { const e = make('i', ''); e.style.left = `${x(i)}%`; e.style.top = `${y(s)}%`; return e; }));
+  $('line').classList.toggle('dense', n > 40); $('cols').classList.toggle('dense', n > 7); $('cols').classList.toggle('packed', n > 14);
+  const seg = (cls, v) => { const e = make('i', cls); e.style.height = `${66 * v / most}%`; return e; };
+  $('cols').replaceChildren(...d.steps.map((s, i) => { const b = make('button', '', make('span', 'col', seg('output', s.output), seg('newInput', s.newInput), seg('reread', s.reread), seg('startup', s.startup)), make('small', '', (i + 1) % wide ? '' : String(i + 1)), make('em', '', short(s.total))); b.type = 'button'; b.setAttribute('aria-label', `Step ${i + 1}: ${s.title}, ${num(s.total)} tokens`); b.addEventListener('click', () => { stopWalk(); showStep(i); }); return b; }));
+  $('colsSum').textContent = n > 1 ? `The ${n} bars add up to ${num(sum)} tokens${d.working ? ' so far' : ''}, which is where the line ends.` : '';
   $('walkListHead').textContent = `All ${many(d.steps.length, 'step')}`;
   $('walkList').replaceChildren(...d.steps.map((s, i) => { const b = make('button', '', make('span', '', String(i + 1)), make('span', 'time', inZone(s.at, { hour: 'numeric', minute: '2-digit', second: '2-digit' })), make('div', '', s.title + (s.bad ? ' (ended with an error)' : '')), make('b', '', '+' + num(s.total))); b.type = 'button'; b.addEventListener('click', () => { stopWalk(); showStep(i); $('stepHead').scrollIntoView({ block: 'center' }); }); return b; }));
   const fresh1 = d.steps.reduce((n, s) => n + s.newInput + s.output, 0), first = d.steps.find(s => !s.helper);
@@ -41,6 +50,8 @@ function drawWalk() {
 
 function showStep(i) {
   const d = walked, s = d.steps[i], n = d.steps.length, last = i === n - 1; stepNo = i;
+  $('line').querySelector('.sofar').setAttribute('points', $('line').querySelector('.all').getAttribute('points').split(' ').slice(0, i + 1).join(' '));
+  [...$('line').querySelectorAll('i')].forEach((e, j) => { e.className = j < i ? 'done' : j === i ? 'now' : 'later'; });
   [...$('cols').children].forEach((b, j) => { b.className = (j < i ? 'done' : j === i ? 'now' : 'later') + (d.steps[j].bad ? ' bad' : ''); });
   for (const box of [$('cols'), $('walkList')]) [...box.children].forEach((b, j) => b.setAttribute('aria-current', j === i ? 'step' : 'false'));
   $('walkWhere').textContent = `Total after step ${num(i + 1)} of ${num(n)}${d.working ? ' so far' : ''}`; $('walkTotal').textContent = num(s.before + s.total); $('walkSum').textContent = i ? `${num(s.before)} before + ${num(s.total)} this step` : 'The first step';

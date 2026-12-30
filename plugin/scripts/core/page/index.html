@@ -59,7 +59,9 @@
     <label class="soft runpick">Run <select id="walkRun"></select></label>
     <section class="you"><h2 id="youHead">You wrote</h2><blockquote id="you"></blockquote><p class="soft" id="youNote"></p></section>
     <div class="walk-top"><div><span class="soft" id="walkWhere"></span><strong id="walkTotal"></strong></div><span class="soft" id="walkSum"></span></div>
-    <div id="cols"></div>
+    <div class="graph-key"><span><i class="key-line"></i>Line: total so far, up to <b id="keyLine"></b></span><span><i class="key-bar"></i>Bars: added by each step, up to <b id="keyBar"></b></span></div>
+    <div id="graph"><div id="cols"></div><div id="line" aria-hidden="true"></div></div>
+    <p class="soft" id="colsSum"></p>
     <div class="walk-go"><button type="button" class="quiet" id="walkBack">Back</button><button type="button" class="quiet" id="walkPlay">Play</button><button type="button" id="walkNext">Next step</button></div>
     <div class="walk-step"><div aria-live="polite"><h2 id="stepHead"></h2><p class="soft" id="stepTime"></p><h3>What it did</h3><p id="stepDid"></p><h3>Why</h3><p id="stepWhy"></p><p class="soft" id="stepGuess"><small>Worked out from the order of the steps. Claude Code doesn’t record a reason.</small></p><h3>What came back</h3><p id="stepCame"></p><div id="stepSaidBox"><h3>What Claude said</h3><p id="stepSaid"></p></div></div>
     <div><h3>Tokens this step added</h3><div id="stepParts"></div></div></div>
