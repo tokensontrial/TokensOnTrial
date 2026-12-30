@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # Stats page
 
-Open a web page that runs only on this computer. It has five tabs: the last run, use over time, trims to tick, tools (connectors, repeated rules, skill descriptions, tickets and trial results), and settings, including how long the history is kept.
+Open a web page that runs only on this computer. It has six tabs: the last run, a log of every run with what Claude did in it, use over time, trims to tick, tools (connectors, repeated rules, skill descriptions, tickets and trial results), and settings, including how long the history is kept.
 
 ## Steps
 

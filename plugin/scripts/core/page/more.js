@@ -1,7 +1,7 @@
 'use strict';
 // The tabs, and what the Over time, Tools and Settings tabs show.
-const TABS = ['last', 'time', 'trim', 'tools', 'settings'], SPANS = [1, 2, 3, 4, 5, 6, 7, 14, 21, 28, 60, 90, 180, 270, 365], NAMED = { 1: '1 day', 7: '1 week', 28: '4 weeks', 90: '3 months', 365: '1 year' };
-const EMPTY = { time: 'This tab shows how your use and its cost add up over days.', trim: 'This tab lists what you could cut from the text that loads with every session.', tools: 'This tab checks connectors, repeated rules, skill descriptions and tickets in your project.' };
+const TABS = ['last', 'log', 'time', 'trim', 'tools', 'settings'], SPANS = [1, 2, 3, 4, 5, 6, 7, 14, 21, 28, 60, 90, 180, 270, 365], NAMED = { 1: '1 day', 7: '1 week', 28: '4 weeks', 90: '3 months', 365: '1 year' };
+const EMPTY = { log: 'This tab lists every run, and what Claude did in it.', time: 'This tab shows how your use and its cost add up over days.', trim: 'This tab lists what you could cut from the text that loads with every session.', tools: 'This tab checks connectors, repeated rules, skill descriptions and tickets in your project.' };
 const store = { get: k => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* private window */ } } };
 let tab = TABS.includes(store.get('tab')) ? store.get('tab') : 'last', time = null, range = null, tools = null, keeping = null, fresh = {}, sorting = null;
 const money = n => n > 0 && n < 0.01 ? '<$0.01' : `$${n.toFixed(2)}`, big = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} billion` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : num(n);
@@ -31,11 +31,49 @@ async function load() {
   fresh[tab] = mark || 'none';
   try {
     if (tab === 'trim') await drawHabits();
+    if (tab === 'log') { logged = await ask('/log?count=' + logCount); drawLog(); }
     if (tab === 'time') { const d = await ask('/time?' + inProject(range ? `&from=${range.from}&to=${range.to}` : '')); if (id === sid() && fresh.time === mark) { time = d; drawTime(); } }
     if (tab === 'tools') { const d = await ask('/tools?' + inProject()); if (id === sid()) { tools = d; drawTools(); } }
     if (tab === 'settings') { keeping = await ask('/keeping'); drawKeeping(); }
   } catch (e) { fresh[tab] = ''; problem(e.message); }
 }
+
+// Log
+let logged = null, logCount = 30; const logOpen = new Set();
+// In the order that matters most to the person: what changed comes first.
+const DID = [
+  ['changed', n => `changed ${many(n, 'file')}`, 'Files changed'], ['ran', n => `ran ${many(n, 'command')}`, 'Commands run'], ['helpers', n => `sent out ${many(n, 'helper agent')}`, 'Helper agents'],
+  ['read', n => `read ${many(n, 'file')}`, 'Files read'], ['web', n => `looked at the web ${n === 1 ? 'once' : `${num(n)} times`}`, 'Web'], ['apps', n => `used connected apps ${n === 1 ? 'once' : `${num(n)} times`}`, 'Connected apps'], ['skills', n => `used ${many(n, 'skill')}`, 'Skills'],
+];
+function didText(d) {
+  const all = DID.filter(([k]) => d[k].count).map(([k, say]) => say(d[k].count)), t = all.length ? all.slice(0, 3).join(', ') : d.searches ? 'searched your files' : 'answered without using any tools';
+  return `${t[0].toUpperCase()}${t.slice(1)}${all.length > 3 ? ' and more' : ''}`;
+}
+function logDetails(r) {
+  const out = [];
+  for (const [k, , head] of DID) {
+    const v = r.did[k]; if (!v.count) continue;
+    const item = x => make('li', '', x.name, ...(x.failed ? [make('small', '', ' ended with an error')] : x.times > 1 ? [make('small', '', ` ${num(x.times)} times`)] : []));
+    out.push(make('h3', '', head), make('ul', '', ...v.list.map(item))); const more = (k === 'apps' ? 0 : v.count - v.list.length); if (more > 0) out.push(make('p', 'soft', `And ${num(more)} more.`));
+  }
+  if (r.did.searches) out.push(make('p', 'soft', `Searched your files ${r.did.searches === 1 ? 'once' : `${num(r.did.searches)} times`}.`));
+  return [...out, make('h3', '', 'Tokens'), bar(r), parts(r)];
+}
+function drawLog() {
+  const d = logged, out = []; let day = '';
+  $('logNote').textContent = d.turnedOff ? 'The breakdown is off for every session. Turn it on in Settings to see the log.' : `Every run on this computer, newest first. Open one to see what was done.${d.hidden ? ` ${many(d.hidden, 'session')} with the breakdown turned off ${d.hidden === 1 ? 'isn’t' : 'aren’t'} listed.` : ''}`;
+  for (const r of d.list) {
+    const on = dateOf(r.at); if (on !== day) { day = on; out.push(make('h2', 'log-day', on === dateOf(Date.now()) ? `Today, ${on}` : on)); }
+    const where = [clockOf(r.at), r.project].filter(Boolean).join(', ');
+    if (r.kind === 'change') { out.push(make('div', 'line', make('div', '', make('div', '', r.name), make('small', '', `${where}. Changed with Tokens On Trial${r.undone ? `, and undone on ${dateOf(r.undone)}` : ''}.`)), make('span', '', r.saves ? `about ${num(r.saves)} fewer at each start` : ''))); continue; }
+    const box = make('details', 'run', make('summary', '', make('b', '', r.name || 'A message without text'), make('span', 'n', `${num(r.total)} tokens`), make('small', '', `${where}. ${r.working ? 'Still working. ' : ''}${didText(r.did)}.`))), inside = make('div'); box.append(inside);
+    const fill = () => { if (box.open && !inside.firstChild) inside.append(...logDetails(r)); };
+    box.open = logOpen.has(r.id); fill(); box.addEventListener('toggle', () => { if (box.open) logOpen.add(r.id); else logOpen.delete(r.id); fill(); });
+    out.push(box);
+  }
+  $('logList').replaceChildren(...out); $('logMore').hidden = d.list.length >= d.count;
+}
+$('logMore').addEventListener('click', () => press($('logMore'), async () => { logged = await ask('/log?count=' + (logCount += 50)); drawLog(); }));
 
 // Over time
 $('stops').replaceChildren(...SPANS.map((_, i) => { const o = make('option'); o.value = i; return o; }));
@@ -90,7 +128,7 @@ function drawTime() {
   const s = d.stops;
   $('stops1List').replaceChildren(line('Whole conversation paid for again', num(s.resent.times), s.resent.times ? `About ${money(s.resent.cost)} extra (estimated).` : ''), ...(s.resent.reasons.length > 1 ? s.resent.reasons : []).map(r => line(WHY[r.why][0], num(r.times), `${WHY[r.why][1]} About ${money(r.cost)} extra.`)),
     line('Conversation shortened to fit', num(s.shortened)), line('Blank reply, then told to continue', num(s.blank)),
-    ...(s.resent.list.length ? [make('h3', '', 'Each time, newest first'), folded(s.resent.list, 4, r => line(reloadWhy(r), money(r.cost), `${when(r.at)}, in “${r.name}”. ${num(r.tokens)} tokens.`))] : []));
+    ...(s.resent.list.length ? [make('h3', '', 'Each time, newest first'), folded(s.resent.list, 4, r => line(reloadWhy(r), money(r.cost), `${when(r.at)}, in ${quoted(r.name)}. ${num(r.tokens)} tokens.`))] : []));
   $('backList').replaceChildren(...(d.back.length ? [folded(d.back, 5, b => line(b.name, money(b.cost), `${num(b.tokens)} tokens, last used ${when(b.last)}. ${b.saved ? `The saved copy lasts until about ${clockOf(b.saved)}. After that, ${money(b.full)}.` : `A fresh chat here starts at about ${money(b.fresh)}.`}`))] : [make('p', 'soft', 'No conversation here has a known size and price.')]));
   drawFails(d.fails, n.cost);
   $('resultsList').replaceChildren(...(d.results.list.length ? [make('p', '', `${many(d.results.count, 'long result')} cost about ${money(d.results.cost)} in all${n.cost ? `, or ${pct(d.results.cost, n.cost)} of the total` : ''} (estimated).`), folded(sizes(d.results.list.map(r => [r.name, r.cost, r]), ([, , r]) => `${num(r.tokens)} tokens. ${money(r.first)} to add${r.again ? `, then ${money(r.later)} for ${r.again === 1 ? 'one more step' : `${num(r.again)} more steps`}` : ''}.`, money), 5, e => e)] : [make('p', 'soft', 'No result over 1,000 tokens in these days, or their logs are gone.')]));
@@ -98,7 +136,7 @@ function drawTime() {
   $('looksList').replaceChildren(...(k.pictures || k.cost ? [make('p', '', `${k.pictures ? `Claude looked at ${many(k.pictures, 'picture')}, about ${num(k.tokens)} tokens the first time.` : 'Claude used a browser without taking pictures.'} With browser text and every re-read, that cost about ${money(k.cost)}${n.cost ? `, or ${pct(k.cost, n.cost)} of the total` : ''} (estimated).`), ...sizes(k.tools.slice(0, 8).map(x => [x.name, x.pictures])), make('p', 'soft cost', 'Frames that Claude looked at from a video count as pictures.')] : [make('p', 'soft', 'Claude didn’t look at any pictures in these days, or their logs are gone.')]));
   const WHERE = { helper: 'A helper agent', chat: 'A chat of its own', run: 'Part of a longer chat' };
   $('smallList').replaceChildren(...(j.count ? [make('p', '', `${many(j.count, 'small job')} ran on a big model and cost about ${money(j.cost)}. ${j.apart.count ? `${j.apart.count === j.count ? j.count === 1 ? 'It was' : 'All were' : `${num(j.apart.count)} of them ${j.apart.count === 1 ? 'was' : 'were'}`} a helper agent or a chat of its own, where ${modelName(j.smaller)} would have saved at most ${money(j.apart.cost - j.apart.cheap)}.` : 'All were part of longer chats, where a switch pays for the whole conversation again, so it may save nothing.'}`),
-    folded(j.list, 5, x => line(`“${x.name}”`, money(x.cost), `${WHERE[x.kind]}, on ${modelName(x.model)}. ${[x.looks ? `Looked things up ${x.looks === 1 ? 'once' : `${num(x.looks)} times`}` : '', x.changes ? `${x.looks ? 'made' : 'Made'} ${many(x.changes, 'edit')}` : ''].filter(Boolean).join(' and ')}. About ${money(x.cheap)} on ${modelName(j.smaller)}.`)),
+    folded(j.list, 5, x => line(quoted(x.name), money(x.cost), `${WHERE[x.kind]}, on ${modelName(x.model)}. ${[x.looks ? `Looked things up ${x.looks === 1 ? 'once' : `${num(x.looks)} times`}` : '', x.changes ? `${x.looks ? 'made' : 'Made'} ${many(x.changes, 'edit')}` : ''].filter(Boolean).join(' and ')}. About ${money(x.cheap)} on ${modelName(j.smaller)}.`)),
     make('p', 'soft cost', `To change it, type /model at the start of a new chat, or ask Claude to use ${modelName(j.smaller).split(' ')[0]} for helper agents that only search. If it happens often, the Trim tab offers a rule for it.`)] : [make('p', 'soft', 'No clear case in these days.')]));
   $('filesList').replaceChildren(...(d.files.length ? [...sizes(d.files.map(f => [f.path, f.tokens, f.times, f.most]), f => `Read ${f[2] === 1 ? 'once' : `${num(f[2])} times`}${f[2] > 1 ? `, up to ${num(f[3])} tokens at a time` : ''}`)] : [make('p', 'soft', 'Claude didn’t open any files in these days, or their logs are gone.')]));
   drawDays(d.byDay);
@@ -118,7 +156,7 @@ function drawFails(f, whole) {
   $('failsList').replaceChildren(...(h.count ? [
     make('p', '', `Claude sent out ${many(h.sent, 'helper agent')}, and ${how} before finishing. ${h.tokens ? `That used ${num(h.tokens)} tokens, or about ${money(h.cost)}${whole && h.cost ? `, ${pct(h.cost, whole)} of the total` : ''}.` : 'That used no tokens.'}`),
     ...(h.weighted ? [make('p', '', `By price, those tokens were worth ${num(h.weighted)} new ones. That’s the weighted count.`)] : []),
-    folded(h.list, 5, x => line(x.name, x.cost === null ? 'price unknown' : x.tokens ? money(x.cost) : 'no cost', `From “${x.chat}”, ${when(x.at)}. ${x.why} ${x.tokens ? `${num(x.tokens)} tokens. ${weighted(x)}` : 'It hadn’t done any work yet.'}${x.again ? ` Claude sent the same job out again${x.again.times > 1 ? ` ${num(x.again.times)} times` : ''} for ${money(x.again.cost)}${x.again.worked ? ', and it finished' : ', and that didn’t finish either'}.` : ''}`)),
+    folded(h.list, 5, x => line(x.name, x.cost === null ? 'price unknown' : x.tokens ? money(x.cost) : 'no cost', `From ${quoted(x.chat)}, ${when(x.at)}. ${x.why} ${x.tokens ? `${num(x.tokens)} tokens. ${weighted(x)}` : 'It hadn’t done any work yet.'}${x.again ? ` Claude sent the same job out again${x.again.times > 1 ? ` ${num(x.again.times)} times` : ''} for ${money(x.again.cost)}${x.again.worked ? ', and it finished' : ', and that didn’t finish either'}.` : ''}`)),
     ...(kinds.length ? [make('details', '', make('summary', '', 'How the weighted count works'), make('p', 'soft', 'Not every token costs the same, so a raw count can look worse or better than it was. The weighted count asks how many new tokens would have cost as much, on the same model.'), ...kinds.map(([k, name, note]) => line(name, num(h.kinds[k].weighted), `${num(h.kinds[k].tokens)} tokens. ${note}`)))] : []),
   ] : [make('p', 'soft', h.sent ? `Claude sent out ${many(h.sent, 'helper agent')} in these days, and none of them failed.` : 'No helper agents ran in these days, or their logs are gone.')]),
   ...(h.resumed ? [make('p', 'soft', `${many(h.resumed, 'helper agent')} had a problem but went on afterwards, so nothing was lost.`)] : []),

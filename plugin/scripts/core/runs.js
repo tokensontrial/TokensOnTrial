@@ -65,7 +65,7 @@ function sessionsOf(projects) {
   const out = [];
   for (const p of projects) for (const s of p.sessions) {
     if (s.helper || !s.steps.length) continue;
-    const first = s.runs.find(r => r.text);
+    const first = s.runs.find(r => r.text && !/^(?:A picture|A file|\d+ (?:pictures|files)|Started by the Claude app|You stopped Claude|A background task reported back)$/.test(r.text)) || s.runs.find(r => r.text);
     out.push({ id: nameOf(s.file), name: first ? first.text : 'Untitled session', project: p, session: s, last: s.steps[s.steps.length - 1].at });
   }
   return out.sort((a, b) => b.last - a.last);

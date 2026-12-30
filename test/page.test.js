@@ -107,6 +107,16 @@ test('a session the Claude app started shows the person’s words, or a plain la
   assert.equal(await said('<system-note>Thread state.</system-note>\n<coordinator-relay><relay from="coordinator"><cited author="user">Please fix the header.</cited><note>Extra words.</note></relay></coordinator-relay>'), 'Please fix the header.');
   assert.equal(await said('<system-note>Thread state.</system-note>\n<relay from="thread" session="s"><note>All tests pass now.</note></relay>'), 'A note from another chat: All tests pass now.');
   assert.equal(await said(wake('<reaction emoji="eyes"/>')), 'Started by the Claude app');
+  // An attachment is written as the place it was saved, before or inside the markup.
+  const up = '@"C:\\Users\\dana\\.claude\\uploads\\7812-e2\\32b2-image.png" ';
+  assert.equal(await said(up + wake(msg('trigger="true" from="human" trust="principal"', 'why is this here'))), 'why is this here');
+  assert.equal(await said(up + 'look at this'), 'look at this'); assert.equal(await said(up), 'A picture'); assert.equal(await said(up + up), '2 pictures');
+  assert.equal(await said('@/home/dana/.claude/uploads/7812/notes.pdf'), 'A file'); assert.equal(await said([{ type: 'image', source: {} }]), 'A picture');
+  assert.equal(await said(wake(msg('trigger="true" from="human"', 'fix it\n&lt;untrusted-uploads nonce="a"&gt;image.png&lt;/untrusted-uploads&gt;'))), 'fix it');
+  assert.equal(await said(up + '<wake reason="mention" current-time=""><project id="" type=""><message trigger="true" from="human" has-attachments="1">what is this<attachment kind="file" name="image.png" id="f"></attachment></message></project></wake>'), 'what is this');
+  assert.equal(await said('<project_claude_message session="s" thread_id="t"><relay from="coordinator" session="s">The messages below<cited id="1" author="user" name="Dana" at="" where="">older</cited><cited id="2" author="coordinator">hm</cited><cited id="3" author="user" name="Dana">newest</cited><note>n</note></relay></project_claude_message>'), 'newest');
+  assert.equal(await said('<task-notification><task-id>a</task-id><status>completed</status></task-notification>'), 'A background task reported back'); assert.equal(await said('[Request interrupted by user for tool use]'), 'You stopped Claude');
+  assert.equal(await said('@src/uploads/list.js needs a test'), '@src/uploads/list.js needs a test'); assert.equal(await said('<wake reason="mention" cut off here'), 'Started by the Claude app');
   assert.equal(await said('Why does <wake> show up in my page?'), 'Why does <wake> show up in my page?'); assert.equal(await said('<div>Fix this markup</div>'), '<div>Fix this markup</div>');
 });
 test('after an update, opening the page replaces the older one that is still running', async () => {

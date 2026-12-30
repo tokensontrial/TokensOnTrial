@@ -21,6 +21,7 @@ header .tools { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: cen
 .run summary b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .run summary .bar { grid-column: 1 / -1; }
 .run > div { padding: 0 0 18px; }
+#p-log h1 { margin-bottom: 8px; } .log-day { font-size: 17px; margin: 30px 0 4px; } #p-log .run summary small { grid-column: 1 / -1; } #p-log .run h3 { font-size: 15px; margin: 14px 0 4px; } #p-log .run ul { margin: 0; padding-left: 20px; } #p-log .run li { overflow-wrap: anywhere; margin: 3px 0; } #p-log .run .bar { margin-top: 8px; } #logMore { margin-top: 18px; }
 .wide { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; margin-bottom: 16px; }
 th, td { text-align: right; padding: 7px 0 7px 16px; border-top: 1px solid var(--line); white-space: nowrap; }

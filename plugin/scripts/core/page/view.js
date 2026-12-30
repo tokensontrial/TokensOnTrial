@@ -28,7 +28,10 @@ const when = t => {
   return dateOf(t) === dateOf(Date.now()) ? `today at ${clockOf(t)}` : `${inZone(t, { month: 'short', day: 'numeric' })} at ${clockOf(t)}`;
 };
 const used = r => PARTS.filter(([k]) => r[k] > 0);
-const titleOf = r => r.text ? `“${r.text}”` : '(message without text)';
+// Words the page chose itself, for a message that had none, aren't put in quotes.
+const OURS = /^(?:A picture|A file|\d+ (?:pictures|files)|Started by the Claude app|You stopped Claude|A background task reported back|A note from another chat: [\s\S]*)$/;
+const quoted = t => OURS.test(t) ? t : `“${t}”`;
+const titleOf = r => r.text ? quoted(r.text) : 'A message without text';
 
 function bar(r, thin) {
   const b = make('div', thin ? 'bar thin' : 'bar'); b.setAttribute('aria-hidden', 'true');

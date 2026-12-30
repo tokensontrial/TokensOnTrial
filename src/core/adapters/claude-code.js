@@ -71,14 +71,20 @@ function openingPiece(a) {
 
 // The Claude app's projects wrap each message in their own markup. This finds
 // the person's words in it. Null when the message isn't wrapped that way.
-const APP = /^\s*(?:<(system-note|system-reminder|session-context|project-memory)\b[^>]*>[\s\S]*?<\/\1>\s*)*<(?:wake|coordinator-relay|relay)\s*(?:\s[^>]*)?>/;
+const APP = /^\s*(?:<(system-note|system-reminder|session-context|project-memory)\b[^>]*>[\s\S]*?<\/\1>\s*)*<(?:wake|coordinator-relay|relay|project_claude_message)\s*(?:\s[^>]*)?>/;
 const unescape = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 function fromApp(t) {
   if (!APP.test(t)) return null;
   const all = [...t.matchAll(/<message\b([^>]*)>([\s\S]*?)<\/message>/g)].filter(m => /from="human"/.test(m[1])), said = all.find(m => /trigger="true"/.test(m[1])) || all[all.length - 1];
-  const cited = /<cited author="user"[^>]*>([\s\S]*?)<\/cited>/.exec(t), note = /<note>([\s\S]*?)<\/note>/.exec(t);
+  const cited = [...t.matchAll(/<cited\b[^>]*\bauthor="user"[^>]*>([\s\S]*?)<\/cited>/g)].pop(), note = /<note>([\s\S]*?)<\/note>/.exec(t);
   return said ? unescape(said[2]) : cited ? unescape(cited[1]) : note ? 'A note from another chat: ' + unescape(note[1]).trim() : 'Started by the Claude app';
 }
+
+// An attached file is written into the message as the place it was saved, under
+// a name the person has never seen. This takes those out and counts them.
+const UPLOAD = /@"[^"\n]*[\\/](?:\.claude|user-data)[\\/]uploads[\\/][^"\n]*"|@[^\s"]*[\\/](?:\.claude|user-data)[\\/]uploads[\\/]\S+/g;
+function uploadsIn(t) { let pictures = 0, files = 0; const rest = t.replace(UPLOAD, m => { if (/\.(png|jpe?g|gif|webp|heic|bmp|svg)"?$/i.test(m)) pictures++; else files++; return ' '; }).replace(/<attachment\b[^>]*>(?:<\/attachment>)?/g, ' '); return { rest, pictures, files }; }
+const WRAPPED = /<(ci-monitor-event|system-note|system-reminder|session-context|project-memory|untrusted-uploads)\b[^>]*>[\s\S]*?<\/\1>/g, LEFT = /^\s*<\/?(?:ci-monitor-event|project_claude_message|system-note|system-reminder|session-context|project-memory|untrusted-uploads|wake|relay|coordinator-relay|cross-session-message|remote-control-[a-z-]+)\b/;
 
 // The words of a message the person sent, without what Claude Code wraps
 // around them. Null for anything else that the log files under "user".
@@ -86,9 +92,15 @@ function wordsOf(r) {
   if (r.type !== 'user' || r.isMeta || r.isCompactSummary || !r.message) return null;
   const c = r.message.content;
   if (Array.isArray(c) && c.some(x => x && x.type === 'tool_result')) return null;
-  const t = typeof c === 'string' ? c : text(Array.isArray(c) ? c.map(x => x && x.type === 'text' ? x.text : '') : ''), cmd = /<command-name>\/?([^<\s]+)<\/command-name>/.exec(t);
+  const sent = uploadsIn(typeof c === 'string' ? c : text(Array.isArray(c) ? c.map(x => x && x.type === 'text' ? x.text : '') : '')), t = sent.rest, cmd = /<command-name>\/?([^<\s]+)<\/command-name>/.exec(t);
   const args = cmd && /<command-args>([^<]*)<\/command-args>/.exec(t);
-  const app = fromApp(t); return (app !== null ? app : cmd ? `/${cmd[1]} ${args ? args[1] : ''}` : t.replace(/<(system-reminder|local-command-[a-z]+|ide_[a-z_]+|task-notification)>[\s\S]*?<\/\1>/g, ' ').replace(/<\/?pasted_content\b[^>]*>/g, ' ')).trim();
+  const app = fromApp(t), said = (app !== null ? app : cmd ? `/${cmd[1]} ${args ? args[1] : ''}` : t.replace(/<(system-reminder|local-command-[a-z]+|ide_[a-z_]+|task-notification)>[\s\S]*?<\/\1>/g, ' ').replace(/<\/?pasted_content\b[^>]*>/g, ' ')), own = uploadsIn(said.replace(WRAPPED, ' '));
+  if (/^\s*\[Request interrupted by user[^\]]*\]\s*$/.test(t)) return 'You stopped Claude';
+  // Markup that isn't known in full says nothing to the person, so it's never shown.
+  if (own.rest.trim()) return LEFT.test(own.rest) ? 'Started by the Claude app' : own.rest.trim();
+  const pictures = Math.max(sent.pictures + own.pictures, Array.isArray(c) ? c.filter(x => x && x.type === 'image').length : 0), files = sent.files + own.files;
+  if (!pictures && !files) return /<task-notification>/.test(t) ? 'A background task reported back' : /<ci-monitor-event\b/.test(t) ? 'Started by the Claude app' : '';
+  return pictures ? pictures === 1 ? 'A picture' : `${pictures} pictures` : files === 1 ? 'A file' : `${files} files`;
 }
 // The first of them, so a run can be recognised.
 function asked(r) {
@@ -120,6 +132,8 @@ function whatOf(input) {
   const v = input && ['file_path', 'description', 'command', 'pattern', 'url', 'query', 'prompt'].map(k => input[k]).find(x => typeof x === 'string' && x.trim());
   const t = v ? v.replace(/\s+/g, ' ').trim() : ''; return t.length > 90 ? [...t].slice(0, 89).join('') + '…' : t;
 }
+
+const fileOf = input => { const f = input && (input.file_path || input.notebook_path); return typeof f === 'string' ? f : null; };
 
 // Whether a tool call only looks at something, makes an edit, or does more.
 const LOOKS = new Set(['Read', 'Grep', 'Glob', 'LS', 'NotebookRead', 'ToolSearch']), CHANGES = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
@@ -184,7 +198,7 @@ async function readLog(file) {
     // Helpers sent out and how they ended, requests sent again, and times it gave up.
     sent: [], ends: {}, retries: [], gaveUp: [], agent: null, callId: null };
   if (log.helper) try { log.callId = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, '.meta.json'), 'utf8')).toolUseId || null; } catch { /* older versions don't write one */ }
-  const steps = new Map(), uses = new Set(), did = new Map(), called = new Map(), counted = new Set();
+  const steps = new Map(), uses = new Set(), did = new Map(), called = new Map(), counted = new Set(), bad = new Set();
   // What the conversation holds so far, by kind. Every step sends all of it again.
   let model = '', opener = { chars: 0, pictures: 0 }, mix = {}, shortened = false, got = [], waiting = []; const jobs = new Map();
   const hold = (kind, n) => { if (n > 0) mix = { ...mix, [kind]: (mix[kind] || 0) + n }; };
@@ -220,7 +234,7 @@ async function readLog(file) {
       if (!steps.size) { const o = openerOf(r, log.runs); opener = { chars: opener.chars + o.chars, pictures: opener.pictures + o.pictures }; }
       const results = Array.isArray(m.content) ? m.content.filter(c => c && c.type === 'tool_result' && !counted.has(c.tool_use_id)) : [];
       for (const c of results) {
-        const use = called.get(c.tool_use_id), n = weigh(c.content, model); counted.add(c.tool_use_id);
+        const use = called.get(c.tool_use_id), n = weigh(c.content, model); counted.add(c.tool_use_id); if (c.is_error) bad.add(c.tool_use_id);
         hold(Array.isArray(c.content) && c.content.some(x => x && x.type === 'image') ? 'browser' : use ? kindOf(use.name) : 'code', n);
         const pictures = Array.isArray(c.content) ? c.content.filter(x => x && x.type === 'image').length : 0;
         if (n >= 1) got.push({ tool: use ? use.name : '', what: use ? use.what : '', tokens: Math.round(n), pictures });
@@ -239,7 +253,7 @@ async function readLog(file) {
       if (c && c.type === 'tool_use' && c.name === 'Skill' && c.input) log.skills.push(String(c.input.skill || c.input.command || '').replace(/^\//, ''));
     const made = [];
     for (const c of Array.isArray(m.content) ? m.content : []) {
-      if (c && c.type === 'tool_use') { made.push([c.id, { name: c.name, job: jobOf(String(c.name), c.input) }]); called.set(c.id, { name: String(c.name), what: whatOf(c.input), file: c.name === 'Read' && c.input && typeof c.input.file_path === 'string' ? c.input.file_path : null }); }
+      if (c && c.type === 'tool_use') { made.push([c.id, { id: c.id, name: String(c.name), job: jobOf(String(c.name), c.input), what: whatOf(c.input), file: fileOf(c.input), skill: c.name === 'Skill' && c.input ? String(c.input.skill || c.input.command || '') : undefined }]); called.set(c.id, { name: String(c.name), what: whatOf(c.input), file: c.name === 'Read' && c.input && typeof c.input.file_path === 'string' ? c.input.file_path : null }); }
       if (c && c.type === 'tool_use' && /^(Agent|Task)$/.test(c.name) && !jobs.has(c.id)) { const i = c.input || {}; jobs.set(c.id, { id: c.id, sentAt: Date.parse(r.timestamp) || 0, at: Date.parse(r.timestamp) || 0, what: whatOf(i), prompt: text(i.prompt).trim(), failed: null, agent: null }); log.sent.push(jobs.get(c.id)); }
       if (!c || c.type !== 'tool_use' || uses.has(c.id)) continue;
       const reads = RESOURCES.has(c.name) && c.input && typeof c.input.server === 'string' && c.input.server;
@@ -265,7 +279,7 @@ async function readLog(file) {
     note(k);
   }
   log.steps = [...steps.values()]; log.shared = replies.shared; log.calls = callsOf(log.mcp);
-  for (const s of log.steps) { const all = [...(did.get(s.id) || new Map()).values()]; s.tools = all.map(d => d.name); s.jobs = { look: 0, edit: 0, other: 0 }; for (const d of all) s.jobs[d.job]++; }
+  for (const s of log.steps) { const all = [...(did.get(s.id) || new Map()).values()]; s.tools = all.map(d => d.name); s.did = all.map(({ id, job, ...d }) => ({ ...d, failed: bad.has(id) })); s.jobs = { look: 0, edit: 0, other: 0 }; for (const d of all) s.jobs[d.job]++; }
   const life = link(log.steps, log.runs);
   const said = log.steps.length ? md.estimate(opener.chars, 'prose', log.steps[0].model) + opener.pictures * PICTURE : 0; log.opener = said < WORTH ? 0 : said;
   log.changed = st.mtimeMs; log.life = life; log.cut = shortened;

@@ -17,6 +17,7 @@
 </header>
 <nav role="tablist" aria-label="Sections">
   <button type="button" role="tab" id="tab-last" aria-controls="p-last" aria-selected="true">Last run</button>
+  <button type="button" role="tab" id="tab-log" aria-controls="p-log" aria-selected="false">Log</button>
   <button type="button" role="tab" id="tab-time" aria-controls="p-time" aria-selected="false">Over time</button>
   <button type="button" role="tab" id="tab-trim" aria-controls="p-trim" aria-selected="false">Trim</button>
   <button type="button" role="tab" id="tab-tools" aria-controls="p-tools" aria-selected="false">Tools</button>
@@ -37,6 +38,12 @@
     <p>Only sessions on this computer are here. Opening this page takes one short run in Claude Code, which stays in the list but isn’t shown as your last run. After that the page uses no Claude tokens and sends nothing anywhere, with two exceptions that you control. Asking Claude to look for trims sends your instruction files to Claude, as every session does. A page on your own site gets numbers and times only.</p>
     <p>Trim sizes are estimated from the length of the text. Claude Code limits how much room the skill list gets. When yours is over that limit, the Trim tab says so and promises no saving for hiding a skill.</p>
   </details>
+</div>
+<div id="p-log" role="tabpanel" aria-labelledby="tab-log" hidden>
+  <h1>What Claude did</h1>
+  <p class="soft" id="logNote"></p>
+  <div id="logList"></div>
+  <button id="logMore" type="button" class="quiet" hidden>Show more</button>
 </div>
 <div id="p-time" role="tabpanel" aria-labelledby="tab-time" hidden>
   <p class="soft" id="timeFor"></p>
