@@ -16,17 +16,37 @@ const open = new Set();
 // Tokens of the last minutes or hours, up to now. The slider itself is never
 // redrawn, so it can be dragged while the numbers change.
 const BACK = [['5 minutes', '5 min'], ['10 minutes', '10 min'], ['20 minutes', '20 min'], ['30 minutes', '30 min'], ['hour', '1 hr'], ['2 hours', '2 hr'], ['6 hours', '6 hr'], ['day', '1 day']];
+let movesShown = 5, checked = 0;
 function drawRecent() {
-  const l = data && !onlineNow() && data.recent; $('recent').hidden = !l; if (!l) return;
-  const i = Number($('recentSpan').value), r = l[i], where = picked ? 'in this session' : place ? `in ${data.session.project}` : 'by Claude Code on this computer', off = data.recentHidden;
+  const d = data && !onlineNow() && data.recent; $('recent').hidden = !d; if (!d) return;
+  const i = Number($('recentSpan').value), r = d.windows[i], where = picked ? 'in this session' : place ? `in ${data.session.project}` : 'by Claude Code on this computer', off = data.recentHidden;
   $('recentSpan').setAttribute('aria-valuetext', `Last ${BACK[i][0]}`);
   $('recentHead').textContent = `${num(r.total)} tokens in the last ${BACK[i][0]}`;
-  $('recentNote').textContent = (r.total ? `Used ${where}${picked ? '' : `, in ${many(r.sessions, 'session')}`}. The newest step was ${when(r.last)}.` : `Nothing was used ${where} in that time.`) + (off ? ` ${many(off, 'session')} with the breakdown off ${off === 1 ? 'isn’t' : 'aren’t'} counted.` : '');
+  $('recentNote').textContent = (r.total ? `Used ${where}${picked ? '' : `, in ${many(r.sessions, 'session')}`}.` : `Nothing was used ${where} in that time.`) + (off ? ` ${many(off, 'session')} with the breakdown off ${off === 1 ? 'isn’t' : 'aren’t'} counted.` : '');
   $('recentBar').replaceChildren(...(r.total ? [bar(r, true)] : [])); $('recentMore').hidden = !r.total; $('recentParts').replaceChildren(...(r.total ? [parts({ ...r, cost: null })] : []));
+  drawMoves(d, r, i); drawFresh();
 }
+// The newest steps inside the time picked. Each row is what one step added.
+function drawMoves(d, r, i) {
+  const from = Date.now() - [5, 10, 20, 30, 60, 120, 360, 1440][i] * 6e4, all = r.steps + r.helperSteps, l = d.steps.filter(x => x.at > from), again = d.steps.length && r.total ? r.startup + r.reread : 0, own = r.total - r.helpers;
+  for (const id of ['movesHead', 'movesNote', 'moves']) $(id).hidden = !l.length; $('movesMore').hidden = l.length <= movesShown;
+  if (!l.length) return $('moves').replaceChildren();
+  $('movesNote').textContent = `${many(all, 'step')}, newest first. ${again > own / 2 ? `Each step sends the whole conversation again, so ${pct(again, own)} of these tokens is text Claude had already been sent.` : 'The number goes up each time Claude finishes a step.'}`;
+  $('moves').replaceChildren(...l.slice(0, movesShown).map(x => make('div', 'move', make('span', 'soft', inZone(x.at, { hour: 'numeric', minute: '2-digit', second: '2-digit' })), make('span', '', `${x.helper ? 'A helper agent: ' : ''}${x.did}`), make('span', 'n', `+${num(x.total)}`),
+    make('small', '', `${num(x.again)} sent again, ${num(x.fresh)} new, ${num(x.output)} written${picked ? '' : `. ${place ? '' : x.project + ', '}${quoted(x.name)}`}`))),
+    ...(movesShown >= l.length && all > l.length ? [make('p', 'soft', `And ${num(all - l.length)} earlier steps. The Log tab has every run.`)] : []));
+}
+// How old the numbers are. It counts up by itself between two checks.
+function drawFresh() {
+  const d = data && data.recent; if (!d || !checked) return;
+  const s = Math.max(0, Math.round((Date.now() - checked) / 1000));
+  $('fresh').textContent = `Checked ${s < 2 ? 'just now' : s < 90 ? `${s} seconds ago` : when(checked)}. ${d.newest ? `The newest step finished ${dateOf(d.newest) === dateOf(Date.now()) ? 'at' : `on ${dateOf(d.newest)} at`} ${inZone(d.newest, { hour: 'numeric', minute: '2-digit', second: '2-digit' })}.` : ''}${d.working ? ' Claude is working on the next one, which counts when it finishes.' : ''}`;
+}
+$('movesMore').addEventListener('click', () => { movesShown += 20; drawRecent(); });
+setInterval(drawFresh, 1000);
 $('recentTicks').replaceChildren(...BACK.map(b => make('span', '', b[1])));
 if (/^[0-7]$/.test(store.get('back') || '')) $('recentSpan').value = store.get('back');
-$('recentSpan').addEventListener('input', () => { store.set('back', $('recentSpan').value); drawRecent(); });
+$('recentSpan').addEventListener('input', () => { store.set('back', $('recentSpan').value); movesShown = 5; drawRecent(); });
 
 function draw(d) {
   const s = d.session, runs = s && s.runs, r = runs && runs[0], last = $('last');
@@ -69,7 +89,7 @@ function drawOnline(all) {
   $('online').hidden = !all.length;
   $('online').replaceChildren(...all.flatMap(p => {
     const each = make('details', '', make('summary', '', 'Each task'), make('div', 'inner', ...p.list.map(t => row(t.name, t.tokens)))); each.open = tasksOpen; each.addEventListener('toggle', () => { tasksOpen = each.open; });
-    return [make('h2', '', `Online: ${p.name}`), make('p', 'soft', `Tokens this project’s chats used in the Claude app, looked up ${when(p.at)}. These don’t update by themselves, and they aren’t in the total above.`),
+    return [make('h2', '', `Online: ${p.name}`), make('p', 'soft', `Tokens this project’s chats used in the Claude app, looked up ${when(p.at)}. These aren’t live: they change only when Claude looks them up again, and they aren’t in the total above.`),
       make('div', 'sum', row('Project chat', p.chat), row('Tasks', p.tasks, many(p.list.length, 'task')), row('Online total', p.total)), ...(p.list.length ? [each] : [])];
   }));
 }
@@ -94,7 +114,7 @@ function drawChosen(p, d) {
   const t = p.list.find(x => x.id === picked), n = !picked ? p.total : t ? t.tokens : p.chat, each = make('details', '', make('summary', '', 'Each task'), make('div', 'inner', ...p.list.map(x => row(x.name, x.tokens))));
   each.open = tasksOpen; each.addEventListener('toggle', () => { tasksOpen = each.open; });
   $('last').replaceChildren(make('h1', '', `${!picked ? 'This online project' : t ? 'This task' : 'The project chat'} used ${num(n)} tokens`), make('p', 'soft asked', `${t ? `“${t.name}”` : p.name}, looked up ${when(p.at)}`),
-    make('p', 'soft', 'This is the total since it started, up to when it was looked up. It doesn’t update by itself. The page has no single runs, steps or times for online chats, so the slider for the last minutes and hours can’t show them.'),
+    make('p', 'soft', 'This is the total since it started, up to when it was looked up. It isn’t live: it changes only when Claude looks it up again. The page has no single runs, steps or times for online chats, so the slider for the last minutes and hours can’t show them.'),
     make('div', 'sum', ...(picked ? [row(t ? 'This task' : 'Project chat', n), row(`Everything else in ${p.name}`, p.total - n)] : [row('Project chat', p.chat), row('Tasks', p.tasks, many(p.list.length, 'task'))]), row('Online total', p.total)), ...(!picked && p.list.length ? [each] : []));
   for (const id of ['online', 'steps', 'earlier', 'how']) $(id).hidden = true; stepsFor = { at: '' };
   $('switches').hidden = !d.session; showTab(tab);
@@ -138,7 +158,7 @@ async function refresh(force) {
     // It waits while something is ticked, typed, sorted or being reviewed.
     build = build || d.build; const at = document.activeElement, midway = wants.size || sorting || $('dialog').open || (at && at.matches('main select, input:not([type=checkbox], #recentSpan)'));
     if (d.build !== build && !midway) { location.reload(); return; }
-    data = d; problem(''); if ((d.zone || undefined) !== ZONE) { ZONE = d.zone || undefined; fresh = {}; if (trims) drawTrims(); } follow();
+    data = d; checked = Date.now(); drawFresh(); problem(''); if ((d.zone || undefined) !== ZONE) { ZONE = d.zone || undefined; fresh = {}; if (trims) drawTrims(); } follow();
     // Redrawing only on a change keeps the keyboard focus where it is.
     if (force || text !== shown) { shown = text; const at = document.activeElement, n = at && at.closest && at.closest('.run') ? [...$('runs').children].indexOf(at.closest('.run')) : -1; draw(d); if (n >= 0 && $('runs').children[n]) $('runs').children[n].querySelector('summary').focus(); }
   } catch (e) { problem(e.message); }

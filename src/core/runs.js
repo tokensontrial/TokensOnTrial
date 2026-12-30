@@ -20,6 +20,9 @@ function stepsOf(s, at) {
     return { at: x.at, model: x.model, did: Object.entries(tools).map(([t, n]) => n > 1 ? `${t} (${n})` : t), newInput: k.newInput, output: k.output, total: k.startup + k.reread + k.newInput + k.output }; });
 }
 
+// Claude is still at it when its newest step ended by using a tool, not long ago.
+const isWorking = (s, now = Date.now()) => { const x = s.steps[s.steps.length - 1]; return !!x && x.stop === 'tool_use' && now - Math.max(x.at, s.changed || 0) < 6e5; };
+
 const nameOf = f => f.split(/[\\/]/).pop().replace(/\.jsonl$/, '');
 const parentOf = f => { const m = /([^\\/]+)[\\/]subagents[\\/]/.exec(f); return m && m[1]; };
 
@@ -48,10 +51,9 @@ function runsOf(s, helpers = [], now = Date.now()) {
       if (c) r.cost += c.total; else r.priced = false;
     }
   }
-  const last = s.steps[s.steps.length - 1];
   return list.map((r, i) => ({ at: r.at, end: r.end, text: r.text, steps: r.steps, helperCount: r.helperCount, ...Object.fromEntries(PARTS.map(p => [p, r[p]])),
     total: PARTS.reduce((n, p) => n + r[p], 0), cost: r.priced ? +r.cost.toFixed(4) : null,
-    working: i === list.length - 1 && last.stop === 'tool_use' && now - Math.max(last.at, s.changed || 0) < 6e5 }));
+    working: i === list.length - 1 && isWorking(s, now) }));
 }
 
 // The run to show first: the newest one that isn't a command of this plugin, as
@@ -77,4 +79,4 @@ function sessionsOf(projects) {
 }
 const helpersOf = (projects, id) => projects.flatMap(p => p.sessions).filter(s => s.helper && parentOf(s.file) === id);
 
-module.exports = { label, split, runsOf, lead, latest, isReal, stepsOf, sessionsOf, helpersOf, nameOf, parentOf, PARTS };
+module.exports = { label, split, runsOf, lead, latest, isReal, isWorking, stepsOf, sessionsOf, helpersOf, nameOf, parentOf, PARTS };

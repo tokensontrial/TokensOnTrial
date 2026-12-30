@@ -45,7 +45,10 @@ th:first-child, td:first-child { text-align: left; padding-left: 0; }
 #loads:has(+ #past[hidden]) { margin-bottom: 44px; }
 .inner h3 { font-size: 16px; margin: 16px 0 6px; }
 .range { margin-bottom: 32px; }
-#recent { border-bottom: 1px solid var(--line); padding-bottom: 8px; } #recent .range { margin: 16px 0 8px; } #recentHead { font-size: 28px; margin: 0 0 4px; font-variant-numeric: tabular-nums; }
+#recent { border-bottom: 1px solid var(--line); padding-bottom: 8px; } #recent .range { margin: 16px 0 8px; } .fresh { font-size: 14px; margin: 4px 0 0; } .fresh::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #2a9d8f; margin-right: 8px; }
+#movesHead { font-size: 18px; margin: 24px 0 4px; } #moves { margin: 10px 0 12px; } #movesMore { margin-bottom: 12px; }
+.move { display: grid; grid-template-columns: 11ch minmax(0, 1fr) auto; gap: 0 12px; padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; } .move small { grid-column: 2; } .move .n { font-weight: 600; }
+#recentHead { font-size: 28px; margin: 0 0 4px; font-variant-numeric: tabular-nums; }
 .ticks { display: flex; justify-content: space-between; margin: 0 13px 14px; } .ticks span { width: 0; display: flex; justify-content: center; white-space: nowrap; font-size: 14px; }
 .dates { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; } .dates strong { margin-left: auto; }
 .option { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); } .option small { grid-column: 1; } .option button, .option .soft { grid-column: 2; grid-row: 1; } .option:has(small) button, .option:has(small) .soft { grid-row: 1 / span 2; }

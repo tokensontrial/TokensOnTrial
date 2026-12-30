@@ -31,11 +31,16 @@
   <section id="recent" hidden>
     <h2 id="recentHead" aria-live="polite"></h2>
     <p class="soft" id="recentNote"></p>
+    <p class="fresh" id="fresh"></p>
     <div class="range">
       <input type="range" id="recentSpan" min="0" max="7" step="1" value="4" aria-label="How far back to count">
       <div class="ticks" id="recentTicks" aria-hidden="true"></div>
     </div>
     <div id="recentBar"></div>
+    <h3 id="movesHead">What added to it</h3>
+    <p class="soft" id="movesNote"></p>
+    <div id="moves"></div>
+    <button id="movesMore" type="button" class="quiet">Show more steps</button>
     <details id="recentMore"><summary>What it went to</summary><div class="inner" id="recentParts"></div></details>
   </section>
   <section id="last" aria-live="polite"></section>

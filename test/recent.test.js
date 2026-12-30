@@ -14,13 +14,16 @@ test('the slider counts each step at the time it happened, for the project and s
   const core = new Core({ dir, historyDir: path.join(base, 'tot', 'history') }), daily = new Daily(path.join(base, 'tot')); await core.load();
   const by = l => Object.fromEntries(l.map(w => [w.minutes, w.total])), all = page.report({ core, daily }, '');
   assert.deepEqual(WINDOWS, [5, 10, 20, 30, 60, 120, 360, 1440]);
-  assert.deepEqual(by(all.recent), { 5: 6600, 10: 8700, 20: 14800, 30: 19900, 60: 19900, 120: 27000, 360: 27000, 1440: 27000 });
-  const w = all.recent[1]; assert.deepEqual([w.sessions, w.steps, w.helperCount, w.helpers], [1, 1, 1, 2100]); assert.equal(all.recent[5].sessions, 2);
-  for (const r of all.recent) assert.equal(r.startup + r.reread + r.newInput + r.output + r.helpers, r.total);
+  assert.deepEqual(by(all.recent.windows), { 5: 6600, 10: 8700, 20: 14800, 30: 19900, 60: 19900, 120: 27000, 360: 27000, 1440: 27000 });
+  const w = all.recent.windows[1]; assert.deepEqual([w.sessions, w.steps, w.helperCount, w.helpers], [1, 1, 1, 2100]); assert.equal(all.recent.windows[5].sessions, 2);
+  for (const r of all.recent.windows) assert.equal(r.startup + r.reread + r.newInput + r.output + r.helpers, r.total);
+  // Each row is what one step added, and the rows make up the total.
+  const l = all.recent.steps; assert.deepEqual(l.map(x => x.total), [6600, 2100, 6100, 5100, 7100]); assert.equal(l.reduce((n, x) => n + x.total, 0), all.recent.windows[7].total); assert.equal(l[1].helper, true);
+  for (const x of l) assert.equal(x.again + x.fresh + x.output, x.total); assert.equal(l[0].did, 'Answered'); assert.equal(all.recent.newest, l[0].at); assert.equal(all.recent.working, false);
   const id = n => all.projects.find(p => p.name === n).id;
-  assert.equal(page.report({ core, daily }, '', id('other')).recent[7].total, 7100); assert.equal(page.report({ core, daily }, '', id('shop')).recent[7].total, 19900);
-  assert.equal(page.report({ core, daily }, 'ancient', id('shop')).recent[7].total, 0, 'a picked session counts alone');
-  assert.equal(recent(core.projects, sessionsOf(core.projects), now + 864e5 * 4)[7].total, 0);
-  page.setBreakdown(daily, { session: 'long', on: false }); const less = page.report({ core, daily }, ''); assert.equal(less.recent[7].total, 7100); assert.equal(less.recentHidden, 1);
+  assert.equal(page.report({ core, daily }, '', id('other')).recent.windows[7].total, 7100); assert.equal(page.report({ core, daily }, '', id('shop')).recent.windows[7].total, 19900);
+  assert.equal(page.report({ core, daily }, 'ancient', id('shop')).recent.windows[7].total, 0, 'a picked session counts alone');
+  assert.equal(recent(core.projects, sessionsOf(core.projects), now + 864e5 * 4).windows[7].total, 0);
+  page.setBreakdown(daily, { session: 'long', on: false }); const less = page.report({ core, daily }, ''); assert.equal(less.recent.windows[7].total, 7100); assert.equal(less.recentHidden, 1);
   page.setBreakdown(daily, { on: false }); assert.equal(page.report({ core, daily }, '').recent, undefined);
 });
