@@ -16,11 +16,16 @@ const about = k => make('p', 'soft about', ABOUT[k]);
 for (const e of document.querySelectorAll('[data-about]')) { e.className = 'soft about'; e.textContent = ABOUT[e.dataset.about]; }
 const num = n => Math.round(n).toLocaleString();
 const pct = (n, all) => { const p = 100 * n / all; return p > 0 && p < 1 ? '<1%' : Math.round(p) + '%'; };
+// The time zone picked in Settings. Undefined means this computer's own.
+let ZONE;
+const inZone = (t, o) => new Date(t).toLocaleString([], { timeZone: ZONE, ...o });
+const clockOf = t => inZone(t, { hour: 'numeric', minute: '2-digit' });
+const dateOf = t => inZone(t, { month: 'short', day: 'numeric', year: 'numeric' });
+const fullTime = t => `${dateOf(t)} at ${inZone(t, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}`;
 const when = t => {
-  const m = Math.round((Date.now() - t) / 6e4), d = new Date(t);
+  const m = Math.round((Date.now() - t) / 6e4);
   if (m < 1) return 'just now'; if (m < 60) return `${m} min ago`;
-  const clock = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return d.toDateString() === new Date().toDateString() ? `today at ${clock}` : `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} at ${clock}`;
+  return dateOf(t) === dateOf(Date.now()) ? `today at ${clockOf(t)}` : `${inZone(t, { month: 'short', day: 'numeric' })} at ${clockOf(t)}`;
 };
 const used = r => PARTS.filter(([k]) => r[k] > 0);
 const titleOf = r => r.text ? `“${r.text}”` : '(message without text)';

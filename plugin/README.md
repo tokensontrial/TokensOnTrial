@@ -17,7 +17,7 @@ To update later, type `/plugin marketplace update tokensontrial`. To get updates
 
 ## Start here
 
-Type `/tokens-on-trial:stats-page`. A page opens that shows what your last run used, with tabs for use over time, trims and settings. Opening it takes one short run.
+Type `/tokens-on-trial:stats-page`. A page opens that shows what your last run used, with tabs for use over time, trims and settings. Opening it takes one short run. Times follow your computer's time zone, and you can pick another under Settings on the page.
 
 To open it without Claude Code, type `/tokens-on-trial:stats-page shortcut`, or press **Add it** under Settings on the page. That puts an icon on the Windows desktop, in the Applications folder inside your home folder on a Mac, or in the apps menu on Linux. Opening the page that way uses no tokens.
 

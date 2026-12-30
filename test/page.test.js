@@ -117,3 +117,21 @@ test('after an update, opening the page replaces the older one that is still run
     const c = await go(), now = get(); assert.notEqual(now.pid, first.pid); assert.equal(c.link, a.link, 'the same link still works'); assert.equal(now.build, first.build);
   } finally { await page.stop(s.home); }
 });
+test('the page gets when the session started and the time zone, and keeps only a real one', async () => {
+  const s = build(); await s.core.load(); const first = sessionsOf(s.core.projects)[0].session.runs[0].at; assert.equal(page.report(s, '').session.began, first);
+  const server = page.create({ ...s, key: 'k' }), port = await page.listen(server, 0), at = `http://127.0.0.1:${port}`;
+  const ask = async (w, body) => { const r = await fetch(at + w, { method: body ? 'POST' : 'GET', headers: { 'X-Page-Key': 'k' }, body: body && JSON.stringify(body) }); return [r.status, await r.json()]; }, zone = async () => (await ask('/data'))[1].zone;
+  try {
+    assert.equal(await zone(), null); s.daily.set({ historyDays: 90 });
+    assert.equal((await ask('/zone', { zone: 'Asia/Tokyo' }))[0], 200); assert.equal(await zone(), 'Asia/Tokyo'); assert.equal(s.daily.settings().historyDays, 90);
+    for (const bad of ['Mars/Base', '', 5, undefined, '../x', {}]) assert.equal((await ask('/zone', { zone: bad }))[0], 400, String(bad));
+    assert.equal(await zone(), 'Asia/Tokyo'); s.daily.set({ timeZone: 'Mars/Base' }); assert.equal(await zone(), null, 'a zone edited by hand to a wrong one is ignored');
+    await ask('/zone', { zone: 'UTC' }); assert.equal((await ask('/zone', { zone: null }))[0], 200); assert.equal(await zone(), null);
+  } finally { server.close(); server.closeAllConnections(); }
+});
+test('asking if the page is still there doesn’t keep it running', async () => {
+  const s = build(), server = await page.serve({ ...s, idle: 400 }), port = server.address().port, key = JSON.parse(fs.readFileSync(path.join(s.home, 'page.json'), 'utf8')).key; let up = true;
+  server.on('close', () => { up = false; });
+  for (let i = 0; i < 30 && up; i++) { await fetch(`http://127.0.0.1:${port}/ping`, { headers: { 'X-Page-Key': key } }).catch(() => {}); await new Promise(r => setTimeout(r, 100)); }
+  assert.equal(up, false);
+});

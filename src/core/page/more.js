@@ -45,7 +45,6 @@ $('span').addEventListener('input', spanText);
 $('span').addEventListener('change', () => { const n = spanText(), to = new Date(), from = new Date(to.getFullYear(), to.getMonth(), to.getDate() - n + 1); range = { from: iso(from), to: iso(to) }; load(); });
 for (const k of ['from', 'to']) $(k).addEventListener('change', () => { if (!$('from').value || !$('to').value) return; range = { from: $('from').value, to: $('to').value }; if (range.from > range.to) range[k === 'from' ? 'to' : 'from'] = range[k]; load(); });
 
-const clockOf = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 // The likely reasons for paying for a whole conversation again.
 const WHY = {
   break: ['After a break', 'The saved copy had run out.'], model: ['After a change of model', 'Each model keeps its own saved copy.'],
@@ -201,6 +200,23 @@ function sorter() {
       showEdit('Check the split', `Every ticket is copied word for word. Claude would read about ${num(p.size.current)} tokens of current tickets instead of ${num(p.was)}.${p.readers.length ? ` The old file stays too, because ${p.readers.slice(0, 3).join(', ')} reads it.` : ''}`, p.files, 'Split the file');
     }, ''), button('Cancel', () => { sorting = null; drawTickets(); })))];
 }
+
+// Time zone
+const COMMON = ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Phoenix', 'America/Los_Angeles', 'America/Anchorage', 'Pacific/Honolulu', 'UTC', 'Europe/London', 'Europe/Paris', 'Asia/Kolkata', 'Asia/Tokyo', 'Australia/Sydney'];
+const placeOf = z => z.split('/').slice(z.includes('/') ? 1 : 0).reverse().join(', ').replace(/_/g, ' ');
+const zoneName = (z, style) => new Intl.DateTimeFormat('en-US', { timeZone: z, timeZoneName: style }).formatToParts(new Date()).find(p => p.type === 'timeZoneName').value;
+function drawZone(zone) {
+  const box = $('zone'), opt = (v, t) => { const o = make('option', '', t); o.value = v; return o; }, group = (name, list) => { const g = make('optgroup', '', ...list); g.label = name; return g; };
+  if (!box.options.length) {
+    const own = Intl.DateTimeFormat().resolvedOptions().timeZone, areas = {};
+    for (const z of Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : []) if (z.includes('/')) (areas[z.split('/')[0]] = areas[z.split('/')[0]] || []).push(opt(z, `${placeOf(z)} (${zoneName(z, 'shortOffset')})`));
+    box.append(opt('', `This computer’s time (${placeOf(own)})`), group('Common', COMMON.map(z => opt(z, z === 'UTC' ? 'UTC' : `${zoneName(z, 'longGeneric')} (${placeOf(z)})`))), ...Object.keys(areas).map(a => group(a, areas[a])));
+  }
+  if (zone && ![...box.options].some(o => o.value === zone)) box.append(opt(zone, placeOf(zone)));
+  if (document.activeElement !== box) box.value = zone || '';
+  $('zoneNow').textContent = `It’s ${fullTime(Date.now())} now.`;
+}
+$('zone').addEventListener('change', async e => { try { await ask('/zone', { zone: e.target.value || null }); } catch (x) { problem(x.message); } e.target.blur(); await refresh(true); });
 
 // Other limits, tried on past sessions
 const LIMIT = {

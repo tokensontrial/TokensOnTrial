@@ -1,5 +1,6 @@
 'use strict';
 const key = location.hash.slice(1);
+let seen = Date.now(), stopped = null, pinged = 0;
 let stepsFor = { at: '' };
 let picked = '', shown = '', limit = 5, busy = false, redo = false;
 const open = new Set();
@@ -13,7 +14,7 @@ function draw(d) {
   if (!s) last.replaceChildren(make('h1', '', 'No runs yet'), make('p', 'soft', 'Send Claude Code a message on this computer. The breakdown shows up here when it finishes.'));
   else if (!runs) last.replaceChildren(make('h1', '', 'The breakdown is off'), make('p', 'soft', d.every ? 'It’s off for this session. Turn it on in Settings, or pick another session above.' : 'It’s off for every session. Turn it on in Settings.'), button('Turn it on in Settings', () => { showTab('settings'); $(d.every ? 'here' : 'every').focus(); }));
   else if (!r) last.replaceChildren(make('h1', '', 'No runs in this session yet'));
-  else last.replaceChildren(...headline(r, r.working ? `${num(r.total)} tokens so far` : `Your last run used ${num(r.total)} tokens`, `${titleOf(r)}, ${r.working ? 'still working' : when(r.end)}`), ...trouble(r.failed), ...(s.unknown ? [make('p', 'soft cost', `Claude Code counted ${num(s.unknown)} more tokens in this session, but its logs don’t show what they were for. They aren’t part of the numbers above.`)] : []));
+  else last.replaceChildren(...headline(r, r.working ? `${num(r.total)} tokens so far` : `Your last run used ${num(r.total)} tokens`, `${titleOf(r)}, ${r.working ? 'still working' : when(r.end)}`).flatMap((e, i) => i === 1 ? [e, make('p', 'soft began', `This session started on ${fullTime(s.began)}.`)] : [e]), ...trouble(r.failed), ...(s.unknown ? [make('p', 'soft cost', `Claude Code counted ${num(s.unknown)} more tokens in this session, but its logs don’t show what they were for. They aren’t part of the numbers above.`)] : []));
   const at = s && r ? s.id + r.at : '';
   $('steps').hidden = !r;
   if (at !== stepsFor.at || (r && r.steps !== stepsFor.n)) { stepsFor = { at, n: r ? r.steps : 0, session: s && s.id, run: r && r.at }; if ($('steps').open) showSteps(); }
@@ -23,7 +24,7 @@ function draw(d) {
     $('hereNote').textContent = d.every ? `${s.project}: ${s.name}` : 'Turn on “Every session” first.';
   }
   drawRuns((runs || []).slice(1), limit, titleOf, x => s.id + x.at, open);
-  $('comeBack').checked = d.comeBack; drawShare(d.share); drawShortcut(d.shortcut);
+  $('comeBack').checked = d.comeBack; drawShare(d.share); drawShortcut(d.shortcut); drawZone(d.zone);
   $('how').hidden = false; showTab(tab);
 }
 
@@ -42,10 +43,16 @@ function drawShortcut(s) {
   $('shortcut').textContent = s.on ? 'Remove it' : 'Add it';
   $('shortcutNote').textContent = s.on ? `It’s ${s.where}. ${s.find}` : `Adds an icon ${s.where} that opens this page, so you don’t have to go to Claude Code. Nothing runs in the background.`;
 }
-const problem = t => { $('problem').hidden = !t; $('problem').textContent = t || ''; };
+// The page notices a stop when it stops getting answers, so it says how sure it is.
+function stopText() {
+  const { from, to } = stopped, gap = to - from, s = data && data.session;
+  const at = gap < 15e3 ? `on ${fullTime(to)}` : gap < 15e4 ? `around ${fullTime(to)}` : `between ${fullTime(from)} and ${fullTime(to)}`;
+  return `This page stopped ${at}, so the numbers may be old. ${s ? `The session shown here started on ${fullTime(s.began)}. ` : ''}${data && data.shortcut && data.shortcut.on ? 'Open it again with your Tokens On Trial shortcut.' : 'Type /tokens-on-trial:stats-page in Claude Code to start it again.'}`;
+}
+const problem = t => { $('last').classList.toggle('stopped', !!(t && stopped)); $('problem').hidden = !t; $('problem').textContent = t || ''; };
 async function ask(where, body) {
-  let r; try { r = await fetch(where, { method: body ? 'POST' : 'GET', headers: { 'X-Page-Key': key }, body: body && JSON.stringify(body) }); }
-  catch { throw new Error(`This page has stopped, so the numbers may be old. ${data && data.shortcut && data.shortcut.on ? 'Open it again with your Tokens On Trial shortcut.' : 'Type /tokens-on-trial:stats-page in Claude Code to start it again.'}`); }
+  let r; try { r = await fetch(where, { method: body ? 'POST' : 'GET', headers: { 'X-Page-Key': key }, body: body && JSON.stringify(body) }); seen = Date.now(); stopped = null; }
+  catch { stopped = stopped || { from: seen, to: Date.now() }; throw new Error(stopText()); }
   const j = await r.json(); if (!r.ok) throw new Error(j.error); return j;
 }
 let data = null;
@@ -54,7 +61,7 @@ async function refresh(force) {
   busy = true;
   try {
     const d = await ask('/data?session=' + encodeURIComponent(picked)), text = JSON.stringify(d) + picked + Math.floor(Date.now() / 6e4);
-    data = d; problem(''); follow();
+    data = d; problem(''); if ((d.zone || undefined) !== ZONE) { ZONE = d.zone || undefined; fresh = {}; if (trims) drawTrims(); } follow();
     // Redrawing only on a change keeps the keyboard focus where it is.
     if (force || text !== shown) { shown = text; const at = document.activeElement, n = at && at.closest && at.closest('.run') ? [...$('runs').children].indexOf(at.closest('.run')) : -1; draw(d); if (n >= 0 && $('runs').children[n]) $('runs').children[n].querySelector('summary').focus(); }
   } catch (e) { problem(e.message); }
@@ -191,6 +198,8 @@ $('here').addEventListener('change', e => flip({ session: data.session.id, on: e
 $('every').addEventListener('change', e => flip({ on: e.target.checked }));
 $('more').addEventListener('click', () => { limit += 15; draw(data); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-setInterval(() => { if (!document.hidden) refresh(); }, 4000);
+// In the background it only asks if the page is still there. That doesn't keep it running.
+async function ping() { if (Date.now() - pinged < 55e3) return; pinged = Date.now(); try { await ask('/ping'); } catch (e) { problem(e.message); } }
+setInterval(() => { if (document.hidden) ping(); else refresh(); }, 4000);
 showTab(tab);
 refresh();

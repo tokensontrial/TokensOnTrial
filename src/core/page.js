@@ -15,6 +15,9 @@ const codeNow = () => { const h = crypto.createHash('sha256'), walk = d => { for
 const link = s => `http://${HOST}:${s.port}/#${s.key}`;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
+// The zone that times are shown in. Null follows the computer.
+const isZone = z => { try { return typeof z === 'string' && /^[A-Za-z][\w+/-]{1,60}$/.test(z) && !!new Intl.DateTimeFormat('en-US', { timeZone: z }); } catch { return false; } };
+const zoneOf = daily => { const z = daily.settings().timeZone; return isZone(z) ? z : null; };
 // The same settings will drive the overlay, so both always agree.
 const breakdown = daily => { const b = daily.settings().breakdown || {}; return { on: b.on !== false, off: Array.isArray(b.off) ? b.off : [] }; };
 function setBreakdown(daily, { session, on }) {
@@ -28,7 +31,7 @@ function report({ core, daily }, want) {
   const on = s => !b.off.includes(s.id);
   const out = { every: b.on, sessions: all.slice(0, 50).map(s => ({ id: s.id, name: s.name, project: s.project.name, last: s.last })), session: null };
   if (!pick) return out;
-  out.session = { id: pick.id, name: pick.name, last: pick.last, project: pick.project.name, on: on(pick), runs: null };
+  out.session = { id: pick.id, name: pick.name, began: (pick.session.runs[0] || {}).at || pick.session.steps[0].at, last: pick.last, project: pick.project.name, on: on(pick), runs: null };
   if (!b.on || !on(pick)) return out;
   const helpers = helpersOf(core.projects, pick.id), made = runsOf(pick.session, helpers);
   // Added here and not in the runs themselves, so it can't end up on the person's own site.
@@ -54,7 +57,7 @@ function create({ core, daily, key, exec, machine, onUse = () => {}, onStop = ()
   const isIds = v => Array.isArray(v) && v.length > 0 && v.length <= 500 && v.every(i => /^[0-9a-f]{12}$/.test(i));
   const need = (ok, v) => { if (!ok) throw Object.assign(new Error('That request isn’t valid.'), { code: 400 }); return v; };
   const get = {
-    '/data': q => ({ ...report({ core, daily }, q.get('session')), check: suggest.job, comeBack: daily.settings().comeBack !== false, share: share.status(), shortcut: shortcut.status(daily, machine) }),
+    '/data': q => ({ ...report({ core, daily }, q.get('session')), check: suggest.job, comeBack: daily.settings().comeBack !== false, share: share.status(), shortcut: shortcut.status(daily, machine), zone: zoneOf(daily) }),
     '/steps': q => stepsOf(pickOf(q.get('session')).session, Number(q.get('at'))),
     '/time': q => { const from = q.get('from'), to = q.get('to'); need(isDay(from) && isDay(to)); return overview({ core, daily }, pickOf(q.get('session')).project, { from, to }); },
     '/replay': q => suggest.replay(pickOf(q.get('session')).project),
@@ -68,6 +71,7 @@ function create({ core, daily, key, exec, machine, onUse = () => {}, onStop = ()
     '/switch': v => { need(typeof v.on === 'boolean' && (v.session === undefined || /^[\w-]{1,100}$/.test(v.session))); setBreakdown(daily, v); },
     '/checks': v => { need((v.when === undefined || WHEN.includes(v.when)) && (v.claude === undefined || typeof v.claude === 'boolean')); suggest.set({ ...(v.when && { when: v.when }), ...(v.claude !== undefined && { claude: v.claude }) }); },
     '/comeback': v => { need(typeof v.on === 'boolean'); daily.set({ comeBack: v.on }); },
+    '/zone': v => { need(v.zone === null || isZone(v.zone)); daily.set({ timeZone: v.zone }); },
     '/shortcut': v => { need(typeof v.on === 'boolean'); return v.on ? shortcut.add(at) : shortcut.remove(at); },
     '/share': v => { need(typeof v.on === 'boolean'); share.turn(v.on); },
     '/check': v => { const { project } = pickOf(v.session); if (v.claude === true) suggest.start(project); else suggest.list(project, { check: true }); },
