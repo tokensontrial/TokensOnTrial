@@ -123,9 +123,9 @@ function kindOf(tool) {
   if (!tool.startsWith('mcp__')) return /^Web/.test(tool) ? 'web' : /^(Agent|Task)$/.test(tool) ? 'agents' : 'code';
   return /chrome|browser|playwright|puppeteer|computer-use/i.test(tool) ? 'browser' : 'apps';
 }
-// About how many tokens a result takes. A picture has no text, so it gets a typical size.
+// About how many tokens a result takes. A helper's report is prose. A picture has no text, so it gets a typical size.
 const PICTURE = 1500;
-const weigh = (c, model) => typeof c === 'string' ? md.estimate(c.length, 'prose', model) : Array.isArray(c) ? c.reduce((n, x) => n + (!x ? 0 : x.type === 'image' ? PICTURE : typeof x.text === 'string' ? md.estimate(x.text.length, 'prose', model) : 0), 0) : 0;
+const weigh = (c, model, kind = 'result') => typeof c === 'string' ? md.estimate(c.length, kind, model) : Array.isArray(c) ? c.reduce((n, x) => n + (!x ? 0 : x.type === 'image' ? PICTURE : typeof x.text === 'string' ? md.estimate(x.text.length, kind, model) : 0), 0) : 0;
 
 // What a tool was asked to do, in a few words.
 function whatOf(input) {
@@ -142,7 +142,7 @@ const fileOf = input => { const f = input && (input.file_path || input.notebook_
 const LATER = /"type":\s*"(?:skill_listing|invoked_skills|instructions|file|queued_command|hook_success|hook_additional_context|[a-z_]+_delta)"/;
 function laterOf(a, model) {
   const size = (n, kind) => md.estimate(n, kind, model), all = v => typeof v === 'string' ? v.length : Array.isArray(v) ? v.reduce((n, x) => n + all(x), 0) : v && typeof v === 'object' ? Object.entries(v).reduce((n, [k, x]) => n + (/^(?:content|file|text|skills)$/.test(k) ? all(x) : 0), 0) : 0;
-  if (a.type === 'file') return ['attached', size(all(a.content), 'prose')];
+  if (a.type === 'file') return ['attached', size(all(a.content), 'result')];
   if (a.type === 'queued_command') return ['messages', size(text(typeof a.prompt === 'string' ? a.prompt : (Array.isArray(a.prompt) ? a.prompt : []).map(x => x && x.type === 'text' ? x.text : '')).length, 'prose')];
   if (a.type === 'invoked_skills') return ['loaded', size(all(a.skills), 'prose')];
   const p = openingPiece(a); if (!p) return ['loaded', 0];
@@ -256,7 +256,7 @@ async function readLog(file) {
       if (!steps.size) { const o = openerOf(r, log.runs); opener = { chars: opener.chars + o.chars, pictures: opener.pictures + o.pictures }; }
       const results = Array.isArray(m.content) ? m.content.filter(c => c && c.type === 'tool_result' && !counted.has(c.tool_use_id)) : [];
       for (const c of results) {
-        const use = called.get(c.tool_use_id), n = weigh(c.content, model); counted.add(c.tool_use_id); if (c.is_error) bad.add(c.tool_use_id);
+        const use = called.get(c.tool_use_id), n = weigh(c.content, model, use && kindOf(use.name) === 'agents' ? 'prose' : 'result'); counted.add(c.tool_use_id); if (c.is_error) bad.add(c.tool_use_id);
         hold(Array.isArray(c.content) && c.content.some(x => x && x.type === 'image') ? 'browser' : use ? kindOf(use.name) : 'code', n);
         const pictures = Array.isArray(c.content) ? c.content.filter(x => x && x.type === 'image').length : 0;
         if (n >= 1) got.push({ tool: use ? use.name : '', what: use ? use.what : '', tokens: Math.round(n), pictures });

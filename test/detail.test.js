@@ -52,6 +52,6 @@ test('what Claude Code adds in between has rows of its own', async () => {
     row({ type: 'attachment', attachment: { type: 'queued_command', prompt: 'q'.repeat(350) } }); row({ type: 'attachment', attachment: { type: 'prompt_snapshot', content: 'n'.repeat(90000) } });
     step(2750, 50, [use('b', 'Bash', { command: 'x' })]); result('b', 'c'.repeat(2300)); row({ type: 'attachment', attachment: { type: 'skill_listing', names: ['a'], content: 'x'.repeat(30000) } }); step(1150, 40, [text('ok')]);
   });
-  adds(s); const d = detailOf(s); assert.deepEqual(d[1].newInput, { code: 1000, messages: 100, attached: 501, loaded: 1000, other: 99 });
-  assert.deepEqual(d[2].newInput, { code: 1000, loaded: 100 }, 'a list that can’t have been sent whole takes only the room that is left'); assert.equal(d[2].reread.attached, 501);
+  adds(s); const d = detailOf(s); assert.deepEqual(d[1].newInput, { code: 1000, messages: 100, attached: 500, loaded: 1000, other: 100 });
+  assert.deepEqual(d[2].newInput, { code: 1000, loaded: 100 }, 'a list that can’t have been sent whole takes only the room that is left'); assert.equal(d[2].reread.attached, 500);
 });

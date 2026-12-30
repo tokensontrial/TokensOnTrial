@@ -34,14 +34,12 @@ const fill = (n, sizes, rest) => { const all = sum(sizes); return share(n, all <
 function add(to, from) { for (const g of GROUPS) for (const k in from[g]) { to[g][k] = (to[g][k] || 0) + from[g][k]; } return to; }
 const none = () => Object.fromEntries(GROUPS.map(g => [g, {}]));
 
-// The log reader sizes a result like prose, at 3.5 characters a token. In 617 real
-// steps that added only command results it was 2.3, so here they count for more.
-const MORE = 3.5 / 2.3, DENSE = ['code', 'apps', 'web'];
 // What Claude Code adds in between is in the log, but not whether all of it was
 // sent. So it only gets a row as far as the other texts leave room for it.
 const EXTRA = ['attached', 'loaded', 'hooks'];
 function fit(n, sizes) {
-  const sure = Object.fromEntries(Object.entries(sizes).filter(([k]) => !EXTRA.includes(k)).map(([k, v]) => [k, DENSE.includes(k) ? v * MORE : v])), extra = Object.fromEntries(EXTRA.map(k => [k, (sizes[k] || 0) * (k === 'attached' ? MORE : 1)])), room = Math.max(0, n - sum(sure)), all = sum(extra), scale = all > room ? room / all : 1;
+  const pick = extra => Object.fromEntries(Object.entries(sizes).filter(([k]) => EXTRA.includes(k) === extra)), sure = pick(false), extra = pick(true);
+  const room = Math.max(0, n - sum(sure)), all = sum(extra), scale = all > room ? room / all : 1;
   for (const k in extra) extra[k] *= scale; return { ...sure, ...extra };
 }
 

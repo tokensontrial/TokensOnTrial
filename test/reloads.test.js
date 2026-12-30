@@ -11,7 +11,7 @@ async function build(logs, ago = HOUR) {
     make({ say: (text, after = 0) => { t += after * MIN; add({ type: 'user', promptId: name + ++n, message: { role: 'user', content: text } }); },
       step: (read, write, out, { model = 'claude-opus-5-6', hour = true, fast, tool, id, after = 0 } = {}) => { t += 1000 + after * MIN;
         add({ type: 'assistant', message: { id: id || `${name}-${++n}`, model, stop_reason: tool ? 'tool_use' : 'end_turn', usage: { input_tokens: 0, cache_read_input_tokens: read, cache_creation_input_tokens: write, cache_creation: { ephemeral_5m_input_tokens: hour ? 0 : write, ephemeral_1h_input_tokens: hour ? write : 0 }, output_tokens: out, ...(fast && { speed: 'fast' }) }, content: tool ? [{ type: 'tool_use', id: tool[0], name: tool[1], input: tool[2] }] : [{ type: 'text', text: 'ok' }] } }); },
-      result: (id, tokens) => add({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'x'.repeat(tokens * 3.5) }] } }),
+      result: (id, tokens) => add({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'x'.repeat(tokens * 2.3) }] } }),
       picture: (id, n) => add({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: Array.from({ length: n }, () => ({ type: 'image', source: {} })) }] } }),
       shorten: () => { add({ type: 'system', subtype: 'compact_boundary' }); add({ type: 'user', isCompactSummary: true, message: { role: 'user', content: 'sum' } }); } });
     files[name] = path.join(dir, 'projects', 'shop', name + '.jsonl'); fs.mkdirSync(path.dirname(files[name]), { recursive: true }); fs.writeFileSync(files[name], rows.map(r => JSON.stringify(r)).join('\n') + '\n');

@@ -50,9 +50,10 @@ test('the summary of a shortened conversation is new, not re-read and not startu
   assert.deepEqual(pick(r), [START, 0, 3000, 50]);
 });
 
-test('files and results are sized at the same rate as the plugin’s other text', async () => {
-  const text = words(7000), x = await open([say('hi'), reply(0, START, 10, use('a', 'Read', { file_path: '/x/a.md' })), result('a', text), reply(START, 7010, 10)]), o = overview(x, x.p);
+test('files and results are sized at the rate measured for them, and a helper’s report like prose', async () => {
+  const text = 'w'.repeat(7000 * 2.3), x = await open([say('hi'), reply(0, START, 10, use('a', 'Read', { file_path: '/x/a.md' })), result('a', text), reply(START, 7010, 10)]), o = overview(x, x.p);
   assert.equal(o.files[0].tokens, 7000); assert.equal(o.results.list[0].tokens, 7000);
+  const y = await open([say('hi'), reply(0, START, 10, use('b', 'Agent', { prompt: 'look' })), result('b', words(2000)), reply(START, 2010, 10)]); assert.equal(overview(y, y.p).results.list[0].tokens, 2000);
 });
 
 test('Last run says how much Claude Code counted beyond the log', async () => {

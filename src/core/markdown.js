@@ -3,8 +3,9 @@ const splitLines = text => text.split(/(?<=\n)/);
 // Characters per token, measured in real Claude Code sessions on the newer
 // models by comparing openings that differ in one thing: CLAUDE.md text, the
 // skill list, and connectors (tool names and their instructions). Estimates
-// only, but far closer than the usual four characters a token.
-const RATE = { prose: 3.5, list: 3.0, connector: 2.2 };
+// only, but far closer than the usual four characters a token. What commands and
+// files put in the conversation is denser than prose: numbers, paths and code.
+const RATE = { prose: 3.5, list: 3.0, connector: 2.2, result: 2.3 };
 // Models before 4.7 use an older tokenizer. Anthropic says the newer one gives
 // about 30% more tokens for the same text.
 const OLDER = 1.3;
