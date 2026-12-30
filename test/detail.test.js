@@ -20,14 +20,14 @@ test('the pieces say where tokens came from and always add up to their part', as
     row({ type: 'attachment', attachment: { type: 'skill_listing', names: ['a'], content: 'x'.repeat(3000) } });
     row({ type: 'user', message: { role: 'user', content: 'Fix it. '.repeat(100) } });
     step(20000, 500, [text('w'.repeat(350)), use('a', 'Read', { file_path: 'x' })]); result('a', 'c'.repeat(3500));
-    step(1700, 400, [use('b', 'mcp__mail__find', { q: 'z'.repeat(700) })]); result('b', 'd'.repeat(700));
-    step(600, 90, [text('Done.')]);
+    step(2200, 400, [use('b', 'mcp__mail__find', { q: 'z'.repeat(700) })]); result('b', 'd'.repeat(700));
+    step(800, 90, [text('Done.')]);
   });
   adds(s); const [a, b, c] = detailOf(s);
   assert.equal(a.startup.skills, 1000); assert.ok(a.startup.own > 15000); assert.deepEqual(Object.keys(a.newInput), ['messages']);
   assert.equal(a.output.words, 100); assert.ok(a.output.thinking > 300, 'the rest is thinking');
-  assert.equal(b.newInput.code, 1000); assert.ok(b.reread.messages > 200); assert.equal(b.reread.writing, 500, 'the reply before is sent again');
-  assert.equal(c.newInput.apps, 200); assert.equal(c.reread.code, 1000, 'what came in stays in the conversation'); assert.ok(b.output.tools >= 200);
+  assert.ok(Math.abs(b.newInput.code - 3500 / 2.3) < 2); assert.ok(b.reread.messages > 200); assert.equal(b.reread.writing, 500, 'the reply before is sent again');
+  assert.ok(Math.abs(c.newInput.apps - 700 / 2.3) < 2); assert.equal(c.reread.code, b.newInput.code, 'what came in stays in the conversation'); assert.ok(b.output.tools >= 200);
   const run = runsOf(s, [], Date.now(), detailOf(s))[0]; for (const g of GROUPS) assert.equal(sum(run.more[g]), run[g]); assert.equal(runsOf(s)[0].more, undefined, 'nothing is added unless asked for');
   const w = recent(core.projects, sessionsOf(core.projects)).windows[7]; for (const g of GROUPS) assert.equal(sum(w.more[g]), w[g]);
 });
@@ -43,4 +43,15 @@ test('after a conversation is shortened, only its summary is left', async () => 
     shorten(9000); row({ type: 'user', isCompactSummary: true, message: { role: 'user', content: 's'.repeat(3500) } }); step(1000, 40, [text('on')]); row({ type: 'user', message: { role: 'user', content: 'more' } }); step(60, 40, [text('ok')]);
   });
   adds(s); const d = detailOf(s); assert.deepEqual(Object.keys(d[2].reread), []); assert.ok(d[2].newInput.summary > 900); assert.equal(d[3].reread.code, undefined); assert.ok(d[3].reread.summary > 900);
+});
+
+test('what Claude Code adds in between has rows of its own', async () => {
+  const { s } = await build(({ row, step, result }) => {
+    row({ type: 'user', message: { role: 'user', content: 'Go' } }); step(9000, 50, [use('a', 'Bash', { command: 'x' })]); result('a', 'c'.repeat(2300));
+    row({ type: 'attachment', attachment: { type: 'skill_listing', names: ['a'], content: 'x'.repeat(3000) } }); row({ type: 'attachment', attachment: { type: 'file', filename: '/a/b.md', content: { type: 'text', file: { filePath: '/a/b.md', content: 'f'.repeat(1150) } } } });
+    row({ type: 'attachment', attachment: { type: 'queued_command', prompt: 'q'.repeat(350) } }); row({ type: 'attachment', attachment: { type: 'prompt_snapshot', content: 'n'.repeat(90000) } });
+    step(2750, 50, [use('b', 'Bash', { command: 'x' })]); result('b', 'c'.repeat(2300)); row({ type: 'attachment', attachment: { type: 'skill_listing', names: ['a'], content: 'x'.repeat(30000) } }); step(1150, 40, [text('ok')]);
+  });
+  adds(s); const d = detailOf(s); assert.deepEqual(d[1].newInput, { code: 1000, messages: 100, attached: 501, loaded: 1000, other: 99 });
+  assert.deepEqual(d[2].newInput, { code: 1000, loaded: 100 }, 'a list that can’t have been sent whole takes only the room that is left'); assert.equal(d[2].reread.attached, 501);
 });

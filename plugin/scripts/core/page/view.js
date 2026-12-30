@@ -10,7 +10,7 @@ const PARTS = [
   ['helpers', 'Helper agents', r => `${r.helperCount} started by Claude to do part of the work`],
 ];
 // The smaller pieces of each part. Their sizes are estimates from the length of the texts.
-const HELD = { code: 'Files, code and command results', apps: 'Results from connected apps', web: 'Web pages', browser: 'Pictures and browser pages', agents: 'Reports from helper agents', messages: 'Your messages, and notes with them', summary: 'Summary of the shortened conversation', other: 'Everything else' };
+const HELD = { code: 'Files, code and command results', apps: 'Results from connected apps', web: 'Web pages', browser: 'Pictures and browser pages', agents: 'Reports from helper agents', messages: 'Your messages, and notes with them', summary: 'Summary of the shortened conversation', attached: 'Files attached to messages', loaded: 'Skills, connectors and rules loaded later', hooks: 'Text added by hooks', other: 'Everything else' };
 const PIECES = {
   startup: { files: 'CLAUDE.md, rules and memory', skills: 'Skill descriptions', connectors: 'Connectors', agents: 'List of helper agents', hooks: 'Text added by hooks', own: 'Claude Code’s own instructions and tools', other: 'Everything else' },
   reread: { ...HELD, writing: 'What Claude wrote earlier' }, newInput: HELD,

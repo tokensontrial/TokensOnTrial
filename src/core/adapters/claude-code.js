@@ -135,6 +135,21 @@ function whatOf(input) {
 
 const fileOf = input => { const f = input && (input.file_path || input.notebook_path); return typeof f === 'string' ? f : null; };
 
+// What Claude Code adds to a conversation that has begun: files that go with a
+// message, lists of skills and connectors that come later, and words typed while
+// Claude was working. Kinds it isn't known to send to Claude are left out. The log
+// doesn't say how much of the rest was sent, so it's kept apart, in plus.
+const LATER = /"type":\s*"(?:skill_listing|invoked_skills|instructions|file|queued_command|hook_success|hook_additional_context|[a-z_]+_delta)"/;
+function laterOf(a, model) {
+  const size = (n, kind) => md.estimate(n, kind, model), all = v => typeof v === 'string' ? v.length : Array.isArray(v) ? v.reduce((n, x) => n + all(x), 0) : v && typeof v === 'object' ? Object.entries(v).reduce((n, [k, x]) => n + (/^(?:content|file|text|skills)$/.test(k) ? all(x) : 0), 0) : 0;
+  if (a.type === 'file') return ['attached', size(all(a.content), 'prose')];
+  if (a.type === 'queued_command') return ['messages', size(text(typeof a.prompt === 'string' ? a.prompt : (Array.isArray(a.prompt) ? a.prompt : []).map(x => x && x.type === 'text' ? x.text : '')).length, 'prose')];
+  if (a.type === 'invoked_skills') return ['loaded', size(all(a.skills), 'prose')];
+  const p = openingPiece(a); if (!p) return ['loaded', 0];
+  if (p.servers) return ['loaded', size(Object.values(p.servers).reduce((n, v) => n + v.chars, 0), 'connector')];
+  return p.kind === 'hooks' ? ['hooks', size(p.text.length, 'prose')] : ['loaded', p.files ? size(p.files.reduce((n, f) => n + f.chars, 0), 'prose') : size(p.text.length, 'list')];
+}
+
 // Whether a tool call only looks at something, makes an edit, or does more.
 const LOOKS = new Set(['Read', 'Grep', 'Glob', 'LS', 'NotebookRead', 'ToolSearch']), CHANGES = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const SEES = /^(?:cd [^&|;]+ && )?(?:ls|cat|head|tail|wc|grep|rg|find|tree|pwd|stat|file|which|git (?:status|log|diff|show|blame|ls-files))\b/, DOES = /[>;`&]|\$\(|\|(?!\s*(?:head|tail|grep|rg|wc|sort|uniq|cut)\b)|-delete|-exec|-ok/;
@@ -202,7 +217,7 @@ async function readLog(file) {
   if (log.helper) try { log.callId = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, '.meta.json'), 'utf8')).toolUseId || null; } catch { /* older versions don't write one */ }
   const steps = new Map(), uses = new Set(), did = new Map(), wrote = new Map(), called = new Map(), counted = new Set(), bad = new Set();
   // What the conversation holds so far, by kind. Every step sends all of it again.
-  let model = '', opener = { chars: 0, pictures: 0 }, mix = {}, shortened = false, got = [], waiting = []; const jobs = new Map();
+  let model = '', opener = { chars: 0, pictures: 0 }, mix = {}, plus = {}, shortened = false, got = [], waiting = []; const jobs = new Map();
   const hold = (kind, n) => { if (n > 0) mix = { ...mix, [kind]: (mix[kind] || 0) + n }; };
   const used = (to, k, when) => { const v = to[k] = to[k] || { times: 0, last: 0 }; v.times++; v.last = Date.parse(when) || 0; };
   const told = new Set(), fresh = a => { const n = a.addedNames || [], keep = n.map(x => !told.has(a.type + x) && !!told.add(a.type + x)), only = l => (l || []).filter((_, i) => keep[i]); return { ...a, addedNames: only(n), addedLines: only(a.addedLines), addedBlocks: only(a.addedBlocks) }; };
@@ -212,20 +227,22 @@ async function readLog(file) {
     const when = /"timestamp":"([^"]+)"/.exec(line); if (when) clock = Math.max(clock, Date.parse(when[1]) || 0);
     // Claude Code's own running total for the session. A copied log can hold another session's.
     if (line.startsWith('{"type":"cost-state"')) { const t = totalOf(line, own, clock); if (t) log.totals.push(t); continue; }
-    if (log.cwd && !line.includes('"usage"') && !line.includes('<command-name>') && !line.includes('"type":"user"') && !line.includes('"compact_boundary"') && !line.includes('"api_error"') && !(line.includes('"attachment"') && (!steps.size || line.includes('_delta"')))) continue;
+    if (log.cwd && !line.includes('"usage"') && !line.includes('<command-name>') && !line.includes('"type":"user"') && !line.includes('"compact_boundary"') && !line.includes('"api_error"') && !(line.includes('"attachment"') && (!steps.size || LATER.test(line)))) continue;
     let r; try { r = JSON.parse(line); } catch { continue; }
     if (!r || typeof r !== 'object') continue;
     if (!log.cwd && typeof r.cwd === 'string') log.cwd = r.cwd;
     // Claude Code marks these sessions itself. The markup of the message is the backup, as the mark isn't documented.
     if (r.projectsSession === true) log.byProject = true;
+    let later = null;
     // What Claude Code adds before the first reply is written out piece by piece.
     // Connectors that hadn't finished starting. The newest line says who's left.
     if (r.attachment && Array.isArray(r.attachment.pendingMcpServers)) log.pending = r.attachment.pendingMcpServers.map(serverKey);
     if (r.attachment && !steps.size) { const p = openingPiece(r.attachment); if (p) log.opening.push(p); fresh(r.attachment); }
     // A slow connector joins later. After a conversation is shortened, all of
     // them are named again, so only new names count.
-    else if (r.attachment && /^(deferred_tools|mcp_instructions)_delta$/.test(r.attachment.type)) { const a = fresh(r.attachment); if (a.addedNames.length) log.late.push(openingPiece(a)); }
-    if (r.type === 'system' && r.subtype === 'compact_boundary') { mix = {}; shortened = true; got = []; continue; }
+    else if (r.attachment && /^(deferred_tools|mcp_instructions)_delta$/.test(r.attachment.type)) { const a = later = fresh(r.attachment); if (a.addedNames.length) log.late.push(openingPiece(a)); }
+    if (r.attachment && steps.size && LATER.test(line)) { const [kind, n] = laterOf(later || r.attachment, model); if (kind === 'messages') hold(kind, n); else if (n > 0) plus = { ...plus, [kind]: (plus[kind] || 0) + n }; }
+    if (r.type === 'system' && r.subtype === 'compact_boundary') { mix = {}; plus = {}; shortened = true; got = []; continue; }
     // Claude Code tries again by itself, and the only trace is this line. With a
     // status the request was refused. Without one the connection broke.
     if (r.type === 'system' && r.subtype === 'api_error') { const e = r.error || {}; waiting.push({ id: r.uuid, at: Date.parse(r.timestamp) || 0, dropped: !e.status, wait: r.retryInMs || 0, next: null }); log.retries.push(waiting[waiting.length - 1]); continue; }
@@ -279,10 +296,10 @@ async function readLog(file) {
       read: u.cache_read_input_tokens || 0, write5m: w5, write1h: w - w5, output: u.output_tokens || 0, fast: u.speed === 'fast', thought: u.output_tokens_details && typeof u.output_tokens_details.thinking_tokens === 'number' ? u.output_tokens_details.thinking_tokens : null, run: log.runs.length - 1, stop: m.stop_reason || null, request: r.requestId || null };
     model = now.model;
     const k = replies.keyOf(id, now, !!r.isSidechain, turn), was = steps.get(k), said = Array.isArray(m.content) && m.content.some(c => c && (c.type === 'tool_use' || (c.type === 'text' && c.text && c.text.trim())));
-    const first = was || { mix, shortened, got }; if (!was) { shortened = false; got = []; for (const w of waiting) w.next = k; waiting = []; }
+    const first = was || { mix, plus, shortened, got }; if (!was) { shortened = false; got = []; for (const w of waiting) w.next = k; waiting = []; }
     // The reply itself is part of the conversation from the next step on.
     hold('writing', (u.output_tokens || 0) - (was ? was.output : 0));
-    steps.set(k, { mix: first.mix, shortened: first.shortened, got: first.got, said: said || !!(was && was.said),
+    steps.set(k, { mix: first.mix, plus: first.plus, shortened: first.shortened, got: first.got, said: said || !!(was && was.said),
       id: k, message: id, ...now, request: now.request || (was && was.request) || null });
     note(k);
   }
