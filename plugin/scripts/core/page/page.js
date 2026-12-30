@@ -12,14 +12,14 @@ const open = new Set();
 
 function draw(d) {
   const s = d.session, runs = s && s.runs, r = runs && runs[0], last = $('last');
-  const list = $('pick'), opts = [['', 'Your latest session'], ...d.sessions.map(x => [x.id, `${x.byProject ? 'Claude project in ' : ''}${x.project}: ${x.name}`])];
+  const list = $('pick'), opts = [['', 'Latest session'], ...d.sessions.map(x => [x.id, `${x.byProject ? 'Claude project in ' : ''}${x.project}: ${x.name}`])];
   list.replaceChildren(...opts.map(([v, t]) => { const o = make('option', '', t.length > 70 ? t.slice(0, 69) + '…' : t); o.value = v; return o; }));
   if (picked && !opts.some(o => o[0] === picked)) picked = '';
   list.value = picked; list.disabled = !s; $('count').hidden = !s;
   if (!s) last.replaceChildren(make('h1', '', 'No runs yet'), make('p', 'soft', 'Send Claude Code a message on this computer. The breakdown shows up here when it finishes.'));
   else if (!runs) last.replaceChildren(make('h1', '', 'The breakdown is off'), make('p', 'soft', d.every ? 'It’s off for this session. Turn it on in Settings, or pick another session above.' : 'It’s off for every session. Turn it on in Settings.'), button('Turn it on in Settings', () => { showTab('settings'); $(d.every ? 'here' : 'every').focus(); }));
   else if (!r) last.replaceChildren(make('h1', '', 'No runs in this session yet'));
-  else last.replaceChildren(...headline(r, r.working ? `${num(r.total)} tokens so far` : `${s.byProject ? 'This run' : 'Your last run'} used ${num(r.total)} tokens`, `${titleOf(r)}, ${s.byProject ? 'started by a Claude project, ' : ''}${r.working ? 'still working' : when(r.end)}`).flatMap((e, i) => i === 1 ? [e, make('p', 'soft began', `This session started on ${fullTime(s.began)}. Only Claude Code on this computer is counted.${since(d)}`)] : [e]), ...trouble(r.failed), ...(s.unknown ? [make('p', 'soft cost', `Claude Code counted ${num(s.unknown)} more tokens in this session, but its logs don’t show what they were for. They aren’t part of the numbers above.`)] : []), ...sums(s));
+  else last.replaceChildren(...headline(r, r.working ? `${num(r.total)} tokens so far` : `${!s.byProject ? 'Your last run' : picked ? 'This run' : 'The last run'} used ${num(r.total)} tokens`, `${titleOf(r)}, ${s.byProject ? 'started by a Claude project, ' : ''}${r.working ? 'still working' : when(r.end)}`).flatMap((e, i) => i === 1 ? [e, make('p', 'soft began', `This session started on ${fullTime(s.began)}. Only Claude Code on this computer is counted.${since(d)}`)] : [e]), ...trouble(r.failed), ...(s.unknown ? [make('p', 'soft cost', `Claude Code counted ${num(s.unknown)} more tokens in this session, but its logs don’t show what they were for. They aren’t part of the numbers above.`)] : []), ...sums(s));
   const at = s && r ? s.id + r.at : '';
   $('steps').hidden = !r;
   if (at !== stepsFor.at || (r && r.steps !== stepsFor.n)) { stepsFor = { at, n: r ? r.steps : 0, session: s && s.id, run: r && r.at }; if ($('steps').open) showSteps(); }
@@ -35,7 +35,7 @@ function draw(d) {
 
 // Work that a Claude project did on this computer isn't the person's own last run.
 function since(d) {
-  const n = picked ? null : d.newer; if (!n) return '';
+  const n = picked ? null : d.newer; if (!picked && d.session.byProject && d.ownLast) return ` You last started one here yourself on ${dateOf(d.ownLast)}.`; if (!n) return '';
   return n.working ? ' A Claude project is working on this computer right now. The Log tab lists what it does.' : ` A Claude project worked on this computer after that, last ${when(n.last)}. The Log tab lists what it did.`;
 }
 // The run above as part of its session, and the session as part of the total.

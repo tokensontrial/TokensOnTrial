@@ -42,6 +42,7 @@ function report({ core, daily }, want) {
   out.session = { id: pick.id, name: pick.name, began: (pick.session.runs[0] || {}).at || pick.session.steps[0].at, last: pick.last, project: pick.project.name, on: on(pick), byProject: pick.byProject, runs: null };
   // What a Claude project did here since then, so it's clear why the page shows an older run.
   const other = all.find(s => s.byProject && s.id !== pick.id && s.last > pick.last);
+  const own = pick.byProject && all.find(s => !s.byProject); if (own) out.ownLast = own.last;
   if (other) out.newer = { last: other.last, working: (runsOf(other.session).pop() || {}).working === true };
   if (!b.on || !on(pick)) return out;
   const helpers = helpersOf(core.projects, pick.id), made = runsOf(pick.session, helpers);

@@ -58,8 +58,11 @@ function runsOf(s, helpers = [], now = Date.now()) {
 // opening the stats page is a run too. The plugin's own runs stay in the list.
 const isOwn = text => /^\/tokens-on-trial:/.test(text || '');
 const lead = runs => { const r = runs.find(r => !isOwn(r.text)); return r ? [r, ...runs.filter(x => x !== r)] : runs; };
-// The person's own sessions come before what a project in the Claude app did here.
-const latest = all => { const real = all.filter(s => s.session.steps.some(x => !isOwn((s.session.runs[x.run] || {}).text))); return real.find(s => !s.byProject) || real[0] || all[0]; };
+// The person's own session comes before what a project in the Claude app did here,
+// unless it's over a day older. Someone who works through a project would otherwise
+// be left looking at a session from long ago.
+const RECENT = 864e5;
+const latest = all => { const real = all.filter(s => s.session.steps.some(x => !isOwn((s.session.runs[x.run] || {}).text))); const own = real.find(s => !s.byProject); return own && own.last > real[0].last - RECENT ? own : real[0] || all[0]; };
 
 // Main sessions, newest first, each with the helpers it started.
 function sessionsOf(projects) {

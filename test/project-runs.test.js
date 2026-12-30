@@ -35,3 +35,9 @@ test('project work is shown when there is nothing else, and older project work i
   const s = build([['theirs', 0, WAKE, marked], ['mine', 100, 'Hi']]); await s.core.load(); assert.equal(page.report(s, '').newer, undefined);
   const busy = build([['mine', 0, 'Hi'], ['theirs', 3500, WAKE, marked, 'tool_use']]); await busy.core.load(); assert.equal(page.report(busy, '').newer.working, true);
 });
+
+test('a session of the person’s own from over a day before doesn’t hide newer project work', async () => {
+  const s = build([['mine', -90000, 'Long ago'], ['theirs', 100, WAKE, marked]]); await s.core.load(); const d = page.report(s, '');
+  assert.equal(d.session.id, 'theirs'); assert.equal(d.newer, undefined); assert.equal(d.ownLast, d.sessions[1].last);
+  const near = build([['mine', -80000, 'Yesterday'], ['theirs', 100, WAKE, marked]]); await near.core.load(); assert.equal(page.report(near, '').session.id, 'mine');
+});
