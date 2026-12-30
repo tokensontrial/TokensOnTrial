@@ -196,7 +196,9 @@ async function readLog(file) {
   if (hit && hit.tag === tag) return hit.log;
   const log = { file, helper: /[\\/]subagents[\\/]/.test(file), cwd: null, steps: [], skills: [], calls: {}, mcp: { tools: {}, servers: {} }, opening: [], runs: [], reads: [], late: [], pending: [], totals: [],
     // Helpers sent out and how they ended, requests sent again, and times it gave up.
-    sent: [], ends: {}, retries: [], gaveUp: [], agent: null, callId: null };
+    sent: [], ends: {}, retries: [], gaveUp: [], agent: null, callId: null,
+    // Whether a project in the Claude app started it on this computer, and not the person.
+    byProject: false };
   if (log.helper) try { log.callId = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, '.meta.json'), 'utf8')).toolUseId || null; } catch { /* older versions don't write one */ }
   const steps = new Map(), uses = new Set(), did = new Map(), called = new Map(), counted = new Set(), bad = new Set();
   // What the conversation holds so far, by kind. Every step sends all of it again.
@@ -214,6 +216,8 @@ async function readLog(file) {
     let r; try { r = JSON.parse(line); } catch { continue; }
     if (!r || typeof r !== 'object') continue;
     if (!log.cwd && typeof r.cwd === 'string') log.cwd = r.cwd;
+    // Claude Code marks these sessions itself. The markup of the message is the backup, as the mark isn't documented.
+    if (r.projectsSession === true) log.byProject = true;
     // What Claude Code adds before the first reply is written out piece by piece.
     // Connectors that hadn't finished starting. The newest line says who's left.
     if (r.attachment && Array.isArray(r.attachment.pendingMcpServers)) log.pending = r.attachment.pendingMcpServers.map(serverKey);
@@ -230,6 +234,7 @@ async function readLog(file) {
     if (r.type === 'user' && m) {
       turn++;
       const said = asked(r), run = log.runs[log.runs.length - 1];
+      if (said !== null && !log.runs.length && fromApp(typeof m.content === 'string' ? m.content : text(Array.isArray(m.content) ? m.content.map(x => x && x.type === 'text' ? x.text : '') : '')) !== null) log.byProject = true;
       if (said !== null && !(run && r.promptId && run.id === r.promptId)) log.runs.push({ id: r.promptId || r.uuid || '', at: Date.parse(r.timestamp) || 0, text: said });
       if (!steps.size) { const o = openerOf(r, log.runs); opener = { chars: opener.chars + o.chars, pictures: opener.pictures + o.pictures }; }
       const results = Array.isArray(m.content) ? m.content.filter(c => c && c.type === 'tool_result' && !counted.has(c.tool_use_id)) : [];

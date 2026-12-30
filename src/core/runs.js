@@ -58,7 +58,8 @@ function runsOf(s, helpers = [], now = Date.now()) {
 // opening the stats page is a run too. The plugin's own runs stay in the list.
 const isOwn = text => /^\/tokens-on-trial:/.test(text || '');
 const lead = runs => { const r = runs.find(r => !isOwn(r.text)); return r ? [r, ...runs.filter(x => x !== r)] : runs; };
-const latest = all => all.find(s => s.session.steps.some(x => !isOwn((s.session.runs[x.run] || {}).text))) || all[0];
+// The person's own sessions come before what a project in the Claude app did here.
+const latest = all => { const real = all.filter(s => s.session.steps.some(x => !isOwn((s.session.runs[x.run] || {}).text))); return real.find(s => !s.byProject) || real[0] || all[0]; };
 
 // Main sessions, newest first, each with the helpers it started.
 function sessionsOf(projects) {
@@ -66,7 +67,7 @@ function sessionsOf(projects) {
   for (const p of projects) for (const s of p.sessions) {
     if (s.helper || !s.steps.length) continue;
     const first = s.runs.find(r => r.text && !/^(?:A picture|A file|\d+ (?:pictures|files)|Started by the Claude app|You stopped Claude|A background task reported back)$/.test(r.text)) || s.runs.find(r => r.text);
-    out.push({ id: nameOf(s.file), name: first ? first.text : 'Untitled session', project: p, session: s, last: s.steps[s.steps.length - 1].at });
+    out.push({ id: nameOf(s.file), name: first ? first.text : 'Untitled session', project: p, session: s, byProject: !!s.byProject, last: s.steps[s.steps.length - 1].at });
   }
   return out.sort((a, b) => b.last - a.last);
 }

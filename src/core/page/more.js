@@ -61,12 +61,12 @@ function logDetails(r) {
 }
 function drawLog() {
   const d = logged, out = []; let day = '';
-  $('logNote').textContent = d.turnedOff ? 'The breakdown is off for every session. Turn it on in Settings to see the log.' : `Every run on this computer, newest first. Open one to see what was done.${d.hidden ? ` ${many(d.hidden, 'session')} with the breakdown turned off ${d.hidden === 1 ? 'isn’t' : 'aren’t'} listed.` : ''}`;
+  $('logNote').textContent = d.turnedOff ? 'The breakdown is off for every session. Turn it on in Settings to see the log.' : `Every Claude Code run on this computer, newest first. Open one to see what was done. Chats in the Claude app run online, so they aren’t here.${d.hidden ? ` ${many(d.hidden, 'session')} with the breakdown turned off ${d.hidden === 1 ? 'isn’t' : 'aren’t'} listed.` : ''}`;
   for (const r of d.list) {
     const on = dateOf(r.at); if (on !== day) { day = on; out.push(make('h2', 'log-day', on === dateOf(Date.now()) ? `Today, ${on}` : on)); }
     const where = [clockOf(r.at), r.project].filter(Boolean).join(', ');
     if (r.kind === 'change') { out.push(make('div', 'line', make('div', '', make('div', '', r.name), make('small', '', `${where}. Changed with Tokens On Trial${r.undone ? `, and undone on ${dateOf(r.undone)}` : ''}.`)), make('span', '', r.saves ? `about ${num(r.saves)} fewer at each start` : ''))); continue; }
-    const box = make('details', 'run', make('summary', '', make('b', '', r.name || 'A message without text'), make('span', 'n', `${num(r.total)} tokens`), make('small', '', `${where}. ${r.working ? 'Still working. ' : ''}${didText(r.did)}.`))), inside = make('div'); box.append(inside);
+    const box = make('details', 'run', make('summary', '', make('b', '', r.name || 'A message without text'), make('span', 'n', `${num(r.total)} tokens`), make('small', '', `${where}. ${r.byProject ? 'Started by a Claude project. ' : ''}${r.working ? 'Still working. ' : ''}${didText(r.did)}.`))), inside = make('div'); box.append(inside);
     const fill = () => { if (box.open && !inside.firstChild) inside.append(...logDetails(r)); };
     box.open = logOpen.has(r.id); fill(); box.addEventListener('toggle', () => { if (box.open) logOpen.add(r.id); else logOpen.delete(r.id); fill(); });
     out.push(box);

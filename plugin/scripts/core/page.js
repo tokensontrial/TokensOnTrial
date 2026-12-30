@@ -31,15 +31,18 @@ function setBreakdown(daily, { session, on }) {
 function sumOf(daily, pick) {
   const runs = runsOf(pick.session, helpersOf([pick.project], pick.id)), whole = runs.reduce((n, r) => n + r.total, 0) + (pick.session.unknown || []).reduce((n, u) => n + u.tokens, 0);
   const days = daily.days(pick.project), all = Object.values(days).reduce((n, d) => n + total(d), 0);
-  return { session: whole, runs: runs.length, others: Math.max(0, all - whole), all: Math.max(all, whole), since: Object.keys(days).sort()[0] };
+  return { session: whole, runs: runs.length, others: Math.max(0, all - whole), all: Math.max(all, whole), since: Object.keys(days).sort()[0], byProject: sessionsOf([pick.project]).some(s => s.byProject && s.id !== pick.id) };
 }
 
 function report({ core, daily }, want) {
   const b = breakdown(daily), all = sessionsOf(core.projects), pick = all.find(s => s.id === want) || latest(all);
   const on = s => !b.off.includes(s.id);
-  const out = { every: b.on, sessions: all.slice(0, 50).map(s => ({ id: s.id, name: s.name, project: s.project.name, last: s.last })), session: null };
+  const out = { every: b.on, sessions: all.slice(0, 50).map(s => ({ id: s.id, name: s.name, project: s.project.name, last: s.last, byProject: s.byProject })), session: null };
   if (!pick) return out;
-  out.session = { id: pick.id, name: pick.name, began: (pick.session.runs[0] || {}).at || pick.session.steps[0].at, last: pick.last, project: pick.project.name, on: on(pick), runs: null };
+  out.session = { id: pick.id, name: pick.name, began: (pick.session.runs[0] || {}).at || pick.session.steps[0].at, last: pick.last, project: pick.project.name, on: on(pick), byProject: pick.byProject, runs: null };
+  // What a Claude project did here since then, so it's clear why the page shows an older run.
+  const other = all.find(s => s.byProject && s.id !== pick.id && s.last > pick.last);
+  if (other) out.newer = { last: other.last, working: (runsOf(other.session).pop() || {}).working === true };
   if (!b.on || !on(pick)) return out;
   const helpers = helpersOf(core.projects, pick.id), made = runsOf(pick.session, helpers);
   // Added here and not in the runs themselves, so it can't end up on the person's own site.

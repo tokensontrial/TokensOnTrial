@@ -35,7 +35,7 @@ function runsWith(s, projects) {
   // What a helper did belongs to the run it was started in, as its tokens do.
   for (const h of helpers) if (h.steps.length) { let i = 0; runs.forEach((r, n) => { if (r.at <= h.steps[0].at) i = n; }); for (const x of h.steps) calls[i].push(...x.did); }
   const short = shorter(s.project.root);
-  return runs.map((r, i) => ({ kind: 'run', id: `${s.id} ${r.at}`, project: s.project.name, ...r, name: r.text, text: undefined, cost: null, calls: calls[i], short }));
+  return runs.map((r, i) => ({ kind: 'run', byProject: s.byProject, id: `${s.id} ${r.at}`, project: s.project.name, ...r, name: r.text, text: undefined, cost: null, calls: calls[i], short }));
 }
 
 function log({ core, off = () => false }, count) {
