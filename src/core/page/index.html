@@ -13,7 +13,7 @@
 <body>
 <header>
   <strong class="brand"><img src="tot-logo.svg" alt="" width="40" height="40">Tokens On Trial</strong>
-  <label>Session <select id="pick"></select></label>
+  <div class="tools"><label>Session <select id="pick"></select></label><button type="button" id="count" hidden>Count current session</button></div>
 </header>
 <nav role="tablist" aria-label="Sections">
   <button type="button" role="tab" id="tab-last" aria-controls="p-last" aria-selected="true">Last run</button>
@@ -24,6 +24,7 @@
 </nav>
 <main>
   <p id="problem" role="alert" hidden></p>
+  <section id="now" aria-live="polite" hidden></section>
   <section id="empty" hidden><h1>No sessions yet</h1><p class="soft" id="emptyNote"></p></section>
 <div id="p-last" role="tabpanel" aria-labelledby="tab-last">
   <section id="last" aria-live="polite"></section>

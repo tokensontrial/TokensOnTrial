@@ -2,7 +2,7 @@
 // The stats page. A small server that answers only this computer, and only
 // someone who has the key from the link. It stops by itself when unused.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
-const { writeFile } = require('./history'), { runsOf, stepsOf, sessionsOf, helpersOf, lead, latest } = require('./runs'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview } = require('./overview'), { Tools } = require('./tools'), { HABITS } = require('./habits'), { failedRun } = require('./fails');
+const { writeFile } = require('./history'), { runsOf, stepsOf, sessionsOf, helpersOf, lead, latest, PARTS } = require('./runs'), { total } = require('./daily'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview } = require('./overview'), { Tools } = require('./tools'), { HABITS } = require('./habits'), { failedRun } = require('./fails');
 const { PLACES } = require('./tickets'), { system } = require('./program');
 const PORT = 47821, IDLE = 30 * 60e3, HOST = '127.0.0.1', ASSETS = __dirname;
 const FILES = { '/': ['page/index.html', 'text/html'], '/more.js': ['page/more.js', 'text/javascript'], '/view.js': ['page/view.js', 'text/javascript'], '/page.js': ['page/page.js', 'text/javascript'], '/page.css': ['page/page.css', 'text/css'],
@@ -43,6 +43,18 @@ function report({ core, daily }, want) {
   return out;
 }
 
+// The whole current session so far, and the project's total with it in. The total
+// is worked out from the same logs, so the session is in it once, however often
+// this is asked for.
+function current({ core, daily }) {
+  const pick = latest(sessionsOf(core.projects)); if (!pick) throw new Error('There’s no session to count yet. Send Claude Code a message on this computer first.');
+  const helpers = helpersOf([pick.project], pick.id), runs = runsOf(pick.session, helpers), sum = k => runs.reduce((n, r) => n + r[k], 0);
+  const unknown = (pick.session.unknown || []).reduce((n, u) => n + u.tokens, 0), whole = sum('total') + unknown;
+  const days = daily.days(pick.project), all = Object.values(days).reduce((n, d) => n + total(d), 0);
+  return { id: pick.id, name: pick.name, project: pick.project.name, began: (pick.session.runs[0] || {}).at || pick.session.steps[0].at, working: runs[runs.length - 1].working, runs: runs.length,
+    ...Object.fromEntries([...PARTS, 'steps', 'helperCount'].map(k => [k, sum(k)])), unknown, total: whole, others: Math.max(0, all - whole), all: Math.max(all, whole), since: Object.keys(days).sort()[0], at: Date.now() };
+}
+
 function create({ core, daily, key, exec, machine, onUse = () => {}, onStop = () => {} }) {
   // Asked for here, because the shortcut needs this file too.
   const shortcut = require('./shortcut'), at = { home: path.dirname(daily.file), core, daily, exec, machine };
@@ -68,6 +80,7 @@ function create({ core, daily, key, exec, machine, onUse = () => {}, onStop = ()
     '/suggest': q => ({ ...suggest.list(pickOf(q.get('session')).project), history: suggest.history() }),
   };
   const post = {
+    '/now': () => current({ core, daily }),
     '/switch': v => { need(typeof v.on === 'boolean' && (v.session === undefined || /^[\w-]{1,100}$/.test(v.session))); setBreakdown(daily, v); },
     '/checks': v => { need((v.when === undefined || WHEN.includes(v.when)) && (v.claude === undefined || typeof v.claude === 'boolean')); suggest.set({ ...(v.when && { when: v.when }), ...(v.claude !== undefined && { claude: v.claude }) }); },
     '/comeback': v => { need(typeof v.on === 'boolean'); daily.set({ comeBack: v.on }); },
@@ -91,7 +104,9 @@ function create({ core, daily, key, exec, machine, onUse = () => {}, onStop = ()
     '/undo': v => suggest.undo(String(v.id)),
   };
   // Long logs take a while to read, so a slow read isn't repeated at once.
-  const load = () => loading || (Date.now() < ready ? Promise.resolve() : loading = (async () => {
+  // Someone who asks for the count right now gets a read that started after they asked.
+  const load = async now => { if (now) { await Promise.resolve(loading).catch(() => {}); ready = 0; } return read(); };
+  const read = () => loading || (Date.now() < ready ? Promise.resolve() : loading = (async () => {
     const t = Date.now();
     try { await core.load(); } finally { ready = Date.now() + 5 * (Date.now() - t); loading = null; }
   })());
@@ -116,7 +131,7 @@ function create({ core, daily, key, exec, machine, onUse = () => {}, onStop = ()
       if (req.method === 'POST' && Object.hasOwn(post, url.pathname)) {
         let text = ''; for await (const c of req) { text += c; if (text.length > 200000) return send(413, { error: 'Too long.' }); }
         let v; try { v = JSON.parse(text); } catch { v = null; }
-        need(v && typeof v === 'object'); await load(); return send(200, await post[url.pathname](v) || { ok: true });
+        need(v && typeof v === 'object'); await load(url.pathname === '/now'); return send(200, await post[url.pathname](v) || { ok: true });
       }
       send(404, { error: 'Nothing here.' });
     } catch (e) { if (!res.headersSent) send(e.code === 400 ? 400 : 409, { error: e.message }); else res.end(); }
@@ -168,4 +183,4 @@ async function start({ home, dir, open }) {
 }
 const stop = home => call(readState(home), 'POST', '/stop');
 
-module.exports = { start, stop, serve, running, codeNow, openLink, create, listen, report, breakdown, setBreakdown };
+module.exports = { start, stop, serve, running, codeNow, openLink, create, listen, report, current, breakdown, setBreakdown };

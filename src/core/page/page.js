@@ -10,7 +10,7 @@ function draw(d) {
   const list = $('pick'), opts = [['', 'Latest session'], ...d.sessions.map(x => [x.id, `${x.project}: ${x.name}`])];
   list.replaceChildren(...opts.map(([v, t]) => { const o = make('option', '', t.length > 70 ? t.slice(0, 69) + '…' : t); o.value = v; return o; }));
   if (picked && !opts.some(o => o[0] === picked)) picked = '';
-  list.value = picked; list.disabled = !s;
+  list.value = picked; list.disabled = !s; $('count').hidden = !s;
   if (!s) last.replaceChildren(make('h1', '', 'No runs yet'), make('p', 'soft', 'Send Claude Code a message on this computer. The breakdown shows up here when it finishes.'));
   else if (!runs) last.replaceChildren(make('h1', '', 'The breakdown is off'), make('p', 'soft', d.every ? 'It’s off for this session. Turn it on in Settings, or pick another session above.' : 'It’s off for every session. Turn it on in Settings.'), button('Turn it on in Settings', () => { showTab('settings'); $(d.every ? 'here' : 'every').focus(); }));
   else if (!r) last.replaceChildren(make('h1', '', 'No runs in this session yet'));
@@ -61,13 +61,31 @@ async function refresh(force) {
   busy = true;
   try {
     const d = await ask('/data?session=' + encodeURIComponent(picked)), text = JSON.stringify(d) + picked + Math.floor(Date.now() / 6e4);
-    data = d; problem(''); if ((d.zone || undefined) !== ZONE) { ZONE = d.zone || undefined; fresh = {}; if (trims) drawTrims(); } follow();
+    data = d; problem(''); if ((d.zone || undefined) !== ZONE) { ZONE = d.zone || undefined; fresh = {}; if (trims) drawTrims(); drawNow(); } follow();
     // Redrawing only on a change keeps the keyboard focus where it is.
     if (force || text !== shown) { shown = text; const at = document.activeElement, n = at && at.closest && at.closest('.run') ? [...$('runs').children].indexOf(at.closest('.run')) : -1; draw(d); if (n >= 0 && $('runs').children[n]) $('runs').children[n].querySelector('summary').focus(); }
   } catch (e) { problem(e.message); }
   busy = false; if (redo) { redo = false; refresh(true); }
 }
 async function flip(body) { try { await ask('/switch', body); } catch (e) { problem(e.message); } refresh(true); }
+// The current session as it stands, and the total with it in.
+let counted = null;
+function drawNow() {
+  const c = counted; $('now').hidden = !c; if (!c) return $('now').replaceChildren();
+  const row = (name, n, note) => make('div', 'line', make('div', '', make('div', '', name), ...(note ? [make('small', '', note)] : [])), make('span', '', num(n)));
+  const sum = make('div', 'sum', row(`Your other sessions in ${c.project}`, c.others, `Since ${dayName(c.since)}`), row('This session so far', c.total), row('Total', c.all));
+  $('now').replaceChildren(make('h2', '', `This session has used ${num(c.total)} tokens so far`), make('p', 'soft asked', `${titleOf({ text: c.name })} in ${c.project}, started on ${fullTime(c.began)}.`),
+    bar(c), parts({ ...c, cost: null }), ...(c.unknown ? [make('p', 'soft cost', `The other ${num(c.unknown)} tokens were counted by Claude Code, but its logs don’t show what they were for.`)] : []),
+    make('h3', '', 'Added to your total'), sum,
+    make('p', 'soft cost', `Counted at ${clockOf(c.at)}.${c.working ? ' Claude is still working, and a step is counted once it’s in the log.' : ''} Press the button again for a new count. The session is only ever in the total once.`),
+    button('Close', () => { counted = null; drawNow(); $('count').focus(); }));
+}
+$('count').addEventListener('click', () => press($('count'), async () => {
+  $('count').textContent = 'Counting…';
+  try { counted = await ask('/now', {}); } finally { $('count').textContent = 'Count current session'; }
+  // The rest of the page moves to the same session and is read again too.
+  picked = ''; limit = 5; drawNow(); await refresh(true); stale();
+}));
 $('pick').addEventListener('change', e => { picked = e.target.value; limit = 5; refresh(true); });
 
 async function showSteps() {
