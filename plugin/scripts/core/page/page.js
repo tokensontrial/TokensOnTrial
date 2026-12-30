@@ -112,7 +112,7 @@ function wrote(p) {
     ...l.slice(0, wroteShown).map(m => make('div', 'line', make('div', '', make('div', 'said', `“${m.text}”`), make('small', '', `${when(m.at)}${picked ? '' : `, ${m.where}`}, ${many(m.steps, 'step')}`)), make('span', '', num(m.tokens)))),
     ...(l.length > wroteShown ? [button('Show more', () => { wroteShown += 20; draw(data); })] : [])];
 }
-function choose(p, s) { walkFor = null; walked = null; stopWalk(); place = p; picked = s; limit = 5; logCount = 30; return refresh(true).then(stale); }
+function choose(p, s) { walkFor = null; walked = null; if (tab === 'walk') playWalk(); place = p; picked = s; limit = 5; logCount = 30; return refresh(true).then(stale); }
 // Said under the breakdown when a helper was lost or a request was sent again.
 function trouble(f) {
   if (!f) return [];

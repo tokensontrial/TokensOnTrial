@@ -13,14 +13,16 @@ const line = (name, value, note) => make('div', 'line', make('div', '', make('di
 const inProject = x => `session=${encodeURIComponent(sid())}${x || ''}`;
 
 function showTab(t) {
-  tab = t; store.set('tab', t);
+  const opened = t !== tab; tab = t; store.set('tab', t);
   // These tabs have nothing to show before the first session, or for chats that run online.
   const online = onlineNow(), none = data && (online || !data.session) ? EMPTY[t] : null; $('empty').hidden = !none; $('emptyHead').textContent = online ? 'Not available for online chats' : 'No sessions yet';
   $('emptyNote').textContent = !none ? '' : online ? `${none} It reads Claude Code’s logs, and online chats leave none on this computer. Pick a project on this computer above to use it.` : `${none} Send Claude Code a message on this computer, and it fills in when Claude finishes.`;
   for (const x of TABS) { const on = x === t, b = $('tab-' + x); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $('p-' + x).hidden = !on || !!none; }
   if (trims) total(); load();
+  // The page draws the open tab again whenever a number changes, and that mustn't undo a pause.
+  if (opened) { if (t === 'walk') playWalk(); else stopWalk(); }
 }
-for (const t of TABS) $('tab-' + t).addEventListener('click', () => showTab(t));
+for (const t of TABS) $('tab-' + t).addEventListener('click', () => { showTab(t); if (t === 'walk' && !playing) playWalk(); });
 document.querySelector('nav').addEventListener('keydown', e => {
   const move = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!move) return;
   showTab(TABS[(TABS.indexOf(tab) + move + TABS.length) % TABS.length]); $('tab-' + tab).focus();
