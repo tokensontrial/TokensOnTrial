@@ -62,7 +62,8 @@ const lead = runs => { const r = runs.find(r => !isOwn(r.text)); return r ? [r, 
 // unless it's over a day older. Someone who works through a project would otherwise
 // be left looking at a session from long ago.
 const RECENT = 864e5;
-const latest = all => { const real = all.filter(s => s.session.steps.some(x => !isOwn((s.session.runs[x.run] || {}).text))); const own = real.find(s => !s.byProject); return own && own.last > real[0].last - RECENT ? own : real[0] || all[0]; };
+const isReal = s => s.session.steps.some(x => !isOwn((s.session.runs[x.run] || {}).text));
+const latest = all => { const real = all.filter(isReal); const own = real.find(s => !s.byProject); return own && own.last > real[0].last - RECENT ? own : real[0] || all[0]; };
 
 // Main sessions, newest first, each with the helpers it started.
 function sessionsOf(projects) {
@@ -76,4 +77,4 @@ function sessionsOf(projects) {
 }
 const helpersOf = (projects, id) => projects.flatMap(p => p.sessions).filter(s => s.helper && parentOf(s.file) === id);
 
-module.exports = { label, split, runsOf, lead, latest, stepsOf, sessionsOf, helpersOf, nameOf, parentOf, PARTS };
+module.exports = { label, split, runsOf, lead, latest, isReal, stepsOf, sessionsOf, helpersOf, nameOf, parentOf, PARTS };
