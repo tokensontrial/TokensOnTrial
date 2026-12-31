@@ -80,6 +80,7 @@
     <div class="dates"><label>From <input type="date" id="from"></label><label>to <input type="date" id="to"></label><strong id="covers"></strong></div>
   </div>
   <section id="spanParts" hidden></section>
+  <p><button type="button" id="cardOpen" class="quiet">Make a verdict card</button></p>
   <section id="share1" aria-live="polite"></section>
   <section id="running" hidden><h2>Tokens adding up</h2><div class="legend" id="legend"></div><div class="chart" id="runningChart"></div><p data-about="running"></p></section>
   <details id="types"><summary>Cost by type and session</summary><div class="inner" id="typesList"></div><p data-about="types"></p></details>
@@ -185,6 +186,7 @@
 </main>
 <footer id="bar" hidden><p id="total" role="status"></p><button id="review" type="button">Review changes</button></footer>
 <dialog id="dialog" aria-labelledby="dhead"><h2 id="dhead">Check the changes</h2><p id="dnote" class="soft"></p><div id="rules" class="rules" role="group" aria-label="Rules in this change" tabindex="0" hidden></div><div id="diff" class="diff" tabindex="0"></div><div class="row"><button id="apply" type="button">Make these changes</button><button id="cancel" type="button" class="quiet">Cancel</button></div></dialog>
+<dialog id="cardDialog" aria-labelledby="cardHead"><h2 id="cardHead">Your verdict card</h2><p class="soft">A picture for the days you picked. It’s made on this computer and goes nowhere until you share it. File names are never on it.</p><img id="cardPicture" alt="" width="1200" height="675"><label class="switch"><input type="checkbox" role="switch" id="cardName"><span><b>Put the project’s name on it</b></span></label><div class="row"><a id="cardSave" class="save" download="verdict.png">Save the picture</a><button type="button" id="cardClose" class="quiet">Close</button></div></dialog>
 <div id="sign" role="status" hidden><span id="signText"></span><button type="button" id="signShow">Show it</button><button type="button" class="quiet" id="signClose" aria-label="Close this note">✕</button></div>
 <p id="toast" role="alert" hidden></p>
 <script src="about.js"></script>
@@ -192,6 +194,7 @@
 <script src="more.js"></script>
 <script src="walk.js"></script>
 <script src="stack.js"></script>
+<script src="card.js"></script>
 <script src="live.js"></script>
 <script src="page.js"></script>
 </body>
