@@ -18,7 +18,7 @@ const ABOUT = {
   habits: 'What this shows: ways of working that cost more than they needed to in the last 30 days, worked out from your logs. A rule is a line of text that Claude reads in every new session. Claude usually follows it, but it isn’t forced to, and it can’t change the model by itself.',
   files: 'What this shows: the tokens each file added to your conversations when Claude read it. Longer bars added more. A big file that’s read often is worth splitting. The Tools tab can split a ticket list.',
   daily: 'What this shows: each day’s tokens. Startup is what loads before Claude starts, and re-reading is the conversation sent again. The rest of the total is new material, Claude’s writing, and use that Claude Code counted but didn’t log.',
-  savings: 'What this shows: each trim you made, and the tokens it has saved since. The saving is its size times the sessions started after it, so it grows as you work.',
+  savings: 'What this shows: each trim you made, the tokens it has saved since, and the tokens it took to make and test. The saving is estimated: the trim’s size times every step in the sessions started after it, so it grows as you work. What it used is counted by Claude Code: the messages that ran the plugin for it, any check with Claude that found it, and its trials. Checks that led to no trim aren’t in it.',
   loads: 'What this shows: everything that loads before you type a word, biggest first. All of it is sent again at every step, so the long bars are the best places to trim.',
 };
 if (typeof module !== 'undefined') module.exports = { ABOUT };

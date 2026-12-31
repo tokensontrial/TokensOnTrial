@@ -147,25 +147,29 @@ const runClaude = (cwd, prompt, settings, model) => ask({ cwd, prompt, model, ar
 
 // Runs what is still missing, three at a time, so a stopped trial can go on.
 async function run(plan, rec, root, tasks, historyDir, log = () => {}) {
-  const proved = path.join(plan.dir, 'proof.json'); if (!fs.existsSync(proved)) save(proved, prove(rec, root, tasks, historyDir));
+  const began = new Date(), proved = path.join(plan.dir, 'proof.json'); if (!fs.existsSync(proved)) save(proved, prove(rec, root, tasks, historyDir));
   const key = path.join(plan.dir, 'key.json'), files = filesOf(root), copies = path.join(plan.dir, 'copies');
-  if (!fs.existsSync(key)) { save(key, plan.runs); save(path.join(plan.dir, 'tasks.json'), tasks); }
+  if (!fs.existsSync(key)) { save(key, plan.runs); fs.utimesSync(key, began, began); // when it was started, as proving the checks can take a while
+    save(path.join(plan.dir, 'tasks.json'), tasks); }
   const settings = path.join(plan.dir, 'run-settings.json'); save(settings, { permissions: { allow: tasks.allow || [] } });
   const todo = json(key).filter(r => !fs.existsSync(path.join(plan.dir, 'results', r.run, 'result.json')));
+  for (const n of openIn(plan.dir)) { if (!fs.existsSync(path.join(plan.dir, 'results', n, 'result.json'))) lose(plan.dir); fs.rmSync(path.join(plan.dir, 'open', n), { force: true }); }
   let stop = null;
   const worker = async () => {
     for (let r; !stop && (r = todo.shift());) {
       const task = tasks.tasks.find(t => t.id === r.task), copy = path.join(copies, r.run), res = path.join(plan.dir, 'results', r.run);
       fs.rmSync(copy, { recursive: true, force: true });
       copyTo(copy, root, files, rec, r.version, historyDir, task);
+      const mark = path.join(plan.dir, 'open', r.run); save(mark, '');
       const a = await runClaude(copy, task.prompt, settings, tasks.model);
-      if (!a.ok) { stop = stop || a.error; return; }
+      // A session that stopped halfway used tokens too, though the trial can't use its work.
+      if (!a.ok) { fs.rmSync(mark, { force: true }); lose(plan.dir, a.tokens); stop = stop || a.error; return; }
       git(copy, 'add', '-A');
       const skip = rec.files.map(f => ':(exclude)' + path.relative(f.path.startsWith(root + path.sep) ? root : fs.realpathSync(root), f.path).replace(/\\/g, '/'));
       save(path.join(res, 'reply.md'), a.reply); save(path.join(res, 'changes.diff'), git(copy, 'diff', '--cached', '--', '.', ...skip).stdout || '');
       bring(copy, root, task);
       const checks = task.checks.map(c => c.run ? { name: c.name, pass: passes(c, copy) } : { name: c.name, pass: null, look: c.look || null });
-      save(path.join(res, 'result.json'), { run: r.run, task: r.task, cost: a.cost, refused: a.refused, checks }); log(`${r.run} finished`);
+      save(path.join(res, 'result.json'), { run: r.run, task: r.task, cost: a.cost, tokens: a.tokens, refused: a.refused, checks }); fs.rmSync(mark, { force: true }); log(`${r.run} finished`);
     }
   };
   await Promise.all([worker(), worker(), worker()]);
@@ -173,6 +177,15 @@ async function run(plan, rec, root, tasks, historyDir, log = () => {}) {
 }
 
 const results = dir => { try { return fs.readdirSync(path.join(dir, 'results')).sort().map(r => { try { return json(path.join(dir, 'results', r, 'result.json')); } catch { return null; } }).filter(Boolean); } catch { return []; } };
+// Sessions that stopped halfway, and ones that began and never came back, such as when the computer was shut down.
+const lostIn = dir => { let v = null; try { v = json(path.join(dir, 'lost.json')); } catch { /* none */ } const n = k => v && Number.isFinite(v[k]) ? v[k] : 0; return { tokens: n('tokens'), missing: n('missing') }; };
+const openIn = dir => { try { return fs.readdirSync(path.join(dir, 'open')); } catch { return []; } };
+function lose(dir, tokens) { const was = lostIn(dir), said = Number.isFinite(tokens); save(path.join(dir, 'lost.json'), { tokens: was.tokens + (said ? tokens : 0), missing: was.missing + (said ? 0 : 1) }); }
+// The tokens a trial's sessions used so far. missing is true when some of them didn't say.
+function used(dir) {
+  const done = results(dir), said = done.filter(r => Number.isFinite(r.tokens)), lost = lostIn(dir), open = openIn(dir).length;
+  return { tokens: said.length || lost.tokens ? said.reduce((n, r) => n + r.tokens, 0) + lost.tokens : null, missing: said.length < done.length || lost.missing > 0 || open > 0 };
+}
 function status(dir) {
   const all = json(path.join(dir, 'key.json')).length, done = results(dir), open = done.flatMap(r => r.checks.filter(c => c.pass === null).map(c => ({ run: r.run, task: r.task, check: c.name, look: c.look })));
   return { dir, runs: all, finished: done.length, toScore: open, next: done.length < all ? 'Start the trial again to do the runs that are left.' : open.length ? 'Score the open checks from each run’s reply.md and changes.diff. Don’t open key.json or the copies.' : 'Reveal the result.' };
@@ -209,7 +222,7 @@ function reveal(dir, scores = {}) {
   const verdict = none ? 'can’t tell: no run passed every check on either version, so the tasks or checks need another look' : perfect ? 'no difference found, but every run passed everything, so the tasks may have been too easy' : gap === 0 ? 'no difference found'
     : Math.abs(gap) < 3 ? 'can’t tell: a gap this small can be chance' : gap > 0 ? 'the trimmed version did worse' : 'the trimmed version did better';
   const no = refusals(done, key), differ = no && no.old.times !== no.new.times;
-  const out = { verdict, runsPerVersion: runs, fullPasses: { old: sum('old', 'clean'), new: sum('new', 'clean') }, tasks: rows, cost: +done.reduce((n, r) => n + (r.cost || 0), 0).toFixed(2),
+  const out = { verdict, runsPerVersion: runs, fullPasses: { old: sum('old', 'clean'), new: sum('new', 'clean') }, tasks: rows, tokens: used(dir).tokens, tokensMissing: used(dir).missing || undefined, cost: +done.reduce((n, r) => n + (r.cost || 0), 0).toFixed(2),
     costPerVersion: Object.fromEntries(['old', 'new'].map(v => [v, +done.filter(r => key.find(k => k.run === r.run).version === v).reduce((n, r) => n + (r.cost || 0), 0).toFixed(2)])), refused: no,
     costNote: (differ ? `Claude was refused ${times(no.old.times)} with the old text and ${times(no.new.times)} with the new. It then has to do that work another way, which costs extra, so these costs can’t be compared. ` : '') + 'What each version’s runs cost. Runs vary a lot, so a gap here is not proof of a saving or of a loss.' };
   save(path.join(dir, 'scores.json'), scores); save(path.join(dir, 'outcome.json'), out);
@@ -227,4 +240,4 @@ function commits(root) {
   }).filter(c => c.tests.length && c.files.length && c.files.length <= 5 && c.lines <= 300 && !c.files.concat(c.tests).some(f => f.includes('=>')) && git(root, 'rev-parse', '--verify', '-q', c.commit + '^').status === 0).slice(0, 15);
 }
 
-module.exports = { commits, commands, watching, prove, prepare, run, status, reveal, filesOf };
+module.exports = { commits, commands, watching, prove, prepare, run, status, reveal, used, filesOf };

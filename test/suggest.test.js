@@ -31,6 +31,18 @@ test('picks are shown first, made together with one code, and undone byte for by
   assert.deepEqual(x.s.undo(id).leftAlone, []); assert.equal(x.read(x.md), before);
 });
 
+test('the safest suggestions come first, and the largest first within each kind', async () => {
+  const x = await setup(), md = '# Shop\n\n- Run the tests before you say that something is finished.\n- Run the tests before you say that something is finished.\n\n' + LONG + '\n\n' + LONG.replace('site', 'shop') + ' ' + 'And then there is more to say about it. '.repeat(9) + '\n';
+  fs.writeFileSync(x.md, md); fs.rmSync(path.join(x.root, 'CLAUDE.local.md')); await x.core.load(); x.p = x.core.projects.find(p => p.root === x.root);
+  const big = md.split('\n').find(l => l.includes('shop,')); fs.mkdirSync(x.home, { recursive: true });
+  fs.writeFileSync(path.join(x.home, 'found.json'), JSON.stringify({ [x.p.key]: { at: 7, tokens: 900, items: [{ path: fs.realpathSync(x.md), old: LONG, new: 'Test before a deploy.', why: 'a' }, { path: fs.realpathSync(x.md), old: big, new: 'Test first.', why: 'b' }] } }));
+  const l = x.s.all(x.p).items, good = l.filter(t => t.group === 'suggested'), kinds = good.map(t => t.kind); assert.deepEqual([...new Set(kinds)], ['repeat', 'skill', 'wording']);
+  for (let i = 1; i < good.length; i++) if (kinds[i] === kinds[i - 1]) assert.ok(good[i - 1].tokens >= good[i].tokens); const w = good.filter(t => t.kind === 'wording'); assert.equal(w.length, 2); assert.ok(w[0].tokens > good[0].tokens, 'the larger, riskier one still comes later');
+  assert.ok(l.slice(good.length).every(t => t.group === 'yours'), 'what the person has to judge comes last');
+  const go = ids => { const id = x.s.apply(x.p, ids, x.s.preview(x.p, ids).code); return x.core.history.list().find(r => r.id === id); }; const a = go([w[0].id]); assert.equal(a.via, 'page'); assert.deepEqual(a.check, { at: 7, tokens: 900 });
+  const b = go([x.s.all(x.p).items.find(t => t.kind === 'skill').id]); assert.equal(b.via, 'page'); assert.equal(b.check, undefined);
+});
+
 test('a connector and a skill that share one settings file are switched off together', async () => {
   const x = await setup(), all = x.s.all.bind(x.s), local = path.join(x.root, '.claude', 'settings.local.json');
   x.s.all = p => { const a = all(p); a.raw.set('aaaaaaaaaaaa', { id: 'aaaaaaaaaaaa', kind: 'connector', name: 'docs', server: 'docs', tokens: 5 }); return a; };

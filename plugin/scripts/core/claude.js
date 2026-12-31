@@ -17,8 +17,10 @@ function ask({ cwd, prompt, model, args = [], minutes }) {
     c.on('close', () => {
       clearTimeout(timer);
       let r = null; try { r = JSON.parse(out); if (Array.isArray(r)) r = r.find(x => x.type === 'result'); } catch { /* not a reply */ }
-      if (!r || r.is_error) return done({ ok: false, error: String((r && r.result) || err || out || 'claude gave no answer').trim().slice(0, 400) });
-      const u = r.usage || {}, tokens = ['input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens', 'output_tokens'].reduce((n, k) => n + (u[k] || 0), 0);
+      // The total by model is the fuller one, as it has the helper agents in it too.
+      const add = (o, keys) => keys.reduce((n, k) => n + (+(o && o[k]) || 0), 0), said = r && (r.usage || r.modelUsage);
+      const tokens = said ? Math.max(add(r.usage, ['input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens', 'output_tokens']), Object.values(r.modelUsage || {}).reduce((n, u) => n + add(u, ['inputTokens', 'outputTokens', 'cacheReadInputTokens', 'cacheCreationInputTokens']), 0)) : null;
+      if (!r || r.is_error) return done({ ok: false, tokens, error: String((r && r.result) || err || out || 'claude gave no answer').trim().slice(0, 400) });
       // What the settings didn't allow. Null when this Claude Code doesn't say.
       const refused = Array.isArray(r.permission_denials) ? r.permission_denials.map(d => { const i = d.tool_input || {}, what = String(i.command || i.file_path || '').trim().split('\n')[0].slice(0, 80); return what ? `${d.tool_name}: ${what}` : d.tool_name; }) : null;
       done({ ok: true, reply: String(r.result || ''), cost: r.total_cost_usd, turns: r.num_turns, tokens, refused });

@@ -133,6 +133,11 @@ function whatOf(input) {
   const t = v ? v.replace(/\s+/g, ' ').trim() : ''; return t.length > 90 ? [...t].slice(0, 89).join('') + '…' : t;
 }
 
+// Which commands of this plugin's own script a tool call runs. "trial commits" only looks for a task, so it keeps its own name. None are named when it can't be read from the text.
+function totOf(c) {
+  const t = c.input && typeof c.input.command === 'string' ? c.input.command : ''; if (!/[\\/]scripts[\\/]+tot\.js\b/.test(t)) return {};
+  return { tot: [...t.matchAll(/[\\/]scripts[\\/]+tot\.js["']?\s+([a-z]+(?:\s+commits)?)/g)].map(m => m[1].replace(/\s+/, ' ')) };
+}
 const fileOf = input => { const f = input && (input.file_path || input.notebook_path); return typeof f === 'string' ? f : null; };
 
 // What Claude Code adds to a conversation that has begun: files that go with a
@@ -280,7 +285,7 @@ async function readLog(file) {
       for (const c of Array.isArray(m.content) ? m.content : []) { if (c && c.type === 'text' && c.text) w.words.set(c.text, c.text.length); if (c && c.type === 'tool_use') w.tools.set(c.id, JSON.stringify(c.input || {}).length + String(c.name).length); } }
     const made = [];
     for (const c of Array.isArray(m.content) ? m.content : []) {
-      if (c && c.type === 'tool_use') { made.push([c.id, { id: c.id, name: String(c.name), job: jobOf(String(c.name), c.input), what: whatOf(c.input), file: fileOf(c.input), skill: c.name === 'Skill' && c.input ? String(c.input.skill || c.input.command || '') : undefined }]); called.set(c.id, { name: String(c.name), what: whatOf(c.input), file: c.name === 'Read' && c.input && typeof c.input.file_path === 'string' ? c.input.file_path : null }); }
+      if (c && c.type === 'tool_use') { made.push([c.id, { id: c.id, name: String(c.name), job: jobOf(String(c.name), c.input), what: whatOf(c.input), file: fileOf(c.input), skill: c.name === 'Skill' && c.input ? String(c.input.skill || c.input.command || '') : undefined, ...totOf(c) }]); called.set(c.id, { name: String(c.name), what: whatOf(c.input), file: c.name === 'Read' && c.input && typeof c.input.file_path === 'string' ? c.input.file_path : null }); }
       if (c && c.type === 'tool_use' && /^(Agent|Task)$/.test(c.name) && !jobs.has(c.id)) { const i = c.input || {}; jobs.set(c.id, { id: c.id, sentAt: Date.parse(r.timestamp) || 0, at: Date.parse(r.timestamp) || 0, what: whatOf(i), prompt: text(i.prompt).trim(), failed: null, agent: null }); log.sent.push(jobs.get(c.id)); }
       if (!c || c.type !== 'tool_use' || uses.has(c.id)) continue;
       const reads = RESOURCES.has(c.name) && c.input && typeof c.input.server === 'string' && c.input.server;

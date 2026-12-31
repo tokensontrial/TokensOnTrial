@@ -4,7 +4,7 @@
 const fs = require('fs'), os = require('os'), crypto = require('crypto'), path = require('path');
 const { Core, same } = require('./index'), report = require('./report'), edits = require('./edits'), examples = require('./examples'), tickets = require('./tickets'), trial = require('./trial');
 const { readFile, isTickets, isTrim, isNew, ownFolder, COPY_DAYS } = require('./history'), { Daily, megabytes, day, dayBefore } = require('./daily'), schedule = require('./schedule');
-const { sha } = require('./trims'), { Suggest } = require('./suggest'), { Share } = require('./share'), rules = require('./rules'), { warning } = require('./back'), limits = require('./limits'), habits = require('./habits'), { names } = require('./names'), { fits } = require('./replay'), { overview } = require('./overview');
+const { sha } = require('./trims'), { Suggest } = require('./suggest'), { Share } = require('./share'), rules = require('./rules'), { warning } = require('./back'), limits = require('./limits'), habits = require('./habits'), { names } = require('./names'), { fits } = require('./replay'), { overview } = require('./overview'), { spent, keep: keepCosts } = require('./spent');
 const md = require('./markdown');
 const fail = m => { throw new Error(m); };
 
@@ -60,6 +60,11 @@ function parse(argv) {
   }
   return o;
 }
+// The chat this runs in, but only when its log has that name. It isn't always so.
+function chatNow(dir) {
+  const id = process.env.CLAUDE_CODE_SESSION_ID, top = path.join(dir, 'projects'); if (!/^[\w-]{8,80}$/.test(id || '')) return undefined;
+  try { return fs.readdirSync(top).some(d => fs.existsSync(path.join(top, d, id + '.jsonl'))) ? id : undefined; } catch { return undefined; }
+}
 const planFile = f => { if (!f) fail('Name the plan file with --plan.'); try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch (e) { fail(`Couldn’t read ${f}: ${e.message}`); } };
 
 async function main(argv, { dir, historyDir, print = s => console.log(s), exec, machine, input } = {}) {
@@ -74,7 +79,7 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
       const s = daily.settings();
       if (s.collectAt) schedule.copyScript(home);
       if (s.claudeDir && !dir && !process.env.CLAUDE_CONFIG_DIR) core.dir = s.claudeDir;
-      if (daily.due()) { await core.load(); daily.save(core.projects); await new Suggest({ core, daily }).collect(core.projects); }
+      if (daily.due()) { await core.load(); if (daily.save(core.projects)) keepCosts(core, core.projects); await new Suggest({ core, daily }).collect(core.projects); }
     } catch { /* it tries again next session */ }
     try { const s = require('./shortcut'), at = { home, daily, exec, machine }; s.refresh(at); await s.tidy(at); } catch { /* it tries again next session */ }
     try { new Share({ core, daily }).hand(core.dir); } catch { /* the page shows what went wrong */ }
@@ -170,7 +175,7 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
       return out({ applied: false, code, files: changes.map(c => show(c.path)), ...saving, ...more, rules: held || undefined, next: `Nothing has changed yet. Show this to the person. After their yes, run the same command with --code ${code}` });
     }
     if (o.code !== code) fail('That code belongs to a different change, or a file was edited since. Run it without --code, and show the new version first.');
-    const rec = history.apply(changes, { tool: core.adapter.id, project: same(root), ...(cmd === 'tickets' ? { kind: 'tickets' } : cmd === 'limits' ? { kind: 'limit' } : cmd === 'habits' && { kind: 'rule' }), tokens: tokens || 0, titles: [].concat(title || 'Wording trimmed') });
+    const rec = history.apply(changes, { tool: core.adapter.id, project: same(root), via: 'chat', session: chatNow(core.dir), ...(cmd === 'tickets' ? { kind: 'tickets' } : cmd === 'limits' ? { kind: 'limit' } : cmd === 'habits' && { kind: 'rule' }), tokens: tokens || 0, titles: [].concat(title || 'Wording trimmed') });
     if (putsBack) history.close(putsBack, rec.id);
     return out({ applied: true, id: rec.id, files: rec.files.map(f => show(f.path)), ...saving, undo: putsBack ? undefined : `undo ${rec.id}` });
   };
@@ -187,7 +192,7 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
   if (cmd === 'skills') return out({ ...report.ownSkills(await project(), setup()), ...spare() });
   if (cmd === 'duplicates') return out({ ...report.duplicates(await project(), setup()), ...spare() });
   if (cmd === 'connectors') return out({ ...report.connectors(await project(), core.adapter, core.dir), ...spare() });
-  if (cmd === 'usage') { const d = +(o.days || 7); if (!Number.isInteger(d) || d < 1) fail('--days needs a whole number above 0.'); const p = await project(), days = daily.days(p); try { daily.save(core.projects); } catch { /* the report still works without it */ } const a = report.audit(p, setup(), core.sessions); return out({ ...report.usage(p, d, history.list(), days), opening: { tokens: a.opening && a.opening.tokens, changeable: a.changeable, changeableHow: a.changeableHow, next: a.next } }); }
+  if (cmd === 'usage') { const d = +(o.days || 7); if (!Number.isInteger(d) || d < 1) fail('--days needs a whole number above 0.'); const p = await project(), days = daily.days(p); try { if (daily.save(core.projects)) keepCosts(core, core.projects); } catch { /* the report still works without it */ } const a = report.audit(p, setup(), core.sessions); return out({ ...report.usage(p, d, history.list(), days, undefined, spent(core, p)), opening: { tokens: a.opening && a.opening.tokens, changeable: a.changeable, changeableHow: a.changeableHow, next: a.next } }); }
   // What one change took out and put in, next to the file as it is now.
   const looked = rec => rec.files.map(f => { const now = readFile(f.path); return { path: f.path, keys: f.keys || undefined, lost: !f.keys && !f.copy && !isNew(f) || undefined, before: !f.copy ? null : readFile(path.join(history.dir, rec.id, f.copy)), after: now, edited: now === null || sha(now) !== f.after }; });
   const lines = (c, sign) => edits.rowsOf(c).filter(r => r && r[0] === sign && r[1].trim()).map(r => r[1]);

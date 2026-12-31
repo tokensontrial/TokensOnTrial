@@ -194,6 +194,14 @@ function item(t) {
   box.addEventListener('change', () => { if (box.checked) wants.add(t.id); else wants.delete(t.id); total(); });
   return row;
 }
+// The order the list comes in, and what could change in each part of it.
+const RISKS = {
+  repeat: ['Repeated word for word', 'The safest cuts. The same words stay in another place that loads too, so Claude still reads them.'],
+  unused: ['Never used here', 'Claude can’t start these by itself after the change. That only matters if it needs one later.'],
+  wording: ['Shorter wording', 'Read these closely. The words change, so a rule could come out weaker or mean something else.'],
+};
+const riskOf = t => RISKS[t.kind] ? t.kind : 'unused';
+const byRisk = list => list.flatMap((t, i) => [...(!i || riskOf(t) !== riskOf(list[i - 1]) ? [make('div', 'risk', make('h3', '', RISKS[riskOf(t)][0]), make('p', 'soft', RISKS[riskOf(t)][1]))] : []), item(t)]);
 function total() {
   const t = trims.items.filter(x => wants.has(x.id)), sum = t.reduce((n, x) => n + x.tokens, 0), share = trims.startup ? 100 * sum / trims.startup : 0;
   $('bar').hidden = !t.length || tab !== 'trim' || !!onlineNow();
@@ -203,12 +211,12 @@ function drawTrims() {
   const t = trims, all = t.items.filter(x => x.group === 'suggested'), good = all.filter(x => !x.byHand), hand = all.filter(x => x.byHand), own = t.items.filter(x => x.group !== 'suggested'), c = t.checks;
   wants = new Set([...wants].filter(i => t.items.some(x => x.id === i)));
   $('trims').hidden = false; $('allTrims').hidden = whole || good.length <= 4; $('allTrims').textContent = `Show all ${good.length}`;
-  $('suggested').replaceChildren(...(whole ? good : good.slice(0, 4)).map(item)); $('ownList').replaceChildren(...own.map(item));
+  $('suggested').replaceChildren(...byRisk(whole ? good : good.slice(0, 4))); $('ownList').replaceChildren(...own.map(item));
   // The page can't change these, so they have their own list and no tick box.
   $('byHand').hidden = !hand.length; if (hand.length) $('handHead').textContent = `${many(hand.length, 'connector')} to turn off yourself, about ${num(hand.reduce((n, x) => n + x.tokens, 0))} tokens`; const size = l => l.reduce((n, x) => n + x.tokens, 0); if (hand.length && !handSeen) { handSeen = true; $('byHand').open = size(hand) > size(good); }
   for (const [box, l] of [['handApp', hand.filter(x => x.via === 'app')], ['handMcp', hand.filter(x => x.via !== 'app')]]) { $(box).hidden = !l.length; $(box + 'List').replaceChildren(folded(l, 12, x => make('div', 'line', make('span', '', x.name), make('span', 'n', `about ${num(x.tokens)} tokens`)))); }
   const parts = t.appParts || { count: 0 }; $('appParts').hidden = !parts.count; if (parts.count) $('appParts').textContent = `${many(parts.count, 'more connector')}, about ${num(parts.tokens)} tokens, ${parts.count === 1 ? 'looks like part' : 'look like parts'} of the Claude app itself. We don’t know a way to turn ${parts.count === 1 ? 'it' : 'them'} off, so ${parts.count === 1 ? 'it isn’t' : 'they aren’t'} counted here.`;
-  $('trimNote').textContent = t.missing ? 'This project’s folder isn’t on this computer any more, so there’s nothing to trim.' : good.length ? 'Tick what you don’t need. Nothing changes until you’ve seen the exact edit.' : hand.length ? 'Nothing here can be ticked right now, but some connectors can be turned off by hand.' : 'Nothing found yet. Claude can look for wording to shorten.';
+  $('trimNote').textContent = t.missing ? 'This project’s folder isn’t on this computer any more, so there’s nothing to trim.' : good.length ? 'Tick what you don’t need. The safest cuts come first, and the biggest first within each kind. Nothing changes until you’ve seen the exact edit.' : hand.length ? 'Nothing here can be ticked right now, but some connectors can be turned off by hand.' : 'Nothing found yet. Claude can look for wording to shorten.';
   $('own').hidden = !own.length; $('loads').hidden = !t.loads;
   if (t.loads) $('loadList').replaceChildren(make('p', 'soft', t.loads.opening ? `The newest session started with ${num(t.loads.opening.tokens)} tokens. The parts are estimated.` : 'No session has been measured here yet, so these are estimates.'),
     ...t.loads.groups.map(g => make('div', 'line', make('span', '', g.name), make('span', 'n', num(g.tokens)))), make('h3', '', 'Size of everything that loads'),
@@ -233,7 +241,7 @@ function checking() {
     : j && j.project === trims.project ? `Claude found ${many(j.found, 'suggestion')}${j.dropped ? ` and ${j.dropped} more that didn’t check out, which were left out` : ''}. It used ${num(j.tokens)} tokens.`
     : c.claudeTokens ? `Checked ${when(c.at)}. Asking Claude sends it about ${num(c.claudeTokens)} tokens, plus its answer.${c.sameAsLast ? ` These files haven’t changed since Claude looked ${when(c.claudeAt)}.` : ''}` : `Checked ${when(c.at)}.`;
 }
-// Opens the whole list at the first repeat, wherever its size puts it.
+// Opens the whole list at the first repeat.
 async function toRepeats() {
   showTab('trim'); whole = true; if (trims) drawTrims(); else await suggestions();
   const e = $('suggested').querySelector('[data-kind=repeat]'); if (!e) return toast('Those repeats aren’t in the list yet. Press “Check again” to look for them.');

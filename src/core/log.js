@@ -45,4 +45,4 @@ function log({ core, off = () => false, only, session }, count) {
   rows.sort((a, b) => b.at - a.at);
   return { count: rows.length, hidden: all.length - shown.length, list: rows.slice(0, count).map(({ calls, short, ...r }) => calls ? { ...r, did: doneIn(calls, short) } : r) };
 }
-module.exports = { log, doneIn };
+module.exports = { log, doneIn, runsWith };

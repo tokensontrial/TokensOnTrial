@@ -62,3 +62,7 @@ test('trial: refused commands are counted for each version, and a gap is said be
 test('trial: when Claude Code doesn’t say what it refused, the result doesn’t claim there was nothing', { skip }, async () => {
   const x = await setup("fs.writeFileSync('add.js','module.exports = (a, b) => a + b;')"), r = await x.start(job(x), '--code', (await x.start(job(x))).code); assert.equal((await x.run('trial', 'reveal', r.dir)).refused, null);
 });
+test('trial: its start is the moment of the yes, also when proving the checks takes a while', { skip }, async () => {
+  const x = await setup(), t = job(x, { checks: [{ name: 'adds up', run: 'sleep 1; node add.test.js' }] }), { code } = await x.start(t), said = Date.now(), r = await x.start(t, '--code', code), late = fs.statSync(path.join(r.dir, 'key.json')).mtimeMs - said;
+  assert.ok(Date.now() - said > 2000 && late < 1000, `${late} ms late`);
+});

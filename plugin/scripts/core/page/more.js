@@ -115,6 +115,30 @@ function drawSpan(d) {
   $('spanParts').replaceChildren(make('h3', 'big', `${num(r.total)} tokens in ${d.days === 1 ? 'this day' : `these ${num(d.days)} days`}`),
     ...(more > 0 ? [make('p', 'soft', `${num(more)} more were counted in these days. Their logs are gone or don’t say what they were for, so they aren’t in the parts below.`)] : []), ...bars(r), parts(r));
 }
+// What a trim used next to what it saved. Both count every step, or they couldn't be compared.
+const tokensOf = n => `${num(n)} ${n === 1 ? 'token' : 'tokens'}`;
+function costOf(u) {
+  const some = ok => ok ? '' : 'at least ';
+  const made = u.make === null ? 'How much it took to make isn’t known.' : u.page ? 'Made on this page, which uses no Claude tokens.' : u.shared ? 'An earlier trim came from the same message or check, and has the tokens of both.' : `Making it took ${some(u.makeWhole)}${tokensOf(u.make)} (measured).`;
+  return `${made}${!u.trials ? ' It hasn’t been tested with a trial.' : u.test === null ? ' How much its trial used isn’t known.' : ` Testing it took ${some(u.testWhole)}${tokensOf(u.test)}${u.running ? ' so far' : ''} (measured).`}`;
+}
+// One plain line on whether it paid off. It says nothing when a missing number could change the answer.
+function verdictOf(t, used) {
+  const u = t.used, gap = t.savedAtEveryStep - used;
+  if (t.savedPerStart <= 0) return 'No saving at the start of a session.';
+  if (!t.startsSince) return t.undone ? 'Undone before a session started with it.' : 'No session has started since, so it’s too soon to tell.';
+  if (u && u.shared && !u.trials) return 'An earlier trim came from the same message or check, and has the tokens of both.';
+  if (used === null) return 'How much it used isn’t known, so we can’t say if it paid off.';
+  if (gap < 0) return t.stepsMissing ? 'Some step counts weren’t saved, so we can’t say if it paid off.' : t.undone ? 'It used more than it saved.' : 'It hasn’t saved as much as it used yet.';
+  return u.complete ? used ? !gap ? 'It has saved as much as it used.' : 'It has saved more than it used.' : 'It used nothing, so all of it is saved.' : 'Some of what it used isn’t known, so we can’t say if it paid off.';
+}
+function drawSaving(t) {
+  const u = t.used, used = u && (u.make || u.test || u.make === 0 && u.test === 0) ? (u.make || 0) + (u.test || 0) : null, times = `${many(t.startsSince, 'session')} and ${t.stepsMissing ? 'at least ' : ''}${many(t.stepsSince, 'step')}`;
+  const p = s => make('p', 'soft', s), right = make('span', 'n', make('b', '', `${t.stepsMissing && t.savedAtEveryStep ? 'at least ' : ''}${num(t.savedAtEveryStep)} saved `, est()), make('small', '', used === null ? 'use not known' : u.shared && !u.trials ? 'counted with another trim' : `${u.complete ? '' : 'at least '}${num(used)} used`));
+  return make('details', 'saving', make('summary', 'line', make('div', '', t.what.join('. '), make('small', '', `${dayName(t.date)}${t.undone ? ', undone' : ''}. ${verdictOf(t, used)}`)), right),
+    ...(t.savedPerStart > 0 ? [p(`About ${num(t.savedPerStart)} fewer tokens at every step${t.startsSince ? `, ${t.undone ? 'while it was in place for' : 'over'} ${times}${t.undone ? '' : ' since'}` : ''} (estimated).`)] : []),
+    ...(u ? [p(costOf(u))] : []), ...(t.openingBefore && t.openingAfter ? [p(`Sessions started with ${num(t.openingBefore)} tokens before and ${num(t.openingAfter)} after (measured, middle value).`)] : []));
+}
 function drawTime() {
   const d = time, n = d.now, i = SPANS.indexOf(d.days), cost = d.spent, share = cost ? Math.min(100, 100 * d.startupSpent / cost) : 0, today = iso(new Date());
   $('timeFor').textContent = `${d.project}, all its sessions on this computer`; $('from').value = d.from; $('to').value = d.to; $('from').max = $('to').max = today; $('from').min = d.first || '';
@@ -155,7 +179,7 @@ function drawTime() {
     make('p', 'soft cost', `To change it, type /model at the start of a new chat, or ask Claude to use ${modelName(j.smaller).split(' ')[0]} for helper agents that only search. If it happens often, the Trim tab offers a rule for it.`)] : [make('p', 'soft', 'No clear case in these days.')]));
   $('filesList').replaceChildren(...(d.files.length ? [...sizes(d.files.map(f => [f.path, f.tokens, f.times, f.most]), f => `Read ${f[2] === 1 ? 'once' : `${num(f[2])} times`}${f[2] > 1 ? `, up to ${num(f[3])} tokens at a time` : ''}`)] : [make('p', 'soft', 'Claude didn’t open any files in these days, or their logs are gone.')]));
   drawDays(d.byDay);
-  $('savingsList').replaceChildren(...(d.trims.length ? d.trims.map(t => line(t.what.join('. '), t.undone ? 'Undone' : `${num(t.savedSoFar)} saved`, `${dayName(t.date)}. ${t.savedPerStart > 0 ? `About ${num(t.savedPerStart)} fewer tokens at each start${t.undone ? '' : `, ${many(t.startsSince, 'start')} since`} (estimated).` : 'No saving at the start of a session.'}${t.undone ? t.startsSince ? ` It was in place for ${many(t.startsSince, 'start')}.` : ' It was undone before a session started with it.' : ''}${t.openingBefore && t.openingAfter ? ` Sessions started with ${num(t.openingBefore)} tokens before and ${num(t.openingAfter)} after (measured, middle value).` : ''}`)) : [make('p', 'soft', 'No trims yet. When you make one, this shows what it saved.')]));
+  $('savingsList').replaceChildren(...(d.trims.length ? d.trims.map(drawSaving) : [make('p', 'soft', 'No trims yet. When you make one, this shows what it saved and what it used.')]));
   const gone = d.logsStart && d.byDay.some(x => x.day < d.logsStart);
   $('coveredList').replaceChildren(...[`Tokens are measured, from Claude Code’s own logs on this computer. Work done in Claude’s cloud or on another computer isn’t here.`, `About ${pct(n.startup + n.reread, n.tokens)} of these tokens are startup content and earlier messages, which go along with every step. After the first time, most of them are billed at a much lower rate.`,
     'Shares of cost are worked out from list prices. “est.” means worked out from the logs, not measured directly. The split by type is estimated from the length of the text.',

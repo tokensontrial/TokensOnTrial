@@ -1,7 +1,7 @@
 'use strict';
 // Token use over a range of days: what it cost, what the cost went to, and
 // where a conversation had to be sent again in full.
-const { stepCost, spanCost, sizeOf, loadedOf } = require('./prices'), { comeBack } = require('./back'), { smallJobs } = require('./small'), { failures } = require('./fails'), { usage } = require('./report'), { day, dayBefore } = require('./daily');
+const { stepCost, spanCost, sizeOf, loadedOf } = require('./prices'), { comeBack } = require('./back'), { smallJobs } = require('./small'), { failures } = require('./fails'), { spent: trimUse } = require('./spent'), { usage } = require('./report'), { day, dayBefore } = require('./daily');
 const { sessionsOf, helpersOf, runsOf, lead, latest, label, split: partsOf, PARTS } = require('./runs'), { openingOf, filesOf, detailOf, add: addTo, none } = require('./detail');
 const POINTS = 500, FILES = 15, SHOWN = 7, RELOADS = 50, BIG = 1000, LONG = 4000, RESULTS = 10;
 const BEFORE = [['files', 'CLAUDE.md, rules and memory'], ['skills', 'Skill descriptions'], ['connectors', 'Connectors'], ['agents', 'List of helper agents'], ['hooks', 'Text added by hooks'], ['own', 'Claude Code’s own instructions and tools']];
@@ -54,7 +54,7 @@ function overview({ core, daily }, p, { from, to } = {}, now = Date.now()) {
   const today = day(now), days = daily.days(p), known = Object.keys(days).sort();
   to = to && to < today ? to : today; from = from && from <= to ? from : dayBefore(to, 6);
   const count = Math.round((new Date(to + 'T12:00') - new Date(from + 'T12:00')) / 864e5) + 1, inside = t => { const d = day(t); return d >= from && d <= to; };
-  const u = usage(p, count, core.history.list(), days, new Date(to + 'T12:00').getTime());
+  const u = usage(p, count, core.history.list(), days, new Date(to + 'T12:00').getTime(), trimUse(core, p));
   const files = filesOf(core, p, now);
   const cost = { before: {}, during: {} }, results = [], stops = { resent: { times: 0, tokens: 0, cost: 0, list: [] }, shortened: 0, blank: 0 }, reads = new Map(), shots = new Map(), chats = [], sessions = [], points = [];
   const add = (side, k, i, n) => { if (n > 0) { const r = cost[side][k] = cost[side][k] || []; r[i] = (r[i] || 0) + n; } };

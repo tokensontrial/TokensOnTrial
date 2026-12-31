@@ -152,17 +152,32 @@ function period(days, from, to) {
   return r;
 }
 
+// Sessions that began on the day of a change but after it, or on the day it was undone but before
+// that, as { day: [sessions, steps] }.
+function edgesOf(p, h) {
+  const at = Date.parse(h.at), until = h.undone ? Date.parse(h.undone) : Infinity, out = { [day(at)]: [0, 0], ...(h.undone && { [day(until)]: [0, 0] }) };
+  for (const s of p.sessions.filter(opened)) { const t = s.steps[0].at, e = t > at && t < until && out[day(t)]; if (e) { e[0]++; e[1] += s.steps.length; } }
+  return out;
+}
+
 // days: every known day, from the logs and from the saved daily summary.
-function usage(p, count, history, days, now = Date.now()) {
+// spent: what each trim used, as spent.js gives it.
+function usage(p, count, history, days, now = Date.now(), spent = {}) {
   const today = day(now), from = dayBefore(today, count - 1), known = Object.keys(days).sort(), live = p.sessions.flatMap(s => s.steps.map(x => x.at)).filter(Boolean);
   const main = p.sessions.filter(opened), shown = known.filter(d => d >= from && d <= today), byMonth = {};
   for (const d of shown) byMonth[d.slice(0, 7)] = (byMonth[d.slice(0, 7)] || 0) + total(days[d]);
   const trims = history.filter(h => h.project === p.key || h.project === p.root).map(h => {
     const at = Date.parse(h.at), until = h.undone ? Date.parse(h.undone) : Infinity, on = day(at), off = h.undone ? day(until) : '9999';
     const after = main.filter(s => s.steps[0].at > at && s.steps[0].at < until), before = main.filter(s => s.steps[0].at <= at).slice(-10);
-    // Days between the trim and its undo. They still count once their logs are gone.
-    const later = known.filter(d => d > on && d < off), starts = Math.max(after.length, later.reduce((n, d) => n + days[d].sessions, 0) + after.filter(s => [on, off].includes(day(s.steps[0].at))).length);
-    return { id: h.id, date: on, what: h.titles, tickets: isTickets(h) || undefined, other: !isTrim(h) || undefined, undone: !!h.undone, savedPerStart: h.tokens || 0, startsSince: starts, savedSoFar: (h.tokens || 0) * starts, how: 'estimated',
+    // The day of the trim and the day it was undone count from the moment itself. The days between
+    // count whole, and they still do once their logs are gone.
+    const later = known.filter(d => d > on && d < off), u = spent[h.id], edges = Object.values(u ? u.edges : edgesOf(p, h)), old = later.filter(d => days[d].opens === null);
+    const starts = edges.reduce((n, e) => n + e[0], 0) + later.reduce((n, d) => n + (days[d].opens === null ? days[d].sessions : days[d].opens), 0);
+    const seen = d => { const l = after.filter(s => day(s.steps[0].at) === d); return l.reduce((n, s) => n + s.steps.length, 0) + Math.max(0, days[d].sessions - l.length); };
+    // The text would have gone along with every step, and the use of a trim counts every step too, so only this
+    // saving can stand next to it. A day saved without its steps counts as one step for each session whose log is gone.
+    const steps = edges.reduce((n, e) => n + e[1], 0) + later.reduce((n, d) => n + (days[d].opens === null ? Math.max(days[d].sessions, seen(d)) : days[d].openSteps), 0), short = old.some(d => days[d].sessions > 0);
+    return { id: h.id, date: on, what: h.titles, tickets: isTickets(h) || undefined, other: !isTrim(h) || undefined, undone: !!h.undone, savedPerStart: h.tokens || 0, startsSince: starts, savedSoFar: (h.tokens || 0) * starts, how: 'estimated', stepsSince: steps, stepsMissing: short || undefined, savedAtEveryStep: (h.tokens || 0) * steps, used: isTrim(h) && u ? { ...u, edges: undefined } : undefined,
       openingBefore: middle(before.map(s => s.startup)) || middle(known.filter(d => d < on).slice(-10).map(d => days[d].opening)) || null,
       openingAfter: middle(after.map(s => s.startup)) || middle(later.map(d => days[d].opening)) || null, openingHow: 'measured, middle value' };
   });
@@ -171,4 +186,4 @@ function usage(p, count, history, days, now = Date.now()) {
     costHow: 'list prices, not a bill', byDay: count > 92 ? undefined : Object.fromEntries(shown.map(d => [d, total(days[d])])), byMonth: count > 31 ? byMonth : undefined, trims };
 }
 
-module.exports = { COVERS, skillsOverLimit, OVER, shown, audit, duplicates, ownSkills, connectors, usage };
+module.exports = { edgesOf, COVERS, skillsOverLimit, OVER, shown, audit, duplicates, ownSkills, connectors, usage };

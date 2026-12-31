@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path');
 const { stepCost, loadedOf } = require('./prices'), { split } = require('./runs');
 const { writeFile, COPY_DAYS } = require('./history'), schedule = require('./schedule');
 const HOUR = 36e5, DEFAULT_DAYS = 365, GUESS_PER_DAY = 600;
-const FIELDS = ['sessions', 'helpers', 'startup', 'reread', 'newInput', 'output', 'cost', 'startupCost', 'unpriced', 'opening', 'unknown', 'unknownCost', 'unchecked', 'uncheckedCost', 'uncheckedSessions'];
+const FIELDS = ['sessions', 'helpers', 'startup', 'reread', 'newInput', 'output', 'cost', 'startupCost', 'unpriced', 'opening', 'unknown', 'unknownCost', 'unchecked', 'uncheckedCost', 'uncheckedSessions', 'opens', 'openSteps'];
 const day = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const dayBefore = (d, n) => { const [y, m, x] = d.split('-').map(Number); return day(new Date(y, m - 1, x - n, 12)); };
 const total = r => r.startup + r.reread + r.newInput + r.output + (r.unknown || 0);
@@ -21,6 +21,7 @@ function fromLogs(sessions) {
     if (!s.steps.length) continue;
     const first = day(s.steps[0].at);
     get(first)[s.helper ? 'helpers' : 'sessions']++;
+    if (opened(s)) { get(first).opens++; get(first).openSteps += s.steps.length; }
     if (opened(s)) (openings[first] = openings[first] || []).push(s.startup);
     if (!s.helper && s.steps.some(x => x.at > (s.checkedTo || 0))) get(first).uncheckedSessions++;
     for (const u of s.unknown || []) { const r = get(day(u.at)); r.unknown += u.tokens; if (u.cost === null) r.unpriced += u.tokens; else { r.unknownCost += u.cost; r.cost += u.cost; } }
@@ -39,6 +40,8 @@ function fromLogs(sessions) {
 function fromSaved(v) {
   const r = Object.fromEntries(FIELDS.map((f, i) => [f, v[i] || 0]));
   if (v.length <= FIELDS.indexOf('unknown')) { r.unchecked = total(r); r.uncheckedCost = r.cost; r.uncheckedSessions = r.sessions; }
+  // The same goes for how many steps its new sessions took.
+  if (!Number.isFinite(v[FIELDS.indexOf('opens')])) r.opens = r.openSteps = null;
   return r;
 }
 
