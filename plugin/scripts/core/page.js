@@ -185,10 +185,24 @@ function openLink(url) {
   const p = spawn(cmd, a, { detached: true, stdio: 'ignore', windowsHide: true }); p.on('error', () => {}); p.unref();
 }
 
+// Two starts at once would leave two programs, and Stop knows only one of them.
+// So one starts it and the other waits. A lock that was left behind is ignored.
+function lock(home) {
+  const f = path.join(home, 'page.lock'), take = () => { try { fs.closeSync(fs.openSync(f, 'wx')); return true; } catch { return false; } };
+  fs.mkdirSync(home, { recursive: true }); if (take()) return () => fs.rmSync(f, { force: true });
+  let old = true; try { old = Date.now() - fs.statSync(f).mtimeMs > 15e3; } catch { /* just released */ }
+  if (old) { fs.rmSync(f, { force: true }); if (take()) return () => fs.rmSync(f, { force: true }); }
+  return null;
+}
+
 const running = home => call(readState(home), 'GET', '/ping');
 
 async function start({ home, dir, open }) {
-  const daily = new Daily(home);
+  const daily = new Daily(home); let free = lock(home);
+  for (let i = 0; i < 80 && !free; i++) { await wait(100); free = lock(home); }
+  try { return await startOnce({ home, dir, open, daily }); } finally { if (free) free(); }
+}
+async function startOnce({ home, dir, open, daily }) {
   let s = readState(home), up = await call(s, 'GET', '/ping');
   if (up && s.build !== codeNow()) { await stop(home); for (let i = 0; i < 30 && up; i++) { await wait(100); up = await call(s, 'GET', '/ping'); } }
   if (!up) {

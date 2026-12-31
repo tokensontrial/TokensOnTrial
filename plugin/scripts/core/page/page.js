@@ -153,8 +153,8 @@ async function ask(where, body) {
 let data = null, build = null;
 // now: read the logs again even if that was done a moment ago.
 async function refresh(force, now) {
-  if (busy) { redo = redo || force; return; }
-  busy = true;
+  if (busy) { redo = redo || force; return false; }
+  busy = true; let ok = false;
   try {
     const d = await ask(`/data?session=${encodeURIComponent(onlineNow() ? '' : picked)}&project=${encodeURIComponent(onlineNow() ? '' : place)}${now ? '&now=1' : ''}`), text = JSON.stringify(d) + place + picked + Math.floor(Date.now() / 6e4);
     // An update puts a new server at the same address, so an open tab has to load the new page.
@@ -165,10 +165,12 @@ async function refresh(force, now) {
     // Redrawing only on a change keeps the keyboard focus where it is.
     if (tab === 'use') load();
     drawLive(d.live); drawPlan(d.plan); if (force || text !== shown) { shown = text; const at = document.activeElement, n = at && at.closest && at.closest('.run') ? [...$('runs').children].indexOf(at.closest('.run')) : -1; draw(d); if (n >= 0 && $('runs').children[n]) $('runs').children[n].querySelector('summary').focus(); }
+    ok = true;
   } catch (e) { problem(e.message); }
   busy = false; if (redo) { redo = false; refresh(true); }
+  return ok;
 }
-async function flip(body) { try { await ask('/switch', body); } catch (e) { problem(e.message); } refresh(true); }
+async function flip(body) { try { await ask('/switch', body); } catch (e) { problem(e.message); } await refresh(true); stale(); }
 $('count').addEventListener('click', () => press($('count'), async () => {
   $('count').textContent = 'Counting…';
   let c; try { c = await ask('/now', {}); } finally { $('count').textContent = 'Count current session'; }
@@ -309,6 +311,7 @@ $('more').addEventListener('click', () => { limit += 15; draw(data); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (isLiveOn()) refresh(); else ping(); });
 // In the background it only asks if the page is still there. That doesn't keep it running.
 async function ping() { if (Date.now() - pinged < (stopped && !document.hidden ? 4e3 : 55e3)) return; pinged = Date.now(); const was = stopped; try { await ask('/ping'); if (was) refresh(true); } catch (e) { problem(e.message); } }
-setInterval(() => { if (document.hidden || !isLiveOn()) ping(); else refresh(); }, 4000);
+setInterval(() => { // While Claude looks for trims, which the person asked for, the page waits for its answer.
+  if (document.hidden || !(isLiveOn() || (data.check && data.check.running))) ping(); else refresh(); }, 4000);
 showTab(tab);
 refresh();

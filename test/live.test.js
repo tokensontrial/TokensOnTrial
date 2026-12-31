@@ -35,13 +35,24 @@ test('hours: the program ends on time, also when someone is using it, and only t
 test('hours: shown first, then one job, and both jobs share the copy without losing it', () => {
   const x = build(), dir = path.join(x.home, 'collector'), shown = live.setHours(x, DAY); assert.ok(shown.creates); assert.equal(x.calls.length, 0); assert.equal(live.status(x.daily).hours, null);
   assert.throws(() => live.setHours(x, { from: '08:00', to: '08:00' }, true), /different/); assert.throws(() => live.setHours(x, { from: '8am', to: '20:00' }, true), /24-hour/);
-  assert.deepEqual(live.setHours(x, DAY, true).hours, DAY); const n = x.calls.length; assert.ok(n); live.setHours(x, { from: '08:00', to: '21:00' }, true); assert.equal(x.calls.length, n, 'only the end changed');
+  assert.deepEqual(live.setHours(x, DAY, true).hours, DAY); assert.ok(x.calls.length); fs.rmSync(path.join(dir, 'tot.js')); live.setHours(x, { from: '08:00', to: '21:00' }, true); assert.ok(fs.existsSync(path.join(dir, 'tot.js')), 'saving again repairs it');
   schedule.turnOn('21:00', { home: x.home, ...x.machine }, x.exec); schedule.turnOff({ home: x.home, ...x.machine, keep: true }, x.exec); assert.ok(fs.existsSync(path.join(dir, 'tot.js')));
   x.daily.set({ collectAt: '21:00' }); live.setHours(x, null); assert.ok(fs.existsSync(dir), 'the daily summary still needs it'); assert.equal(live.status(x.daily).hours, null);
   x.daily.set({ collectAt: undefined }); live.setHours(x, DAY, true); live.setHours(x, null); assert.ok(!fs.existsSync(dir));
 });
 test('hours: a refused job changes nothing', () => {
   const x = build(); assert.throws(() => live.setHours({ ...x, exec: () => ({ status: 1, stderr: 'Access is denied.' }) }, DAY, true), /Access is denied/); assert.equal(live.status(x.daily).hours, null);
+});
+test('hours: a refused change keeps the old hours, or says that they are gone', () => {
+  const x = build(), dir = path.join(x.home, 'collector'); live.setHours(x, DAY, true); let left = 1; const once = (...c) => { x.calls.push(c.flat().join(' ')); return { status: left-- > 0 ? 1 : 0, stderr: 'No.' }; };
+  // On a Mac the first command may fail, so there it's the second one that counts.
+  if (process.platform === 'darwin') left = 2;
+  assert.throws(() => live.setHours({ ...x, exec: once }, { from: '09:00', to: '20:00' }, true), /still set/); assert.deepEqual(live.status(x.daily).hours, DAY); assert.ok(fs.existsSync(path.join(dir, 'tot.js')));
+  assert.throws(() => live.setHours({ ...x, exec: () => ({ status: 1, stderr: 'No.' }) }, { from: '09:00', to: '20:00' }, true), /off now too/); assert.equal(live.status(x.daily).hours, null); assert.equal(live.set(x.daily, {}).on, true);
+});
+test('start: two at once give one program', { skip: process.platform === 'win32' }, async () => {
+  const x = build(), o = { home: x.home, dir: x.dir, open: false }, [a, b] = await Promise.all([page.start(o), page.start(o)]); assert.equal(a.link, b.link); assert.equal(fs.existsSync(path.join(x.home, 'page.lock')), false);
+  const u = new URL(a.link); await page.stop(x.home); await new Promise(r => setTimeout(r, 300)); await assert.rejects(fetch(u.origin + '/')); 
 });
 test('hours: the job of each system starts the page’s program and leaves it running', () => {
   const job = platform => schedule.job('08:00', { kind: 'page', home: '/h', platform, node: '/n', user: '/u', uid: 1, account: 'PC\\me' }), text = j => j.files.map(f => f.text).join('\n');
@@ -78,5 +89,6 @@ test('online: a chat that says it began shows as coming, until its numbers are i
   assert.deepEqual(online.add(home, { project: 'Shop', working: 'call' }, now).working, { kind: 'call', at: now }); assert.equal(online.show(home, now)[0].at, 0); assert.equal(online.show(home, now + 3 * 36e5).length, 0);
   assert.equal(online.add(home, { project: 'Shop', lookedUp: new Date(now).toISOString(), items }, now).working, undefined);
   const p = online.add(home, { project: 'Shop', working: 'chat' }, now + 5); assert.equal(p.total, 5); assert.equal(p.working.kind, 'chat'); assert.equal(online.show(home, now + 3 * 36e5)[0].total, 5);
+  assert.equal(online.add(home, { project: 'Shop', lookedUp: new Date(now + 1).toISOString(), items }, now + 9).working.kind, 'chat', 'looked up before it began');
   assert.throws(() => online.add(home, { project: 'Shop', working: 'nap' }), /chat, call or task/); assert.throws(() => online.add(home, { working: 'chat' }), /name/);
 });

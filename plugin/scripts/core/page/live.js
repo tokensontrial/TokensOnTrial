@@ -22,7 +22,11 @@ function drawPower() {
 $('stop').addEventListener('click', () => press($('stop'), async () => {
   await ask('/stop', {}); byYou = true; stopped = { from: Date.now(), to: Date.now() }; problem(stopText());
 }));
-$('check').addEventListener('click', () => press($('check'), async () => { await refresh(true, true); if (!stopped) toast('Checked. These are the newest numbers.'); }));
+$('check').addEventListener('click', () => press($('check'), async () => {
+  // A check that's already going on may have read the logs before the press.
+  while (busy) await new Promise(r => setTimeout(r, 50));
+  if (await refresh(true, true)) { stale(); toast('Checked. These are the newest numbers.'); }
+}));
 
 // A box that's being filled in keeps what was typed, unless the saved value changed.
 const putIn = (id, v) => { const e = $(id), t = String(v); if (e.dataset.saved !== t) { e.dataset.saved = t; e.value = t; } };
@@ -33,7 +37,7 @@ function drawLive(l) {
   $('wait').setAttribute('aria-valuetext', spanOf(l.wait));
   $('waitNote').textContent = l.on ? `Used only while Live is off. It’s set to ${spanOf(l.wait)}.` : `It turns itself off ${spanOf(l.wait)} after you last used the page. Leaving the page open doesn’t count as using it.`;
   putIn('hoursFrom', l.hours ? l.hours.from : ''); putIn('hoursTo', l.hours ? l.hours.to : ''); $('hoursOff').hidden = !l.hours;
-  $('hoursNote').textContent = !l.hours ? 'Off. Pick when it turns on and when it turns off.' : l.on ? `On at ${clock(l.hours.from)} and off at ${clock(l.hours.to)}, every day. If you open it outside those hours, it stays on until ${clock(l.hours.to)} comes round.` : `Waiting. It works only while Live is on.`;
+  $('hoursNote').textContent = !l.hours ? 'Off. Pick when it turns on and when it turns off.' : l.on ? `On at ${clock(l.hours.from)} and off at ${clock(l.hours.to)}, every day. If you open it outside those hours, it stays on until ${clock(l.hours.to)} comes round. If the computer restarts during them, you may have to open the page yourself.` : `Waiting. It works only while Live is on.`;
 }
 async function setLive(v, say) { data.live = await ask('/live', v); drawLive(data.live); drawPower(); toast(say(data.live)); }
 $('live').addEventListener('change', e => press(e.target, async () => {
@@ -42,7 +46,15 @@ $('live').addEventListener('change', e => press(e.target, async () => {
 }));
 const saved = l => `Saved. It turns itself off after ${spanOf(l.wait)}${l.on ? ' when Live is off' : ''}.`;
 $('waitTicks').replaceChildren(...WAITS.map(w => make('span', '', w < 60 ? `${w} min` : `${w / 60} hr`)));
-$('wait').addEventListener('change', e => setLive({ wait: WAITS[e.target.value] }, saved).catch(x => toast(x.message)));
+// A click counts too, because one on the spot where the slider already stands isn't a change.
+let waitAsked = null;
+async function slide() {
+  const wait = WAITS[$('wait').value]; if (wait === data.live.wait || wait === waitAsked) return; waitAsked = wait;
+  try { await setLive({ wait }, saved); } catch (x) { toast(x.message); $('wait').dataset.saved = ''; drawLive(data.live); } waitAsked = null;
+}
+$('wait').addEventListener('change', slide); $('wait').addEventListener('click', slide);
+// Times that weren't agreed to don't stay in their boxes.
+$('dialog').addEventListener('close', () => { if (!data) return; $('hoursFrom').dataset.saved = $('hoursTo').dataset.saved = '?'; drawLive(data.live); });
 $('waitSave').addEventListener('click', () => press($('waitSave'), async () => {
   const wait = Number($('waitMinutes').value); if (!Number.isInteger(wait) || wait < 1 || wait > 10080) throw new Error('Give a whole number of minutes, from 1 to 10,080, which is a week.');
   await setLive({ wait }, saved);

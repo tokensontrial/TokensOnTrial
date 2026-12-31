@@ -77,7 +77,8 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
     try { history.scrub(); const n = daily.copyDays(); if (n) history.clear(n); } catch { /* it tries again next session */ }
     try {
       const s = daily.settings();
-      if (s.collectAt || live.status(daily).hours) schedule.copyScript(home); else if (fs.existsSync(path.join(home, 'collector'))) schedule.tidy(home);
+      if (s.collectAt || live.status(daily).hours) schedule.copyScript(home); // A page that runs from the copy still needs it.
+      else if (fs.existsSync(path.join(home, 'collector')) && !await require('./page').running(home)) schedule.tidy(home);
       if (s.claudeDir && !dir && !process.env.CLAUDE_CONFIG_DIR) core.dir = s.claudeDir;
       if (daily.due()) { await core.load(); if (daily.save(core.projects)) keepCosts(core, core.projects); await new Suggest({ core, daily }).collect(core.projects); }
     } catch { /* it tries again next session */ }

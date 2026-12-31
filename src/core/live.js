@@ -2,7 +2,7 @@
 // When the program behind the stats page is on. Live: it stays on until the
 // person presses Stop, or until the end of the hours they picked. Not live: the
 // page reads the numbers only when asked, and the program ends by itself after a while.
-const schedule = require('./schedule');
+const os = require('os'), path = require('path'), schedule = require('./schedule');
 const WAIT = 30, MOST = 7 * 24 * 60;
 const isWait = n => Number.isInteger(n) && n >= 1 && n <= MOST;
 const minutes = t => { const p = schedule.parse(t); return p.h * 60 + p.m; };
@@ -47,10 +47,14 @@ function setHours({ home, daily, core, exec, machine }, h, sure) {
   const v = { from: schedule.parse(h.from).text, to: schedule.parse(h.to).text };
   if (v.from === v.to) throw new Error('Pick two different times.');
   if (!sure) return { creates: schedule.job(v.from, opts).where, ...v };
-  // Changing only the end needs no new job.
-  if (!had || had.from !== v.from) schedule.turnOn(v.from, opts, exec);
+  // Made again each time, so saving also repairs a job that was deleted by hand.
+  try { schedule.turnOn(v.from, opts, exec); } catch (e) {
+    if (!had) throw e;
+    try { schedule.turnOn(had.from, opts, exec); } catch { set(daily, { hours: undefined, dir: undefined, path: undefined }); throw new Error(`${e.message} The hours you had are off now too.`); }
+    throw new Error(`${e.message} The hours you had are still set.`);
+  }
   // The computer's scheduler doesn't pass on the person's own PATH, which Git and Claude Code are found with.
-  set(daily, { hours: v, dir: process.env.CLAUDE_CONFIG_DIR ? core.dir : raw(daily).dir, path: process.platform === 'win32' ? undefined : process.env.PATH });
+  set(daily, { hours: v, dir: path.resolve(core.dir) === path.join(os.homedir(), '.claude') ? undefined : core.dir, path: process.platform === 'win32' ? undefined : process.env.PATH });
   return status(daily);
 }
 
