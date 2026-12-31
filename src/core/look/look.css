@@ -115,7 +115,9 @@ code { font: 14px/1.5 ui-monospace, Consolas, Menlo, monospace; background: var(
   dialog .row button { flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-@media (forced-colors: active) { .bar i, .col i, .part i, .key-bar, .switch input, .switch input::before { forced-color-adjust: none; } }
+@media (forced-colors: active) { .bar i, .col i, .part i, .key-bar, .switch input, .switch input::before { forced-color-adjust: none; }
+  nav button { border-bottom-color: Canvas; } nav button[aria-selected=true] { border-bottom-color: Highlight; } button { outline-color: Highlight; } main button { border: 1px solid ButtonText; }
+  input[type=range]::-webkit-slider-runnable-track { border: 1px solid CanvasText; } input[type=range]::-moz-range-track { border: 1px solid CanvasText; } }
 
 /* What's inside a part: the part's color is the outline, and each piece has its own. */
 :root { --in-1: light-dark(#257de0, #338ced); --in-2: light-dark(#00b894, #00a888); --in-3: light-dark(#f47230, #e76624); --in-4: light-dark(#ee7fac, #e24d8b); --in-5: light-dark(#008a17, #0aac23); --in-6: light-dark(#6a4ce2, #9887ef); --in-7: light-dark(#ec4647, #eb6263); --in-8: light-dark(#f2a600, #d28e05); --in-9: light-dark(#7d5a3c, #b08a68); --in-10: light-dark(#84b9f3, #9dc8f7); --in-11: light-dark(#14506b, #5a93ad); --in-rest: light-dark(#b4bcc4, #6b7681); }
@@ -124,3 +126,5 @@ code { font: 14px/1.5 ui-monospace, Consolas, Menlo, monospace; background: var(
 .part .split, .key-bar { box-sizing: border-box; border: 3px solid var(--part-startup); background: none; } .part .reread.split { border-color: var(--part-reread); } .part .newInput.split { border-color: var(--part-new); } .part .output.split { border-color: var(--part-writing); }
 .bar .split, .col .split { position: relative; } .split b { position: absolute; inset: 3px; display: flex; gap: 2px; padding: 2px; background: var(--bg); } .split b i { min-width: 0; min-height: 0; }
 .bar .split { container-type: inline-size; } @container (max-width: 40px) { .bar .split b { inset: 2px; padding: 0; gap: 0; } }
+/* A run that's still going, and one that's done. */
+:root { --loading: light-dark(#257de0, #6ea5f2); --done: light-dark(#0b7d3e, #2fae66); }

@@ -15,7 +15,7 @@ function split(x, startup) {
 const label = n => { const m = /^mcp__(.+?)__(.+)$/.exec(n); return m ? `${m[1]}: ${m[2]}` : n; };
 
 // Claude is still at it when its newest step ended by using a tool, not long ago.
-const isWorking = (s, now = Date.now()) => { const x = s.steps[s.steps.length - 1]; return !!x && x.stop === 'tool_use' && now - Math.max(x.at, s.changed || 0) < 6e5; };
+const isWorking = (s, now = Date.now()) => { const x = s.steps[s.steps.length - 1]; return !!x && x.stop === 'tool_use' && !(s.stops || []).some(t => t >= x.at) && now - Math.max(x.at, s.changed || 0) < 6e5; };
 
 const nameOf = f => f.split(/[\\/]/).pop().replace(/\.jsonl$/, '');
 const parentOf = f => { const m = /([^\\/]+)[\\/]subagents[\\/]/.exec(f); return m && m[1]; };

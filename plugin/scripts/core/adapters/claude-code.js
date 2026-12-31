@@ -211,7 +211,7 @@ async function readLog(file) {
   if (hit && hit.tag === tag) return hit.log;
   const log = { file, helper: /[\\/]subagents[\\/]/.test(file), cwd: null, steps: [], skills: [], calls: {}, mcp: { tools: {}, servers: {} }, opening: [], runs: [], reads: [], late: [], pending: [], totals: [],
     // Helpers sent out and how they ended, requests sent again, and times it gave up.
-    sent: [], ends: {}, retries: [], gaveUp: [], agent: null, callId: null,
+    sent: [], ends: {}, retries: [], gaveUp: [], stops: [], agent: null, callId: null,
     // Whether a project in the Claude app started it on this computer, and not the person.
     byProject: false };
   if (log.helper) try { log.callId = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, '.meta.json'), 'utf8')).toolUseId || null; } catch { /* older versions don't write one */ }
@@ -252,6 +252,8 @@ async function readLog(file) {
       turn++;
       const said = asked(r), run = log.runs[log.runs.length - 1];
       if (said !== null && !log.runs.length && fromApp(typeof m.content === 'string' ? m.content : text(Array.isArray(m.content) ? m.content.map(x => x && x.type === 'text' ? x.text : '') : '')) !== null) log.byProject = true;
+      // Kept apart too, because the line can carry the id of the message it stopped.
+      if (said === 'You stopped Claude') log.stops.push(Date.parse(r.timestamp) || 0);
       if (said !== null && !(run && r.promptId && run.id === r.promptId)) log.runs.push({ id: r.promptId || r.uuid || '', at: Date.parse(r.timestamp) || 0, text: said });
       if (!steps.size) { const o = openerOf(r, log.runs); opener = { chars: opener.chars + o.chars, pictures: opener.pictures + o.pictures }; }
       const results = Array.isArray(m.content) ? m.content.filter(c => c && c.type === 'tool_result' && !counted.has(c.tool_use_id)) : [];
@@ -358,7 +360,7 @@ function repeats(shared) {
 }
 
 async function readSessions(dir) {
-  const out = [], seen = new Set();
+  const out = [], sent = [], seen = new Set();
   const files = logFiles(path.join(dir, 'projects')).map(f => ({ f, t: fs.statSync(f).birthtimeMs })).sort((a, b) => a.t - b.t);
   let unreadable = 0; const logs = [];
   for (const { f } of files) try { logs.push(await readLog(f)); } catch { unreadable++; }
@@ -366,13 +368,14 @@ async function readSessions(dir) {
   for (const read of logs) {
     const log = withoutBegun(read, begun);
     const steps = log.steps.filter(s => !again(s));
-    if (!log.steps.length) continue;
+    // Nothing but a message so far. It has no tokens yet, so it's kept apart from the sessions.
+    if (!log.steps.length) { if (!log.helper && log.runs.length) sent.push(log); continue; }
     const s0 = log.steps[0];
     const opened = s0.input + s0.read + s0.write5m + s0.write1h;
     const once = (l, k) => l.filter(x => !seen.has(k + x.id) && seen.add(k + x.id));
-    out.push({ ...log, steps, sent: once(log.sent, 'sent '), retries: once(log.retries, 'retry '), gaveUp: once(log.gaveUp, 'end '), startup: opened, loaded: Math.max(0, opened - log.opener), fresh: steps[0] === s0 });
+    out.push({ ...log, steps, sent: once(log.sent, 'sent '), retries: once(log.retries, 'retry '), gaveUp: once(log.gaveUp, 'end '), startup: opened, loaded: Math.max(0, opened - log.opener), fresh: steps[0] === s0, lastRun: log.steps[log.steps.length - 1].run });
   }
-  return { sessions: out, unreadable };
+  return { sessions: out, sent, unreadable };
 }
 
 // Sorts one session's tools and calls again, now that the project's setup says

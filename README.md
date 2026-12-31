@@ -8,10 +8,10 @@ A free plugin for [Claude Code](https://code.claude.com/docs). It changes nothin
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/step-by-step-dark.png">
-  <img src="docs/step-by-step-light.png" width="780" alt="The Your tokens tab. On the left, one run step by step: the message you wrote, the total after step 5 of 7, and a graph with a bar for each step, split by color into what it went to, and a line for the total. On the right, the tokens of the last hour, split the same way.">
+  <img src="docs/step-by-step-light.png" width="780" alt="The Your tokens tab. On the left, a stack of runs with the newest one open, step by step: the message you wrote, the total after step 5 of 7, and a graph with a bar for each step, split by color into what it went to, and a line for the total. On the right, the tokens of the last hour, split the same way.">
 </picture>
 
-*One run step by step on the left, and your use over time on the right. Sample data.*
+*Your runs on the left, the newest one open step by step, and your use over time on the right. Sample data.*
 
 ## Install
 
@@ -34,7 +34,7 @@ To have new versions arrive by themselves, type `/plugin`, open **Marketplaces**
 
 ## Start here
 
-Type `/tokens-on-trial:stats-page`. A page opens on your computer that goes through your last run step by step: what each step did, what came back, and the tokens it added. Beside it is your use over time, from the last 5 minutes to a year. Other tabs show a log of every run, and what you could trim.
+Type `/tokens-on-trial:stats-page`. A page opens on your computer with your runs stacked up, the newest on top. The last one is open and goes step by step: what each step did, what came back, and the tokens it added. Beside it is your use over time, from the last 5 minutes to a year. Other tabs show a log of every run, and what you could trim.
 
 To open the page without Claude Code next time, press **Add it** under Settings on the page. That adds a shortcut to your computer.
 

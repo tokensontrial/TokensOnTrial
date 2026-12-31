@@ -1,0 +1,51 @@
+'use strict';
+// The stack of runs beside the time slider: what Claude is working on now, then
+// every run that finished, newest first. It's read from Claude Code's own logs.
+const { runsOf, sessionsOf, helpersOf, isWorking, nameOf } = require('./runs');
+const DAY = 864e5, WAIT = 6e5, MOST = 300, OLDER = 20;
+const STOPPED = 'You stopped Claude', isOwn = t => /^\/tokens-on-trial:/.test(t || '');
+// Claude Code answers these itself, so no tokens will come for them.
+const LOCAL = /^\/(?:add-dir|agents|bug|clear|color|compact|config|context|copy|cost|diff|doctor|effort|exit|export|extra-usage|fast|feedback|help|hooks|ide|keybindings|login|logout|mcp|memory|mobile|model|permissions|plugins?|privacy-settings|quit|reload-plugins|release-notes|remote-control|rename|resume|rewind|sandbox|skills|stats|status|statusline|tasks|terminal-setup|theme|upgrade|usage|vim)\b/;
+
+// A message that was sent, but whose first step hasn't finished. The log has the
+// message at once, and the tokens only when a step is done.
+function waitingIn(s, now = Date.now()) {
+  const r = s.runs[s.runs.length - 1], n = s.runs.length - 1; if (!r || !r.text || r.text === STOPPED || LOCAL.test(r.text) || s.lastRun >= n || s.steps.some(x => x.run >= n)) return null;
+  if (now - Math.max(r.at, s.changed || 0) > WAIT || (s.gaveUp || []).some(g => g.at >= r.at) || (s.stops || []).some(t => t >= r.at)) return null;
+  return r;
+}
+// The last step of each run, in the order of runsOf. Worked out once for each reading of a log.
+const known = new WeakMap(), lastSteps = steps => { let l = known.get(steps); if (!l) { const m = new Map(); for (const x of steps) m.set(x.run, x); known.set(steps, l = [...m]); } return l; };
+// done, or working, or stopped by the person, or quiet: it ended in the middle of
+// something, which can also mean that it waits for an answer.
+// runs: the session's runs, as runsOf gives them. i: which of them.
+function stateOf(s, runs, i, now) {
+  const r = runs[i], [no, x] = lastSteps(s.steps)[i];
+  // What was said next, also when it has no step yet.
+  const next = s.runs.slice(no + 1).find(r => r.text !== STOPPED), until = next ? next.at : Infinity;
+  if ((s.stops || []).some(t => t >= r.at && t <= until)) return 'stopped';
+  // Someone can write while Claude works, and it goes on from there. After a long silence, it was left.
+  if (next || runs[i + 1]) return x.stop === 'tool_use' && until - x.at > WAIT ? 'quiet' : 'done';
+  if (isWorking(s, now)) return 'working';
+  // A reply is written to the log piece by piece, and only the last piece says how it ended.
+  if (!x.stop) return now - Math.max(x.at, s.changed || 0) < 6e4 ? 'working' : 'done';
+  return x.stop === 'tool_use' ? 'quiet' : 'done';
+}
+
+// list: the sessions to show, as sessionsOf gives them. all: every run of them, for one picked session.
+function stack(projects, list, { now = Date.now(), all = false, sent = [], off = () => false } = {}) {
+  const rows = [], since = now - DAY, row = (id, project, byProject, r) => ({ session: id, project: project.name, byProject: !!byProject, own: isOwn(r.text), at: r.at, end: r.end, text: r.text, steps: r.steps, helperCount: r.helperCount || 0, total: r.total, state: r.state }); let older = 0;
+  for (const s of list) {
+    const w = waitingIn(s.session, now); if (w) rows.push(row(s.id, s.project, s.byProject, { ...w, end: w.at, steps: 0, total: 0, state: 'waiting' }));
+    if (!all && s.last <= since && older >= OLDER) continue;
+    const runs = runsOf(s.session, helpersOf(projects, s.id), now);
+    runs.forEach((r, i) => { r.state = stateOf(s.session, runs, i, now); if (r.end <= since) older++; rows.push(row(s.id, s.project, s.byProject, r)); });
+  }
+  // A new session has no steps yet, so it isn't in the list above.
+  const begun = [...sent, ...projects.flatMap(p => p.sessions.filter(s => !s.helper && !s.steps.length).map(session => ({ session, project: p })))];
+  if (!all) for (const { session: s, project } of begun) { const id = nameOf(s.file), w = off(id) ? null : waitingIn(s, now); if (w) rows.push(row(id, project, s.byProject, { ...w, end: w.at, steps: 0, total: 0, state: 'waiting' })); }
+  const live = r => r.state === 'waiting' || r.state === 'working', a = rows.filter(live).sort((x, y) => y.at - x.at), b = rows.filter(r => !live(r)).sort((x, y) => y.end - x.end || y.at - x.at);
+  const inDay = b.filter(r => r.end > since).length;
+  return [...a, ...b.slice(0, all ? MOST : Math.min(MOST, inDay + OLDER))];
+}
+module.exports = { stack, waitingIn, stateOf };

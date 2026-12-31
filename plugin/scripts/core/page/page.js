@@ -34,13 +34,14 @@ function drawFresh() {
 setInterval(drawFresh, 1000);
 $('recentTicks').replaceChildren(...BACK.map(b => make('span', '', b[1])));
 if (/^[0-7]$/.test(store.get('back') || '')) $('recentSpan').value = store.get('back');
-$('recentSpan').addEventListener('input', () => { store.set('back', $('recentSpan').value); drawRecent(); });
+$('recentSpan').addEventListener('input', () => { store.set('back', $('recentSpan').value); drawRecent(); drawStack(false, true); });
 
 function draw(d) {
   const s = d.session, runs = s && s.runs, r = runs && runs[0], last = $('last');
   drawPicks(d); drawRecent(); $('count').hidden = !s;
   const online = onlineNow(); if (online) return drawChosen(online, d);
-  if (!s) last.replaceChildren(make('h1', '', 'No runs yet'), make('p', 'soft', 'Send Claude Code a message on this computer. The breakdown shows up here when it finishes.'));
+  if (!s && rowsNow().length) last.replaceChildren(make('h1', '', 'Your first run is on its way'), make('p', 'soft', 'Claude is working on it. The numbers show up here when its first step finishes.'));
+  else if (!s) last.replaceChildren(make('h1', '', 'No runs yet'), make('p', 'soft', 'Send Claude Code a message on this computer. The breakdown shows up here when it finishes.'));
   else if (!runs) last.replaceChildren(make('h1', '', 'The breakdown is off'), make('p', 'soft', d.every ? 'It’s off for this session. Turn it on in Settings, or pick another session above.' : 'It’s off for every session. Turn it on in Settings.'), button('Turn it on in Settings', () => { showTab('settings'); $(d.every ? 'here' : 'every').focus(); }));
   else if (!r) last.replaceChildren(make('h1', '', 'No runs in this session yet'));
   else last.replaceChildren(...headline(r, r.working ? `${num(r.total)} tokens so far` : `${picked ? 'The last run in this session' : place ? `The last run in ${s.project}` : s.byProject ? 'The last run' : 'Your last run'} used ${num(r.total)} tokens`, `${titleOf(r)}, ${s.byProject ? 'started by a Claude project, ' : ''}${r.working ? 'still working' : when(r.end)}`).flatMap((e, i) => i === 1 ? [e, make('p', 'soft began', `This session started on ${fullTime(s.began)}. Only Claude Code on this computer is counted.${since(d)}`)] : [e]), ...trouble(r.failed), ...(s.unknown ? [make('p', 'soft cost', `Claude Code counted ${num(s.unknown)} more tokens in this session, but its logs don’t show what they were for. They aren’t part of the numbers above.`)] : []), ...sums(s, place || picked ? null : d.online));
@@ -51,7 +52,7 @@ function draw(d) {
   }
   drawOnline(place || picked ? [] : d.online || []);
   drawRuns((runs || []).slice(1), limit, titleOf, x => s.id + x.at, open);
-  $('comeBack').checked = d.comeBack; drawShare(d.share); drawShortcut(d.shortcut); drawZone(d.zone);
+  $('comeBack').checked = d.comeBack; $('openDone').checked = d.openDone; drawShare(d.share); drawShortcut(d.shortcut); drawZone(d.zone);
   $('how').hidden = false; showTab(tab);
 }
 
@@ -113,9 +114,7 @@ function wrote(p) {
     ...(l.length > wroteShown ? [button('Show more', () => { wroteShown += 20; draw(data); })] : [])];
 }
 function choose(p, s) {
-  walkFor = null; walked = null; place = p; picked = s;
-  // Online chats have no steps, so only Over time has something to show for them.
-  if (tab === 'use' && !onlineNow()) playWalk();
+  place = p; picked = s; clearStack();
   limit = 5; logCount = 30; return refresh(true).then(stale);
 }
 // Said under the breakdown when a helper was lost or a request was sent again.
@@ -154,9 +153,9 @@ async function refresh(force) {
     const d = await ask(`/data?session=${encodeURIComponent(onlineNow() ? '' : picked)}&project=${encodeURIComponent(onlineNow() ? '' : place)}`), text = JSON.stringify(d) + place + picked + Math.floor(Date.now() / 6e4);
     // An update puts a new server at the same address, so an open tab has to load the new page.
     // It waits while something is ticked, typed, sorted or being reviewed.
-    build = build || d.build; const at = document.activeElement, midway = wants.size || sorting || $('dialog').open || (at && at.matches('main select:not(#place, #pick, #walkRun), input:not([type=checkbox], #recentSpan)'));
+    build = build || d.build; const at = document.activeElement, midway = wants.size || sorting || $('dialog').open || (at && at.matches('main select:not(#place, #pick), input:not([type=checkbox], #recentSpan)'));
     if (d.build !== build && !midway) { location.reload(); return; }
-    data = d; checked = Date.now(); drawFresh(); problem(''); if ((d.zone || undefined) !== ZONE) { ZONE = d.zone || undefined; fresh = {}; if (trims) drawTrims(); } follow();
+    data = d; checked = Date.now(); drawFresh(); problem(''); if ((d.zone || undefined) !== ZONE) { ZONE = d.zone || undefined; fresh = {}; for (const p of players) p.forget(); if (trims) drawTrims(); } follow();
     // Redrawing only on a change keeps the keyboard focus where it is.
     if (tab === 'use') load();
     if (force || text !== shown) { shown = text; const at = document.activeElement, n = at && at.closest && at.closest('.run') ? [...$('runs').children].indexOf(at.closest('.run')) : -1; draw(d); if (n >= 0 && $('runs').children[n]) $('runs').children[n].querySelector('summary').focus(); }
@@ -289,6 +288,7 @@ $('apply').addEventListener('click', () => press($('apply'), async () => {
 $('shortcut').addEventListener('click', () => press($('shortcut'), async () => { const on = !data.shortcut.on, s = await ask('/shortcut', { on }); toast(on ? `Added ${s.where}. ${s.find}` : 'The shortcut is gone.'); refresh(true); }));
 $('share').addEventListener('change', async e => { try { await ask('/share', { on: e.target.checked }); } catch (x) { problem(x.message); } refresh(true); });
 $('comeBack').addEventListener('change', async e => { try { await ask('/comeback', { on: e.target.checked }); } catch (x) { problem(x.message); } refresh(true); });
+$('openDone').addEventListener('change', async e => { try { await ask('/opendone', { on: e.target.checked }); } catch (x) { problem(x.message); } refresh(true); });
 $('here').addEventListener('change', e => flip({ session: data.session.id, on: e.target.checked }));
 $('every').addEventListener('change', e => flip({ on: e.target.checked }));
 $('more').addEventListener('click', () => { limit += 15; draw(data); });

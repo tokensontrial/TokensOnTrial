@@ -17,7 +17,7 @@ class Core {
   }
 
   async load() {
-    const { sessions, unreadable } = await this.adapter.readSessions(this.dir); markUnknown(sessions);
+    const { sessions, sent = [], unreadable } = await this.adapter.readSessions(this.dir); markUnknown(sessions);
     const projects = new Map();
     for (const s of sessions) {
       const root = s.cwd ? this.adapter.projectRoot(s.cwd) : null, key = root ? same(root) : '';
@@ -26,6 +26,8 @@ class Core {
       for (const x of s.steps) if (x.at > p.last) p.last = x.at;
     }
     this.sessions = sessions; this.unreadable = unreadable;
+    // Sessions whose first message was sent, with no finished step yet.
+    this.sent = sent.map(s => { const root = s.cwd ? this.adapter.projectRoot(s.cwd) : null; return { session: s, project: { key: root ? same(root) : '', name: root ? path.basename(root) || root : 'Unknown folder' } }; });
     this.projects = [...projects.values()].sort((a, b) => b.last - a.last);
     for (const p of this.projects) {
       // The newest session says which model counts the tokens, and from which

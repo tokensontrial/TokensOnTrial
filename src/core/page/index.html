@@ -28,23 +28,29 @@
   <section id="empty" hidden><h1 id="emptyHead"></h1><p class="soft" id="emptyNote"></p></section>
 <div id="p-use" role="tabpanel" aria-labelledby="tab-use">
 <div id="p-walk" role="group" aria-labelledby="walkTitle">
-  <div class="walk-title"><h1 class="side-head" id="walkTitle">Step by step</h1><label class="soft runpick" id="walkPick" hidden>Run <select id="walkRun"></select></label></div>
+  <h1 class="side-head" id="walkTitle">Step by step</h1>
+  <p class="soft" id="stackNote"></p>
   <p id="walkNone" class="soft" hidden></p>
-  <div id="walk" hidden>
-    <section class="you"><h2 id="youHead">You wrote</h2><blockquote id="you"></blockquote><p class="soft" id="youNote"></p></section>
-    <div class="walk-top"><div><span class="soft" id="walkWhere"></span><strong id="walkTotal"></strong></div><span class="soft" id="walkSum"></span></div>
-    <div class="walk-go"><button type="button" class="quiet" id="walkBack">Back</button><button type="button" class="quiet" id="walkPlay">Play</button><button type="button" id="walkNext">Next step</button></div>
-    <div id="walkTime" aria-hidden="true"><i></i></div>
-    <div class="graph-key"><span><i class="key-line"></i>Line: total so far, up to <b id="keyLine"></b></span><span><i class="key-bar"></i>Bars: added by each step, up to <b id="keyBar"></b></span></div>
-    <div id="graph"><div id="cols"></div><div id="line" aria-hidden="true"></div></div>
-    <p class="soft" id="colsSum"></p>
-    <p class="soft" id="colsNote">Each outline is one of the four parts below. The colors inside are estimates, named in the small rows.</p>
-    <div class="walk-step"><div id="stepWords" aria-live="polite"><h2 id="stepHead"></h2><p class="soft" id="stepTime"></p><h3>What it did</h3><p id="stepDid"></p><h3>Why</h3><p id="stepWhy"></p><p class="soft" id="stepGuess"><small>Worked out from the order of the steps. Claude Code doesn’t record a reason.</small></p><h3>What came back</h3><p id="stepCame"></p><div id="stepSaidBox"><h3>What Claude said</h3><p id="stepSaid"></p></div></div>
-    <div><h3>Tokens this step added</h3><div id="stepParts"></div><p class="soft" id="stepOf"></p></div></div>
-    <div class="walk-log"><h3 id="stepLines"></h3><div id="stepLog"></div><div class="raw" id="stepRaw"></div></div>
-    <h2 id="walkListHead"></h2><div id="walkList"></div>
-    <h2 id="walkEnd"></h2><p id="walkEndNote"></p><p class="soft" id="walkFile"></p>
+  <div id="stack"></div>
+  <button type="button" class="quiet" id="stackMore" hidden>Show more runs</button>
+  <p class="soft" id="stackOnline" hidden></p>
+  <template id="walkPage">
+  <div class="walk">
+    <section class="you"><h2 class="youHead">You wrote</h2><blockquote class="youText"></blockquote><p class="youNote soft"></p></section>
+    <div class="walk-top"><div><span class="walkWhere soft"></span><strong class="walkTotal"></strong></div><span class="walkSum soft"></span></div>
+    <div class="walk-go"><button type="button" class="walkBack quiet">Back</button><button type="button" class="walkPlay quiet">Play</button><button class="walkNext" type="button">Next step</button></div>
+    <div class="walkTime" aria-hidden="true"><i></i></div>
+    <div class="graph-key"><span><i class="key-line"></i>Line: total so far, up to <b class="keyLine"></b></span><span><i class="key-bar"></i>Bars: added by each step, up to <b class="keyBar"></b></span></div>
+    <div class="graph"><div class="cols"></div><div class="walk-line" aria-hidden="true"></div></div>
+    <p class="colsSum soft"></p>
+    <p class="colsNote soft">Each outline is one of the four parts below. The colors inside are estimates, named in the small rows.</p>
+    <div class="walk-step"><div class="stepWords" aria-live="polite"><h2 class="stepHead"></h2><p class="stepTime soft"></p><h3>What it did</h3><p class="stepDid"></p><h3>Why</h3><p class="stepWhy"></p><p class="stepGuess soft"><small>Worked out from the order of the steps. Claude Code doesn’t record a reason.</small></p><h3>What came back</h3><p class="stepCame"></p><div class="stepSaidBox"><h3>What Claude said</h3><p class="stepSaid"></p></div></div>
+    <div><h3>Tokens this step added</h3><div class="stepParts"></div><p class="stepOf soft"></p></div></div>
+    <div class="walk-log"><h3 class="stepLines"></h3><div class="stepLog"></div><div class="stepRaw raw"></div></div>
+    <h2 class="walkListHead"></h2><div class="walkList"></div>
+    <h2 class="walkEnd"></h2><p class="walkEndNote"></p><p class="walkFile soft"></p>
   </div>
+  </template>
 </div>
 <div id="p-time" role="group" aria-labelledby="timeTitle">
   <h1 class="side-head" id="timeTitle">Over time</h1>
@@ -142,6 +148,7 @@
       <select id="when"><option value="run">After every run</option><option value="daily">With the daily numbers</option><option value="button">Only when I ask</option></select></div>
     <label class="switch"><input type="checkbox" role="switch" id="autoClaude"><span><b>Let Claude look by itself</b><small>Uses your tokens. Runs with the daily numbers, and only when your files have changed.</small></span></label>
     <label class="switch"><input type="checkbox" role="switch" id="comeBack"><span><b>Warn before an old conversation reloads</b><small>Shows the price in Claude Code when you reopen one that has to be paid for again. Uses no tokens.</small></span></label>
+    <label class="switch"><input type="checkbox" role="switch" id="openDone"><span><b>Open a run by itself when it finishes</b><small>Under Your tokens, the newest finished run opens and the one before it folds away. Turn this off to keep every run folded until you open it.</small></span></label>
     <label class="switch"><input type="checkbox" role="switch" id="share"><span><b>Keep the page on my own site updated</b><small id="shareNote"></small></span></label>
   </section>
   <section id="opening">
@@ -163,11 +170,13 @@
 </main>
 <footer id="bar" hidden><p id="total" role="status"></p><button id="review" type="button">Review changes</button></footer>
 <dialog id="dialog" aria-labelledby="dhead"><h2 id="dhead">Check the changes</h2><p id="dnote" class="soft"></p><div id="rules" class="rules" role="group" aria-label="Rules in this change" tabindex="0" hidden></div><div id="diff" class="diff" tabindex="0"></div><div class="row"><button id="apply" type="button">Make these changes</button><button id="cancel" type="button" class="quiet">Cancel</button></div></dialog>
+<div id="sign" role="status" hidden><span id="signText"></span><button type="button" id="signShow">Show it</button><button type="button" class="quiet" id="signClose" aria-label="Close this note">✕</button></div>
 <p id="toast" role="alert" hidden></p>
 <script src="about.js"></script>
 <script src="view.js"></script>
 <script src="more.js"></script>
 <script src="walk.js"></script>
+<script src="stack.js"></script>
 <script src="page.js"></script>
 </body>
 </html>
