@@ -564,7 +564,8 @@ function skills(dir, root) {
       const neededBy = [...new Set(names.flatMap(n => agents.get(n) || []))];
       out.push({ names, name: names[0], scope, file, about, tokens, since: since(file), neededBy: neededBy.length ? neededBy : undefined,
         // Claude can no longer pick the skill, but typing /name still runs it.
-        off: { path: scope === 'personal' ? path.join(dir, 'settings.json') : path.join(root, '.claude', 'settings.local.json'), key: 'skillOverrides', value: 'user-invocable-only' } });
+        // The person's own settings can be a link to a file kept elsewhere, and the link has to stay.
+        off: { path: scope === 'personal' ? real(path.join(dir, 'settings.json')) : path.join(root, '.claude', 'settings.local.json'), key: 'skillOverrides', value: 'user-invocable-only' } });
     }
   return { skills: out, hidden: off };
 }

@@ -108,7 +108,7 @@ function create({ core, daily, key, build = codeNow(), exec, machine, onUse = ()
     '/zone': v => { need(v.zone === null || isZone(v.zone)); daily.set({ timeZone: v.zone }); },
     '/shortcut': v => { need(typeof v.on === 'boolean'); return v.on ? shortcut.add(at) : shortcut.remove(at); },
     '/share': v => { need(typeof v.on === 'boolean'); share.turn(v.on); },
-    '/check': v => { const { project } = pickOf(v.session); if (v.claude === true) suggest.start(project); else suggest.list(project, { check: true }); },
+    '/check': v => { const { project } = pickOf(v.session); if (v.claude === true) return suggest.start(project); if (suggest.job && !suggest.job.running && suggest.job.error) suggest.job = null; suggest.list(project, { check: true }); },
     '/preview': v => suggest.preview(pickOf(v.session).project, need(isIds(v.ids), v.ids)),
     '/apply': v => ({ id: suggest.apply(pickOf(v.session).project, need(isIds(v.ids), v.ids), String(v.code)) }),
     '/limits/preview': v => suggest.previewLimit(pickOf(v.session).project, need(isLimit(v), v.id), v.value),

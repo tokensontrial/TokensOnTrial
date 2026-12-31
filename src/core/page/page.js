@@ -245,7 +245,7 @@ function drawTrims() {
 function checking() {
   const j = data && data.check, c = trims.checks, busy = !!(j && j.running);
   $('scan').disabled = trims.missing; $('claude').disabled = busy || trims.missing || !c.claudeTokens;
-  $('checkNote').textContent = busy ? `Claude is reading ${j.project}’s instruction files. This can take a few minutes.` : j && j.error ? j.error
+  $('checkNote').textContent = busy ? `Claude is reading ${j.project}’s instruction files. This can take a few minutes.` : j && j.error && j.project === trims.project ? j.error
     : j && j.project === trims.project ? `Claude found ${many(j.found, 'suggestion')}${j.dropped ? ` and ${j.dropped} more that didn’t check out, which were left out` : ''}. It used ${num(j.tokens)} tokens.`
     : c.claudeTokens ? `Checked ${when(c.at)}. Asking Claude sends it about ${num(c.claudeTokens)} tokens, plus its answer.${c.sameAsLast ? ` These files haven’t changed since Claude looked ${when(c.claudeAt)}.` : ''}` : `Checked ${when(c.at)}.`;
 }
@@ -265,7 +265,7 @@ function follow() {
 }
 async function press(button, fn) { button.disabled = true; try { await fn(); } catch (e) { toast(e.message); } button.disabled = false; if (trims) checking(); }
 $('allTrims').addEventListener('click', () => { whole = true; drawTrims(); });
-$('scan').addEventListener('click', () => press($('scan'), async () => { const n = trims.items.filter(x => x.group === 'suggested').length; await ask('/check', { session: sid(), claude: false }); await suggestions(); const m = trims.items.filter(x => x.group === 'suggested').length - n; toast(m > 0 ? `Found ${m} more.` : 'Checked. Nothing new.'); }));
+$('scan').addEventListener('click', () => press($('scan'), async () => { const n = trims.items.filter(x => x.group === 'suggested').length; await ask('/check', { session: sid(), claude: false }); if (data.check && data.check.error) data.check = null; await suggestions(); const m = trims.items.filter(x => x.group === 'suggested').length - n; toast(m > 0 ? `Found ${m} more.` : 'Checked. Nothing new.'); }));
 $('claude').addEventListener('click', () => press($('claude'), async () => { await ask('/check', { session: sid(), claude: true }); await refresh(true); }));
 $('when').addEventListener('change', e => press(e.target, async () => { await ask('/checks', { when: e.target.value }); await suggestions(); }));
 $('autoClaude').addEventListener('change', e => press(e.target, async () => { await ask('/checks', { claude: e.target.checked }); await suggestions(); }));

@@ -40,7 +40,7 @@ async function loadPart(tab) {
   try {
     if (tab === 'trim') await drawHabits();
     if (tab === 'log') { const d = await ask(logFrom()); if (fresh.log === mark) { logged = d; drawLog(); } }
-    if (tab === 'time') { const d = await ask('/time?' + inProject(range ? `&from=${range.from}&to=${range.to}` : '')); if (id === sid() && fresh.time === mark) { time = d; drawTime(); } }
+    if (tab === 'time') { const d = await ask('/time?' + inProject(range ? `&from=${range.from}&to=${range.to}` : '')); if (id === sid() && fresh.time === mark) { time = d; time.mark = mark; drawTime(); } }
     if (tab === 'tools') { const d = await ask('/tools?' + inProject()); if (id === sid()) { tools = d; drawTools(); } }
     if (tab === 'settings') { keeping = await ask('/keeping'); drawKeeping(); }
   } catch (e) { fresh[tab] = ''; problem(e.message); }
@@ -145,7 +145,7 @@ function drawTime() {
   if (d.to === today && i >= 0) $('span').value = i; spanText();
   $('covers').textContent = `${many(d.days, 'day')}, ${many(n.sessions, 'session')}`;
   drawSpan(d); const none = !n.tokens; $('running').hidden = !d.line.length;
-  for (const id of ['types', 'context', 'stops1', 'back', 'fails', 'results', 'looks', 'small', 'files', 'daily', 'savings', 'covered']) $(id).hidden = none;
+  for (const id of ['types', 'context', 'stops1', 'back', 'fails', 'results', 'looks', 'small', 'files', 'twice', 'daily', 'savings', 'covered']) $(id).hidden = none;
   if (none) { $('share1').replaceChildren(make('h3', 'big', 'Nothing in these days'), make('p', 'soft', d.first ? `The first day with numbers is ${dayName(d.first)}.` : 'No sessions have been counted yet.')); return; }
   const block = (cls, p, text) => { const e = make('div', cls, make('b', '', `${Math.round(p)}%`), est(), make('small', '', text)); e.style.flex = `${Math.max(p, 1)} 1 0`; return e; };
   const stat = (v, t) => make('div', '', make('b', '', v), make('small', '', t));

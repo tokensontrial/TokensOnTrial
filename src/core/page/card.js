@@ -34,6 +34,7 @@ if (typeof module === 'object') module.exports = { cardOf };
 else {
   const logo = new Image(); logo.src = 'tot-logo.svg';
   const paint = async () => {
+    if (!time || time.mark !== fresh.time) throw new Error('The numbers are still loading. Try again in a moment.');
     const v = cardOf(time); if (!v) throw new Error('There’s nothing to judge in these days yet.');
     const days = time.from === time.to ? dayName(time.to) : `${dayName(time.from)} to ${dayName(time.to)}`, name = time.project.length > 40 ? time.project.slice(0, 39) + '…' : time.project, project = $('cardName').checked ? name : '';
     await Promise.all([500, 600, 700, 800].map(w => document.fonts.load(`${w} 24px Manrope`)).concat(logo.decode().catch(() => {})));

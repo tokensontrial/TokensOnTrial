@@ -31,3 +31,10 @@ test('plan: a settings file that wasn’t there is gone again, and a link stays 
   const x = setup(); turn(x, true); turn(x, false); assert.ok(!fs.existsSync(x.file)); if (process.platform === 'win32') return;
   const real = path.join(x.home, '..', 'mine.json'); fs.writeFileSync(real, '{"model":"opus"}'); fs.symlinkSync(real, x.file); turn(x, true); assert.ok(fs.lstatSync(x.file).isSymbolicLink()); assert.match(fs.readFileSync(real, 'utf8'), /statusLine/); turn(x, false); assert.deepEqual(JSON.parse(fs.readFileSync(real, 'utf8')), { model: 'opus' });
 });
+test('trims: hiding a personal skill keeps a settings file that is a link, and undo puts it back', { skip: process.platform === 'win32' }, async () => {
+  const { build } = require('./fixture'), { Core } = require('../src/core/index'), { Daily } = require('../src/core/daily'), { Suggest } = require('../src/core/suggest'), f = build(), home = path.join(f.base, 'tot'), was = '{\n  "model": "opus"\n}\n';
+  const real = path.join(f.base, 'mine.json'), link = path.join(f.claude, 'settings.json'), skill = path.join(f.claude, 'skills', 'my-own', 'SKILL.md'); fs.writeFileSync(real, was); fs.rmSync(link, { force: true }); fs.symlinkSync(real, link);
+  fs.mkdirSync(path.dirname(skill), { recursive: true }); fs.writeFileSync(skill, '---\nname: my-own\ndescription: Use when nothing else will do.\n---\nBody\n');
+  const core = new Core({ dir: f.claude, historyDir: path.join(home, 'history') }), s = new Suggest({ core, daily: new Daily(home) }); await core.load(); const p = core.projects.find(x => x.root === f.root), t = s.list(p).items.find(i => i.name === 'my-own');
+  const id = s.apply(p, [t.id], s.preview(p, [t.id]).code); assert.ok(fs.lstatSync(link).isSymbolicLink()); assert.match(fs.readFileSync(real, 'utf8'), /my-own/); s.undo(id); assert.equal(fs.readFileSync(real, 'utf8'), was); assert.ok(fs.lstatSync(link).isSymbolicLink());
+});
