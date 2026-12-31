@@ -42,30 +42,48 @@ const quoted = t => OURS.test(t) ? t : `“${t}”`;
 const titleOf = r => r.text ? quoted(r.text) : 'A message without text';
 
 // Biggest first. Pieces under 1% of their part, and any after the fifth, are one row.
-function pieces(r, k, share) {
+function piecesOf(r, k) {
   const l = Object.entries(r.more && r.more[k] || {}).sort((a, b) => b[1] - a[1]), all = l.reduce((n, x) => n + x[1], 0), keep = l.filter(([c, n], i) => c !== 'other' && i < 5 && n >= all / 100), rest = all - keep.reduce((n, x) => n + x[1], 0);
-  return !all ? [] : [make('div', 'pieces', ...[...keep.map(([c, n]) => [PIECES[k][c], n]), ...(rest ? [['Everything else', rest]] : [])].map(([name, n]) => make('div', '', make('span', '', name), make('span', '', `about ${num(n)}`), make('span', 'share', share(n)))))];
+  return !all ? [] : [...keep, ...(rest ? [['other', rest]] : [])];
 }
+function pieces(r, k, share) {
+  const l = piecesOf(r, k);
+  return !l.length ? [] : [make('div', 'pieces', ...l.map(([c, n]) => make('div', '', make('i', `in-${c}`), make('span', '', PIECES[k][c]), make('span', '', `about ${num(n)}`), make('span', 'share', share(n)))))];
+}
+// One part of a bar: outlined in the part's color, and filled with its pieces. A part without
+// room for that is only its color.
+function block(r, k, room, l = piecesOf(r, k)) {
+  if (!room || !l.length) return make('i', k);
+  return make('i', `${k} split`, make('b', '', ...l.map(([c, n]) => { const e = make('i', `in-${c}`); e.style.flex = `${n} 1 0`; e.title = `${PIECES[k][c]}: about ${num(n)}`; return e; })));
+}
+// For the bars of a run: each step has its own rows, in the order of their size in the whole run,
+// so a color stands at the same height from bar to bar.
+function inOrder(list) {
+  const run = {}; for (const s of list) for (const k in s.more || {}) for (const c in s.more[k]) { const m = run[k] = run[k] || {}; m[c] = (m[c] || 0) + s.more[k][c]; }
+  return (s, k) => piecesOf(s, k).sort(([a], [b]) => (b === 'other') - (a === 'other') || run[k][a] - run[k][b]);
+}
+const roomy = (r, k) => r[k] > r.total / 25;
 function bar(r, thin) {
   const b = make('div', thin ? 'bar thin' : 'bar'); b.setAttribute('aria-hidden', 'true');
-  for (const [k, name] of used(r)) { const i = make('i', k); i.style.flex = `${r[k]} 1 0`; i.title = `${name}: ${num(r[k])}, ${pct(r[k], r.total)}`; b.append(i); }
+  for (const [k, name] of used(r)) { const i = block(r, k, !thin && roomy(r, k)); i.style.flex = `${r[k]} 1 0`; i.title = `${name}: ${num(r[k])}, ${pct(r[k], r.total)}`; b.append(i); }
   return b;
 }
-function parts(r) {
+const bars = r => [bar(r), ...(used(r).some(([k]) => roomy(r, k) && piecesOf(r, k).length) ? [make('small', '', 'The colors inside each outline are estimates.')] : [])];
+function parts(r, thin) {
   const box = make('div');
-  for (const [k, name, about] of used(r)) box.append(make('div', 'part', make('i', k), make('span', '', name), make('span', 'n', num(r[k])), make('span', 'share', pct(r[k], r.total)), make('small', '', about(r)), ...pieces(r, k, n => pct(n, r.total))));
+  for (const [k, name, about] of used(r)) box.append(make('div', 'part', make('i', !thin && roomy(r, k) && piecesOf(r, k).length ? `${k} split` : k), make('span', '', name), make('span', 'n', num(r[k])), make('span', 'share', pct(r[k], r.total)), make('small', '', about(r)), ...pieces(r, k, n => pct(n, r.total))));
   if (r.more) box.append(make('p', 'soft cost', PIECES_NOTE));
   if (r.cost !== null) box.append(make('p', 'soft cost', r.cost < 0.01 ? 'Less than a cent at list price.' : `About $${r.cost.toFixed(2)} at list price.`));
   return box;
 }
 function headline(r, title, note) {
   const [k] = used(r).sort((a, b) => r[b[0]] - r[a[0]])[0];
-  return [make('h1', '', title), make('p', 'soft asked', note), make('p', 'lead', `${pct(r[k], r.total)} of the tokens went to ${LEAD[k]}.`), bar(r), parts(r), about('last')];
+  return [make('h1', '', title), make('p', 'soft asked', note), make('p', 'lead', `${pct(r[k], r.total)} of the tokens went to ${LEAD[k]}.`), ...bars(r), parts(r), about('last')];
 }
 function drawRuns(old, limit, title, idOf, open) {
   $('earlier').hidden = !old.length; $('more').hidden = old.length <= limit;
   $('runs').replaceChildren(...old.slice(0, limit).map(x => {
-    const name = title(x), ago = when(x.end), box = make('details', 'run', make('summary', '', make('b', '', name), make('span', 'n', num(x.total)), ...(name === ago ? [] : [make('small', '', ago)]), bar(x, true)), make('div', '', parts(x))), id = idOf(x);
+    const name = title(x), ago = when(x.end), box = make('details', 'run', make('summary', '', make('b', '', name), make('span', 'n', num(x.total)), ...(name === ago ? [] : [make('small', '', ago)]), bar(x, true)), make('div', '', parts(x, true))), id = idOf(x);
     box.open = open.has(id); box.addEventListener('toggle', () => box.open ? open.add(id) : open.delete(id));
     return box;
   }));

@@ -6,11 +6,11 @@ const put = (f, t) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.w
 const OWN = '<command-message>stats-page</command-message>\n<command-name>/tokens-on-trial:stats-page</command-name>\n<command-args></command-args>';
 
 // sessions: [name, days ago, [[message, tokens written], ...], what loaded]
-async function setup({ files = {}, personal = {}, sessions = [['one', 0, [['hi', 100]]]] } = {}) {
+async function setup({ files = {}, personal = {}, sessions = [['one', 0, [['hi', 100]]]], before = 36e5 } = {}) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tot-review-'))), root = path.join(base, 'shop'), dir = path.join(base, '.claude'), home = path.join(base, 'tot'); fs.mkdirSync(path.join(root, '.git'), { recursive: true });
   for (const [f, t] of Object.entries(files)) put(path.join(root, f), t); for (const [f, t] of Object.entries(personal)) put(path.join(dir, f), t);
   for (const [name, ago, says, opening = []] of sessions) {
-    let t = Date.now() - ago * 864e5 - 36e5, n = 0, ctx = 0; const rows = [], add = o => rows.push({ cwd: root, timestamp: new Date(t).toISOString(), ...o });
+    let t = Date.now() - ago * 864e5 - before, n = 0, ctx = 0; const rows = [], add = o => rows.push({ cwd: root, timestamp: new Date(t).toISOString(), ...o });
     opening.forEach(attachment => add({ type: 'attachment', attachment }));
     for (const [text, out, wait = 0] of says) {
       t += 60e3 + wait * 864e5; add({ type: 'user', promptId: `${name}${++n}`, message: { role: 'user', content: text } }); t += 1000; const w = n > 1 ? 500 : 20000;
@@ -76,7 +76,7 @@ test('a trial is only suggested for a trim it can test', async () => {
 test('the report and the page start with the same days', async () => { const x = await setup(); assert.equal((await x.cli('usage')).days, overview(x, x.p).days); });
 
 test('a site page keeps 30 calendar days, not 30 busy ones', async () => {
-  const x = await setup({ sessions: [0, 10, 29, 31, 60].map(i => ['s' + i, i, [['hi', 1]]]) }), today = day(Date.now()), d = numbers(x.core, x.daily).days.map(v => v.day);
+  const x = await setup({ sessions: [0, 10, 29, 31, 60].map(i => ['s' + i, i, [['hi', 1]]]), before: 62e3 }), today = day(Date.now()), d = numbers(x.core, x.daily).days.map(v => v.day);
   assert.equal(d.length, 3); assert.ok(d.every(v => v > dayBefore(today, 30)));
 });
 

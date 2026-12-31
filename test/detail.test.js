@@ -57,3 +57,21 @@ test('what Claude Code adds in between has rows of its own', async () => {
   adds(s); const d = detailOf(s); assert.deepEqual(d[1].newInput, { code: 1000, messages: 100, attached: 500, loaded: 1000, other: 100 });
   assert.deepEqual(d[2].newInput, { code: 1000, loaded: 100 }, 'a list that can’t have been sent whole takes only the room that is left'); assert.equal(d[2].reread.attached, 500);
 });
+
+test('every small row has a color of its own inside its part', () => {
+  const view = fs.readFileSync(path.join(__dirname, '../src/core/page/view.js'), 'utf8'), css = fs.readFileSync(path.join(__dirname, '../src/core/look/look.css'), 'utf8');
+  const PIECES = new Function(`${view.slice(view.indexOf('const HELD'), view.indexOf('const PIECES_NOTE'))} return PIECES;`)(), colorOf = {};
+  for (const [, names, color] of css.matchAll(/((?:\.in-\w+(?:, )?)+) \{ background: (var\(--in-\w+\)); \}/g)) for (const n of names.split(', ')) colorOf[n.slice(4)] = color;
+  assert.deepEqual(Object.keys(PIECES).sort(), [...GROUPS].sort());
+  for (const g of GROUPS) { const l = Object.keys(PIECES[g]).map(k => { assert.ok(colorOf[k], `${g}: ${k} has no color`); return colorOf[k]; }); assert.equal(new Set(l).size, l.length, `two rows of ${g} have the same color`); }
+});
+
+test('a bar in a run shows the same small rows as the list of its step', () => {
+  const view = fs.readFileSync(path.join(__dirname, '../src/core/page/view.js'), 'utf8'), cut = n => { const i = view.indexOf(`function ${n}(`); return view.slice(i, view.indexOf('\n}', i) + 2); };
+  const { piecesOf, inOrder } = new Function(`${cut('piecesOf')} ${cut('inOrder')} return { piecesOf, inOrder };`)();
+  const one = { more: { startup: { own: 90, skills: 10 }, reread: {}, newInput: { messages: 5 }, output: {} } };
+  assert.deepEqual(inOrder([one])(one, 'reread'), [], 'the first step of a session reads nothing again'); assert.deepEqual(inOrder([{}])({}, 'startup'), []);
+  const a = { more: { reread: { code: 100, apps: 50, web: 40, agents: 30, hooks: 20, loaded: 10 } } }, b = { more: { reread: { loaded: 60, web: 50, messages: 40, other: 9 } } }, f = inOrder([a, b]), by = l => Object.fromEntries(l);
+  for (const s of [a, b]) assert.deepEqual(by(f(s, 'reread')), by(piecesOf(s, 'reread')));
+  assert.deepEqual(f(a, 'reread').map(x => x[0]), ['other', 'hooks', 'agents', 'apps', 'web', 'code']); assert.deepEqual(f(b, 'reread').map(x => x[0]), ['other', 'messages', 'loaded', 'web']);
+});

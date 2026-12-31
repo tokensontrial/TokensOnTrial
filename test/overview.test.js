@@ -70,7 +70,7 @@ test('tools: finished trials show their result', async () => {
 });
 
 test('history settings: deleting days and adding a job are both asked first', async () => {
-  const calls = [], x = await setup({ logs: (log, root, t0) => { for (let i = 0; i < 5; i++) log('s' + i, s => { s.say('t'); s.step(0, 9000, 1); }, t0 - i * 864e5); }, tools: { exec: (c, a) => { calls.push([c, ...a]); return { status: 0, stdout: '', stderr: '' }; }, machine: { platform: 'linux', user: fs.mkdtempSync(path.join(os.tmpdir(), 'tot-user-')) } } });
+  const calls = [], x = await setup({ logs: (log, root, t0) => { for (let i = 0; i < 5; i++) log('s' + i, s => { s.say('t'); s.step(0, 9000, 1); }, Date.now() - 2000 - i * 864e5); }, tools: { exec: (c, a) => { calls.push([c, ...a]); return { status: 0, stdout: '', stderr: '' }; }, machine: { platform: 'linux', user: fs.mkdtempSync(path.join(os.tmpdir(), 'tot-user-')) } } });
   x.daily.save(x.core.projects); assert.equal(x.tools.keeping().daysSaved, 5);
   const r = x.tools.keep(2); assert.equal(r.wouldDelete, 3); assert.equal(x.tools.keeping().daysSaved, 5); assert.equal(x.tools.keep(2, 1).wouldDelete, 3, 'the yes has to be for the same days');
   assert.equal(x.tools.keep(2, 3).days, 2); assert.equal(x.tools.keeping().daysSaved, 2); for (const n of [-1, 1.5, 1e9]) assert.throws(() => x.tools.keep(n));

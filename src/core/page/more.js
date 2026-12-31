@@ -67,7 +67,7 @@ function logDetails(r) {
     out.push(make('h3', '', head), make('ul', '', ...v.list.map(item))); const more = (k === 'apps' ? 0 : v.count - v.list.length); if (more > 0) out.push(make('p', 'soft', `And ${num(more)} more.`));
   }
   if (r.did.searches) out.push(make('p', 'soft', `Searched your files ${r.did.searches === 1 ? 'once' : `${num(r.did.searches)} times`}.`));
-  return [walkButton(r.id.split(' ')[0], r.at), ...out, make('h3', '', 'Tokens'), bar(r), parts(r)];
+  return [walkButton(r.id.split(' ')[0], r.at), ...out, make('h3', '', 'Tokens'), ...bars(r), parts(r)];
 }
 function drawLog() {
   const d = logged, out = []; let day = '';
@@ -114,7 +114,7 @@ function unknownText(u, few) {
 function drawSpan(d) {
   const r = d.split, more = d.now.tokens - r.total; $('spanParts').hidden = !r.total; if (!r.total) return;
   $('spanParts').replaceChildren(make('h3', 'big', `${num(r.total)} tokens in ${d.days === 1 ? 'this day' : `these ${num(d.days)} days`}`),
-    ...(more > 0 ? [make('p', 'soft', `${num(more)} more were counted in these days. Their logs are gone or don’t say what they were for, so they aren’t in the parts below.`)] : []), bar(r), parts({ ...r, cost: null }));
+    ...(more > 0 ? [make('p', 'soft', `${num(more)} more were counted in these days. Their logs are gone or don’t say what they were for, so they aren’t in the parts below.`)] : []), ...bars(r), parts({ ...r, cost: null }));
 }
 function drawTime() {
   const d = time, n = d.now, i = SPANS.indexOf(d.days), share = n.cost ? 100 * n.startupCost / n.cost : 0, today = iso(new Date());
