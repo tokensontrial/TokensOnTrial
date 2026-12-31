@@ -139,3 +139,7 @@ header, main { padding-left: max(20px, env(safe-area-inset-left)); padding-right
 #sign { position: fixed; left: 16px; right: 16px; bottom: 24px; margin: 0 auto; width: fit-content; max-width: 620px; display: flex; gap: 12px; align-items: center; padding: 10px 12px 10px 20px; border-radius: 30px; background: var(--bg); border: 2px solid var(--done); box-shadow: 0 6px 24px rgb(0 0 0 / .22); z-index: 4; } #sign[hidden] { display: none; } #signText { min-width: 0; overflow-wrap: anywhere; font-weight: 600; } #sign button { flex: none; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 600px) { .pod-body { padding: 10px 14px 6px; } .pod-text b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } .pod-go { padding: 5px 10px; } }
+/* Whether the program is on, beside the tabs, and its settings. */
+#power { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; } #power .sign { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; } #power .sign i { width: 11px; height: 11px; border-radius: 50%; background: var(--slate); } #power.on .sign i { background: var(--s8); }
+#liveSet .waits { width: 260px; max-width: 100%; } #liveSet .waits input { width: 100%; } #liveSet .waits .ticks { margin-bottom: 0; } #waitMinutes { width: 7em; } #liveSet .set { align-items: center; }
+.coming { display: flex; align-items: center; gap: 10px; font-weight: 600; } .coming .pod-sign { flex: none; }

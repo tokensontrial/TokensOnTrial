@@ -70,12 +70,16 @@ function sums(s, online) {
 // then. They have their own section and never go into the totals above.
 const OFF = 'online ', onlineNow = () => place.startsWith(OFF) && data && (data.online || []).find(p => p.name === place.slice(OFF.length)) || null;
 let tasksOpen = false;
+// Shown from when a chat or call says it's going on until its numbers are handed over.
+const COMING = { chat: 'Chat detected', call: 'Call detected', task: 'Task detected' };
+const coming = w => { const e = make('p', 'pod live coming', make('i', 'pod-sign'), make('span', '', `${COMING[w.kind]}, loading. It started ${when(w.at)}, and its numbers aren’t in yet.`)); e.setAttribute('role', 'status'); return e; };
 function drawOnline(all) {
   const row = (name, n, note) => make('div', 'line', make('div', '', make('div', '', name), ...(note ? [make('small', '', note)] : [])), make('span', '', num(n)));
   $('online').hidden = !all.length;
   $('online').replaceChildren(...all.flatMap(p => {
     const each = make('details', '', make('summary', '', 'Each task'), make('div', 'inner', ...p.list.map(t => row(t.name, t.tokens)))); each.open = tasksOpen; each.addEventListener('toggle', () => { tasksOpen = each.open; });
-    return [make('h2', '', `Online: ${p.name}`), make('p', 'soft', `Tokens this project’s chats used in the Claude app, looked up ${when(p.at)}. These aren’t live: they change only when Claude looks them up again, and they aren’t in the total above.`),
+    if (!p.at) return [make('h2', '', `Online: ${p.name}`), coming(p.working)];
+    return [make('h2', '', `Online: ${p.name}`), ...(p.working ? [coming(p.working)] : []), make('p', 'soft', `Tokens this project’s chats used in the Claude app, looked up ${when(p.at)}. These aren’t live: they change only when Claude looks them up again, and they aren’t in the total above.`),
       make('div', 'sum', row('Project chat', p.chat), row('Tasks', p.tasks, many(p.list.length, 'task')), row('Online total', p.total)), ...(p.list.length ? [each] : [])];
   }));
 }
@@ -99,7 +103,8 @@ function drawChosen(p, d) {
   const row = (name, n, note) => make('div', 'line', make('div', '', make('div', '', name), ...(note ? [make('small', '', note)] : [])), make('span', '', num(n)));
   const t = p.list.find(x => x.id === picked), n = !picked ? p.total : t ? t.tokens : p.chat, each = make('details', '', make('summary', '', 'Each task'), make('div', 'inner', ...p.list.map(x => row(x.name, x.tokens))));
   each.open = tasksOpen; each.addEventListener('toggle', () => { tasksOpen = each.open; });
-  $('last').replaceChildren(make('h1', '', `${!picked ? 'This online project' : t ? 'This task' : 'The project chat'} used ${num(n)} tokens`), make('p', 'soft asked', `${t ? `“${t.name}”` : p.name}, looked up ${when(p.at)}`),
+  if (!p.at) $('last').replaceChildren(make('h1', '', `Online: ${p.name}`), coming(p.working));
+  else $('last').replaceChildren(...(p.working ? [coming(p.working)] : []), make('h1', '', `${!picked ? 'This online project' : t ? 'This task' : 'The project chat'} used ${num(n)} tokens`), make('p', 'soft asked', `${t ? `“${t.name}”` : p.name}, looked up ${when(p.at)}`),
     make('p', 'soft', 'This is the total since it started, up to when it was looked up. It isn’t live: it changes only when Claude looks it up again. The slider and the step-by-step view read this computer’s logs, so they can’t show online chats.'),
     make('div', 'sum', ...(picked ? [row(t ? 'This task' : 'Project chat', n), row(`Everything else in ${p.name}`, p.total - n)] : [row('Project chat', p.chat), row('Tasks', p.tasks, many(p.list.length, 'task'))]), row('Online total', p.total)), ...(!picked && p.list.length ? [each] : []), ...wrote(p));
   for (const id of ['online', 'earlier', 'how']) $(id).hidden = true;
@@ -130,27 +135,28 @@ function drawShare(s) {
 }
 function drawShortcut(s) {
   $('shortcut').textContent = s.on ? 'Remove it' : 'Add it';
-  $('shortcutNote').textContent = s.on ? `It’s ${s.where}. ${s.find}` : `Adds an icon ${s.where} that opens this page, so you don’t have to go to Claude Code. Nothing runs in the background.`;
+  $('shortcutNote').textContent = s.on ? `It’s ${s.where}. ${s.find}` : `Adds an icon ${s.where} that opens this page, so you don’t have to go to Claude Code. Nothing runs until you open it.`;
 }
 // The page notices a stop when it stops getting answers, so it says how sure it is.
 function stopText() {
   const { from, to } = stopped, gap = to - from, s = data && data.session;
   const at = gap < 15e3 ? `on ${fullTime(to)}` : gap < 15e4 ? `around ${fullTime(to)}` : `between ${fullTime(from)} and ${fullTime(to)}`;
-  return `This page stopped ${at}, so the numbers may be old. ${s ? `The session shown here started on ${fullTime(s.began)}. ` : ''}${data && data.shortcut && data.shortcut.on ? 'Open it again with your Tokens On Trial shortcut.' : 'Type /tokens-on-trial:stats-page in Claude Code to start it again.'}`;
+  return `${byYou ? 'You stopped this page' : 'This page stopped'} ${at}, so the numbers may be old. ${s ? `The session shown here started on ${fullTime(s.began)}. ` : ''}${data && data.shortcut && data.shortcut.on ? 'Open it again with your Tokens On Trial shortcut.' : 'Type /tokens-on-trial:stats-page in Claude Code to start it again.'}`;
 }
-const problem = t => { $('last').classList.toggle('stopped', !!(t && stopped)); $('problem').hidden = !t; $('problem').textContent = t || ''; };
+const problem = t => { drawPower(); $('last').classList.toggle('stopped', !!(t && stopped)); $('problem').hidden = !t; $('problem').textContent = t || ''; };
 async function ask(where, body) {
   if (!key) throw new Error('This address is missing its last part, the private code after the #. Open the page with the Tokens On Trial icon if you added one, or type /tokens-on-trial:stats-page in Claude Code.');
-  let r; try { r = await fetch(where, { method: body ? 'POST' : 'GET', headers: { 'X-Page-Key': key }, body: body && JSON.stringify(body) }); seen = Date.now(); stopped = null; }
+  let r; try { r = await fetch(where, { method: body ? 'POST' : 'GET', headers: { 'X-Page-Key': key }, body: body && JSON.stringify(body) }); seen = Date.now(); stopped = null; byYou = false; }
   catch { stopped = stopped || { from: seen, to: Date.now() }; throw new Error(stopText()); }
   const j = await r.json(); if (!r.ok) throw new Error(j.error); return j;
 }
 let data = null, build = null;
-async function refresh(force) {
+// now: read the logs again even if that was done a moment ago.
+async function refresh(force, now) {
   if (busy) { redo = redo || force; return; }
   busy = true;
   try {
-    const d = await ask(`/data?session=${encodeURIComponent(onlineNow() ? '' : picked)}&project=${encodeURIComponent(onlineNow() ? '' : place)}`), text = JSON.stringify(d) + place + picked + Math.floor(Date.now() / 6e4);
+    const d = await ask(`/data?session=${encodeURIComponent(onlineNow() ? '' : picked)}&project=${encodeURIComponent(onlineNow() ? '' : place)}${now ? '&now=1' : ''}`), text = JSON.stringify(d) + place + picked + Math.floor(Date.now() / 6e4);
     // An update puts a new server at the same address, so an open tab has to load the new page.
     // It waits while something is ticked, typed, sorted or being reviewed.
     build = build || d.build; const at = document.activeElement, midway = wants.size || sorting || $('dialog').open || (at && at.matches('main select:not(#place, #pick), input:not([type=checkbox], #recentSpan)'));
@@ -158,7 +164,7 @@ async function refresh(force) {
     data = d; checked = Date.now(); drawFresh(); problem(''); if ((d.zone || undefined) !== ZONE) { ZONE = d.zone || undefined; fresh = {}; for (const p of players) p.forget(); if (trims) drawTrims(); } follow();
     // Redrawing only on a change keeps the keyboard focus where it is.
     if (tab === 'use') load();
-    if (force || text !== shown) { shown = text; const at = document.activeElement, n = at && at.closest && at.closest('.run') ? [...$('runs').children].indexOf(at.closest('.run')) : -1; draw(d); if (n >= 0 && $('runs').children[n]) $('runs').children[n].querySelector('summary').focus(); }
+    drawLive(d.live); if (force || text !== shown) { shown = text; const at = document.activeElement, n = at && at.closest && at.closest('.run') ? [...$('runs').children].indexOf(at.closest('.run')) : -1; draw(d); if (n >= 0 && $('runs').children[n]) $('runs').children[n].querySelector('summary').focus(); }
   } catch (e) { problem(e.message); }
   busy = false; if (redo) { redo = false; refresh(true); }
 }
@@ -300,9 +306,9 @@ $('openDone').addEventListener('change', async e => { try { await ask('/opendone
 $('here').addEventListener('change', e => flip({ session: data.session.id, on: e.target.checked }));
 $('every').addEventListener('change', e => flip({ on: e.target.checked }));
 $('more').addEventListener('click', () => { limit += 15; draw(data); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (isLiveOn()) refresh(); else ping(); });
 // In the background it only asks if the page is still there. That doesn't keep it running.
-async function ping() { if (Date.now() - pinged < 55e3) return; pinged = Date.now(); try { await ask('/ping'); } catch (e) { problem(e.message); } }
-setInterval(() => { if (document.hidden) ping(); else refresh(); }, 4000);
+async function ping() { if (Date.now() - pinged < (stopped && !document.hidden ? 4e3 : 55e3)) return; pinged = Date.now(); const was = stopped; try { await ask('/ping'); if (was) refresh(true); } catch (e) { problem(e.message); } }
+setInterval(() => { if (document.hidden || !isLiveOn()) ping(); else refresh(); }, 4000);
 showTab(tab);
 refresh();

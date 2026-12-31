@@ -2,10 +2,10 @@
 // The stats page. A small server that answers only this computer, and only
 // someone who has the key from the link. It stops by itself when unused.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
-const { writeFile } = require('./history'), { runsOf, sessionsOf, helpersOf, lead, latest, isReal } = require('./runs'), { total } = require('./daily'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview } = require('./overview'), { Tools } = require('./tools'), { log } = require('./log'), { recent } = require('./recent'), { stack } = require('./stack'), { walk } = require('./walk'), { detailOf, filesOf } = require('./detail'), online = require('./online'), { HABITS } = require('./habits'), { failedRun } = require('./fails');
+const { writeFile } = require('./history'), { runsOf, sessionsOf, helpersOf, lead, latest, isReal } = require('./runs'), { Daily, total } = require('./daily'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview } = require('./overview'), { Tools } = require('./tools'), { log } = require('./log'), { recent } = require('./recent'), { stack } = require('./stack'), { walk } = require('./walk'), { detailOf, filesOf } = require('./detail'), online = require('./online'), live = require('./live'), { HABITS } = require('./habits'), { failedRun } = require('./fails');
 const { PLACES } = require('./tickets'), { system } = require('./program');
-const PORT = 47821, IDLE = 30 * 60e3, HOST = '127.0.0.1', ASSETS = __dirname;
-const FILES = { '/': ['page/index.html', 'text/html'], '/more.js': ['page/more.js', 'text/javascript'], '/walk.js': ['page/walk.js', 'text/javascript'], '/stack.js': ['page/stack.js', 'text/javascript'], '/view.js': ['page/view.js', 'text/javascript'], '/page.js': ['page/page.js', 'text/javascript'], '/page.css': ['page/page.css', 'text/css'],
+const PORT = 47821, HOST = '127.0.0.1', ASSETS = __dirname;
+const FILES = { '/': ['page/index.html', 'text/html'], '/more.js': ['page/more.js', 'text/javascript'], '/walk.js': ['page/walk.js', 'text/javascript'], '/stack.js': ['page/stack.js', 'text/javascript'], '/view.js': ['page/view.js', 'text/javascript'], '/live.js': ['page/live.js', 'text/javascript'], '/page.js': ['page/page.js', 'text/javascript'], '/page.css': ['page/page.css', 'text/css'],
   '/about.js': ['page/about.js', 'text/javascript'], '/look.css': ['look/look.css', 'text/css'], '/manrope.woff2': ['look/manrope.woff2', 'font/woff2'],
   '/tot-logo.svg': ['look/tot-logo.svg', 'image/svg+xml'], '/tot-icon.svg': ['look/tot-icon.svg', 'image/svg+xml'] };
 const stateFile = home => path.join(home, 'page.json');
@@ -70,6 +70,8 @@ function report({ core, daily }, want, place) {
 function create({ core, daily, key, build = codeNow(), exec, machine, onUse = () => {}, onStop = () => {} }) {
   // Asked for here, because the shortcut needs this file too.
   const shortcut = require('./shortcut'), at = { home: path.dirname(daily.file), core, daily, exec, machine };
+  // Read once, so a page that's open keeps working while its folder is replaced.
+  const files = Object.fromEntries(Object.entries(FILES).map(([k, [f, type]]) => [k, [fs.readFileSync(path.join(ASSETS, f)), type]]));
   let loading = null, ready = 0;
   const suggest = new Suggest({ core, daily }), share = new Share({ core, daily }), tools = new Tools({ core, daily, exec, machine });
   const isDay = v => v === null || /^\d{4}-\d\d-\d\d$/.test(v), isId = v => typeof v === 'string' && /^[0-9a-f]{12}$/.test(v);
@@ -81,7 +83,7 @@ function create({ core, daily, key, build = codeNow(), exec, machine, onUse = ()
   const isIds = v => Array.isArray(v) && v.length > 0 && v.length <= 500 && v.every(i => /^[0-9a-f]{12}$/.test(i));
   const need = (ok, v) => { if (!ok) throw Object.assign(new Error('That request isn’t valid.'), { code: 400 }); return v; };
   const get = {
-    '/data': q => ({ ...report({ core, daily }, q.get('session'), q.get('project')), check: suggest.job, comeBack: daily.settings().comeBack !== false, openDone: daily.settings().openDone !== false, share: share.status(), shortcut: shortcut.status(daily, machine), zone: zoneOf(daily), online: online.show(path.dirname(daily.file)), build }),
+    '/data': q => ({ ...report({ core, daily }, q.get('session'), q.get('project')), check: suggest.job, comeBack: daily.settings().comeBack !== false, openDone: daily.settings().openDone !== false, share: share.status(), shortcut: shortcut.status(daily, machine), live: live.status(daily), zone: zoneOf(daily), online: online.show(path.dirname(daily.file)), build }),
     '/walk': q => { const p = pickOf(q.get('session')), b = breakdown(daily); need(b.on && !b.off.includes(p.id)); return walk({ projects: core.projects, wordsOf: core.adapter.wordsOf, files: filesOf(core, p.project) }, p, Number(q.get('at'))); },
     '/time': q => { const from = q.get('from'), to = q.get('to'); need(isDay(from) && isDay(to)); return overview({ core, daily }, pickOf(q.get('session')).project, { from, to }); },
     '/log': q => { const n = Number(q.get('count')), b = breakdown(daily); need(Number.isInteger(n) && n > 0 && n <= 5000); const project = q.get('project') || null, session = q.get('session') || null; return b.on ? log({ core, off: id => b.off.includes(id), only: project && (p => codeOf(p) === project), session }, n) : { turnedOff: true, count: 0, hidden: 0, list: [] }; },
@@ -99,6 +101,8 @@ function create({ core, daily, key, build = codeNow(), exec, machine, onUse = ()
     '/checks': v => { need((v.when === undefined || WHEN.includes(v.when)) && (v.claude === undefined || typeof v.claude === 'boolean')); suggest.set({ ...(v.when && { when: v.when }), ...(v.claude !== undefined && { claude: v.claude }) }); },
     '/comeback': v => { need(typeof v.on === 'boolean'); daily.set({ comeBack: v.on }); },
     '/opendone': v => { need(typeof v.on === 'boolean'); daily.set({ openDone: v.on }); },
+    '/live': v => { need((v.on === undefined || typeof v.on === 'boolean') && (v.wait === undefined || live.isWait(v.wait))); return live.set(daily, { ...(v.on !== undefined && { on: v.on }), ...(v.wait !== undefined && { wait: v.wait }) }); },
+    '/hours': v => { need(v.hours === null || (v.hours && typeof v.hours.from === 'string' && typeof v.hours.to === 'string')); return live.setHours(at, v.hours, v.sure === true); },
     '/zone': v => { need(v.zone === null || isZone(v.zone)); daily.set({ timeZone: v.zone }); },
     '/shortcut': v => { need(typeof v.on === 'boolean'); return v.on ? shortcut.add(at) : shortcut.remove(at); },
     '/share': v => { need(typeof v.on === 'boolean'); share.turn(v.on); },
@@ -135,14 +139,14 @@ function create({ core, daily, key, build = codeNow(), exec, machine, onUse = ()
     try {
       // Another website can point its own name at this address, so the name is checked.
       if (req.headers.host !== `${HOST}:${server.address().port}`) return send(403, { error: 'Open the page with its own link.' });
-      const url = new URL(req.url, `http://${HOST}`), file = FILES[url.pathname];
-      if (req.method === 'GET' && file) return send(200, fs.readFileSync(path.join(ASSETS, file[0])), file[1]);
+      const url = new URL(req.url, `http://${HOST}`), file = Object.hasOwn(files, url.pathname) && files[url.pathname];
+      if (req.method === 'GET' && file) return send(200, file[0], file[1]);
       // No other site can send this header, so no other site can read or change anything.
       if (!good(req.headers['x-page-key'])) return send(403, { error: 'This link doesn’t work any more. Open the page with the Tokens On Trial icon if you added one, or type /tokens-on-trial:stats-page in Claude Code.' });
       if (req.method === 'GET' && url.pathname === '/ping') return send(200, { ok: true });
       if (req.method === 'POST' && url.pathname === '/stop') { send(200, { ok: true }); return onStop(); }
       onUse();
-      if (req.method === 'GET' && Object.hasOwn(get, url.pathname)) { await load(); return send(200, get[url.pathname](url.searchParams)); }
+      if (req.method === 'GET' && Object.hasOwn(get, url.pathname)) { await load(url.searchParams.get('now') === '1'); return send(200, get[url.pathname](url.searchParams)); }
       if (req.method === 'POST' && Object.hasOwn(post, url.pathname)) {
         let text = ''; for await (const c of req) { text += c; if (text.length > 200000) return send(413, { error: 'Too long.' }); }
         let v; try { v = JSON.parse(text); } catch { v = null; }
@@ -156,14 +160,14 @@ function create({ core, daily, key, build = codeNow(), exec, machine, onUse = ()
 
 const listen = (server, port) => new Promise((ok, no) => { server.once('error', no); server.listen(port, HOST, () => { server.off('error', no); ok(server.address().port); }); });
 
-async function serve({ core, daily, idle = IDLE }) {
+async function serve({ core, daily, idle }) {
   const home = path.dirname(daily.file), key = readState(home).key || crypto.randomBytes(18).toString('base64url');
-  const build = codeNow(); let used = Date.now();
+  const build = codeNow(), over = live.watch(daily, idle); let used = Date.now();
   const end = () => { server.close(); server.closeAllConnections(); clearInterval(timer); };
   const server = create({ core, daily, key, build, onUse: () => { used = Date.now(); }, onStop: end });
   // The usual port keeps a bookmark working. If it's taken, any free one will do.
   const port = await listen(server, PORT).catch(() => listen(server, 0));
-  const timer = setInterval(() => { if (Date.now() - used > idle) end(); }, Math.min(idle, 60e3));
+  const timer = setInterval(() => { if (over(used)) end(); }, Math.min(idle || 20e3, 20e3));
   writeFile(stateFile(home), JSON.stringify({ port, key, pid: process.pid, build }));
   try { fs.chmodSync(stateFile(home), 0o600); } catch { /* Windows keeps the home folder private */ }
   return server;
@@ -182,6 +186,7 @@ function openLink(url) {
 const running = home => call(readState(home), 'GET', '/ping');
 
 async function start({ home, dir, open }) {
+  const daily = new Daily(home);
   let s = readState(home), up = await call(s, 'GET', '/ping');
   if (up && s.build !== codeNow()) { await stop(home); for (let i = 0; i < 30 && up; i++) { await wait(100); up = await call(s, 'GET', '/ping'); } }
   if (!up) {
@@ -194,7 +199,7 @@ async function start({ home, dir, open }) {
     if (!up) throw new Error('The stats page didn’t start. Try again, or restart the computer if it keeps failing.');
   }
   if (open) openLink(link(s));
-  return { link: link(s), opened: open, stops: 'by itself, 30 minutes after the page was last open' };
+  return { link: link(s), opened: open, stops: live.stops(live.status(daily)) };
 }
 const stop = home => call(readState(home), 'POST', '/stop');
 

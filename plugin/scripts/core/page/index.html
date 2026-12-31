@@ -20,6 +20,7 @@
     <button type="button" role="tab" id="tab-tools" aria-controls="p-tools" aria-selected="false">Tools</button>
     <button type="button" role="tab" id="tab-settings" aria-controls="p-settings" aria-selected="false">Settings</button>
   </nav>
+  <div id="power" hidden><span class="sign" role="status"><i aria-hidden="true"></i><span id="powerText"></span></span><button type="button" id="check" hidden>Check the stats</button><button type="button" id="stop" class="quiet">Stop</button></div>
 </header>
 <main class="side">
   <div class="tools"><label>Project <select id="place"></select></label><label><span id="pickName">Session</span> <select id="pick"></select></label><button type="button" id="count" hidden>Count current session</button></div>
@@ -151,6 +152,14 @@
     <label class="switch"><input type="checkbox" role="switch" id="openDone"><span><b>Open a run by itself when it finishes</b><small>Under Your tokens, the newest finished run opens and the one before it folds away. Turn this off to keep every run folded until you open it.</small></span></label>
     <label class="switch"><input type="checkbox" role="switch" id="share"><span><b>Keep the page on my own site updated</b><small id="shareNote"></small></span></label>
   </section>
+  <section id="liveSet">
+    <h2>Live</h2>
+    <label class="switch"><input type="checkbox" role="switch" id="live"><span><b>Keep this page live</b><small>The program behind the page stays on until you press Stop, and the numbers keep themselves up to date. Turn this off to read them only when you press “Check the stats”.</small></span></label>
+    <div class="pick"><span><label for="wait"><b>Turn off when it isn’t used</b></label><small id="waitNote"></small></span>
+      <div class="waits"><input type="range" id="wait" min="0" max="3" step="1"><div class="ticks" id="waitTicks" aria-hidden="true"></div></div>
+      <span class="set"><label for="waitMinutes">Or in minutes</label><input type="number" id="waitMinutes" min="1" max="10080" step="1" inputmode="numeric"><button type="button" id="waitSave" class="quiet">Save</button></span></div>
+    <div class="pick"><span><b id="hoursHead">Turn on and off by the clock</b><small id="hoursNote"></small></span><span class="set" role="group" aria-labelledby="hoursHead"><label>On at <input type="time" id="hoursFrom"></label><label>Off at <input type="time" id="hoursTo"></label><button type="button" id="hoursSave" class="quiet">Save</button><button type="button" id="hoursOff" class="quiet">Turn off</button></span></div>
+  </section>
   <section id="opening">
     <h2>Opening this page</h2>
     <div class="pick"><span><b>Shortcut</b><small id="shortcutNote"></small></span><button type="button" id="shortcut" class="quiet" aria-describedby="shortcutNote">Add it</button></div>
@@ -177,6 +186,7 @@
 <script src="more.js"></script>
 <script src="walk.js"></script>
 <script src="stack.js"></script>
+<script src="live.js"></script>
 <script src="page.js"></script>
 </body>
 </html>

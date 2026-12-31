@@ -4,7 +4,7 @@
 // over in a file. They're kept apart from everything this plugin counts itself.
 const fs = require('fs'), path = require('path');
 const { writeFile } = require('./history');
-const MOST = 1000, KINDS = ['chat', 'task'];
+const MOST = 1000, KINDS = ['chat', 'task'], GOING = ['chat', 'task', 'call'], LONGEST = 2 * 36e5;
 const fail = m => { throw new Error(m); };
 const fileOf = home => path.join(home, 'online.json');
 const kept = home => { try { const v = JSON.parse(fs.readFileSync(fileOf(home), 'utf8')); return v && typeof v.projects === 'object' && v.projects ? v : { projects: {} }; } catch { return { projects: {} }; } };
@@ -13,6 +13,7 @@ const clean = (s, what) => { const t = typeof s === 'string' ? s.replace(/[\u000
 // Adds to what is already there. A chat that is handed over again replaces its
 // older total, as each total covers the chat from its start.
 function add(home, v, now = Date.now()) {
+  if (v && typeof v === 'object' && v.working !== undefined && v.items === undefined) return going(home, v, now);
   if (!v || typeof v !== 'object' || !Array.isArray(v.items) || !v.items.length || v.items.length > MOST) fail('The file needs "project", "lookedUp" and "items", a list of chats and tasks.');
   const name = clean(v.project, 'project'), at = Date.parse(v.lookedUp);
   if (!(at > 0) || at > now + 6e5) fail('"lookedUp" has to be the time the totals were looked up, such as 2026-12-29T21:05:00Z.');
@@ -42,13 +43,23 @@ function add(home, v, now = Date.now()) {
 }
 
 // For the page: the project's chat as one number, and its tasks one by one.
+// A chat, call or task that has just begun says so here, because nothing on this
+// computer can notice it. The page shows that until its numbers come.
+function going(home, v, now) {
+  if (!GOING.includes(v.working)) fail('"working" has to be chat, call or task.');
+  const name = clean(v.project, 'project'), all = kept(home), own = Object.hasOwn(all.projects, name) ? all.projects[name] : { at: 0, items: [] };
+  all.projects = { ...all.projects, [name]: { ...own, working: { kind: v.working, at: now } } };
+  fs.mkdirSync(home, { recursive: true }); writeFile(fileOf(home), JSON.stringify(all));
+  return show(home, now).find(p => p.name === name);
+}
 const sum = l => l.reduce((n, x) => n + x.tokens, 0);
-function show(home) {
+function show(home, now = Date.now()) {
   return Object.entries(kept(home).projects).map(([name, p]) => {
     const chats = p.items.filter(x => x.kind === 'chat'), tasks = p.items.filter(x => x.kind === 'task').sort((a, b) => b.tokens - a.tokens);
-    return { name, at: p.at, chat: sum(chats), tasks: sum(tasks), total: sum(p.items), list: tasks.map(x => ({ id: x.id, name: x.name, tokens: x.tokens })),
+    const w = p.working && now - p.working.at < LONGEST ? p.working : null;
+    return { name, at: p.at, ...(w && { working: w }), chat: sum(chats), tasks: sum(tasks), total: sum(p.items), list: tasks.map(x => ({ id: x.id, name: x.name, tokens: x.tokens })),
       messages: (p.messages || []).slice(0, 200).map(({ item, ...m }) => { const x = p.items.find(i => i.id === item) || {}; return { ...m, task: x.kind === 'task' ? item : null, where: x.kind === 'task' ? x.name : 'Project chat' }; }) };
-  }).sort((a, b) => b.at - a.at);
+  }).filter(p => p.at || p.working).sort((a, b) => b.at - a.at);
 }
 const clear = home => { const had = fs.existsSync(fileOf(home)); fs.rmSync(fileOf(home), { force: true }); return had; };
 module.exports = { add, show, clear };
