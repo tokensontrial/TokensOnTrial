@@ -164,7 +164,7 @@ async function refresh(force, now) {
     data = d; checked = Date.now(); drawFresh(); problem(''); if ((d.zone || undefined) !== ZONE) { ZONE = d.zone || undefined; fresh = {}; for (const p of players) p.forget(); if (trims) drawTrims(); } follow();
     // Redrawing only on a change keeps the keyboard focus where it is.
     if (tab === 'use') load();
-    drawLive(d.live); if (force || text !== shown) { shown = text; const at = document.activeElement, n = at && at.closest && at.closest('.run') ? [...$('runs').children].indexOf(at.closest('.run')) : -1; draw(d); if (n >= 0 && $('runs').children[n]) $('runs').children[n].querySelector('summary').focus(); }
+    drawLive(d.live); drawPlan(d.plan); if (force || text !== shown) { shown = text; const at = document.activeElement, n = at && at.closest && at.closest('.run') ? [...$('runs').children].indexOf(at.closest('.run')) : -1; draw(d); if (n >= 0 && $('runs').children[n]) $('runs').children[n].querySelector('summary').focus(); }
   } catch (e) { problem(e.message); }
   busy = false; if (redo) { redo = false; refresh(true); }
 }

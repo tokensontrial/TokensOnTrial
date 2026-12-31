@@ -55,3 +55,22 @@ $('hoursSave').addEventListener('click', () => press($('hoursSave'), async () =>
   });
 }));
 $('hoursOff').addEventListener('click', () => press($('hoursOff'), async () => { data.live = await ask('/hours', { hours: null }); drawLive(data.live); toast('The hours are gone. It no longer turns on by itself.'); }));
+
+// The plan's own limits. Claude Code gives them to its status line only.
+function drawPlan(p) {
+  const l = [['5 hours', p.five], ['This week', p.week]].filter(x => x[1]);
+  $('plan').hidden = !p.on || !!onlineNow();
+  const text = JSON.stringify([p, ZONE, Math.floor(Date.now() / 6e4)]); if ($('planList').dataset.now === text) return; $('planList').dataset.now = text;
+  $('planList').replaceChildren(...(l.length ? l.map(([name, x]) => {
+    const left = make('div', 'meter', make('i', '')); left.firstChild.style.width = `${x.over ? 0 : x.used}%`; left.setAttribute('aria-hidden', 'true');
+    return make('div', 'limit', make('div', 'line', make('b', '', name), make('b', '', x.over ? 'Started over' : `${x.used > 0 && x.used < 1 ? 'under 1' : Math.round(x.used)}% used`)), left, make('small', '', x.over ? `It started over on ${fullTime(x.resets)}. The new number comes with your next reply in Claude Code.` : `Starts over on ${fullTime(x.resets)}. From ${when(x.at)}.`));
+  }) : [make('p', 'soft', 'No numbers yet. They come after Claude’s next reply in Claude Code in a terminal, on a Pro, Max or Ultra plan.')]));
+  $('planOn').checked = p.on; $('planOn').disabled = p.other;
+  $('planNote').textContent = p.other ? 'You already have a status line of your own in Claude Code. Only that line is told the limits, and there can be only one, so yours is left alone.' : p.on ? 'On. Claude Code also shows it in one line at the bottom of the terminal. Turn it off here before you remove the plugin.' : 'Claude Code tells the limits only to its status line, so this adds one for all your projects. You see the exact change first. It needs a Pro, Max or Ultra plan and uses no tokens.';
+}
+$('planOn').addEventListener('change', e => press(e.target, async () => {
+  const on = e.target.checked; e.target.checked = data.plan.on;
+  const r = await ask('/plan/preview', { on });
+  review = { done: async () => { data.plan = await ask('/plan/apply', { on, code: r.code }); drawPlan(data.plan); return on ? 'Done. The numbers come after Claude’s next reply in a terminal.' : 'The status line is gone.'; } };
+  showEdit(on ? 'Add a status line?' : 'Take the status line out?', on ? 'This changes one setting in your own Claude Code settings, for all your projects. The line runs a small script on this computer after each reply, and sends nothing anywhere.' : 'This takes the setting out again and deletes the saved numbers.', r.files, on ? 'Add it' : 'Take it out');
+}));

@@ -82,6 +82,7 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
       if (daily.due()) { await core.load(); if (daily.save(core.projects)) keepCosts(core, core.projects); await new Suggest({ core, daily }).collect(core.projects); }
     } catch { /* it tries again next session */ }
     try { const s = require('./shortcut'), at = { home, daily, exec, machine }; s.refresh(at); await s.tidy(at); } catch { /* it tries again next session */ }
+    try { require('./plan').refresh({ home, core }); } catch { /* it tries again next session */ }
     try { new Share({ core, daily }).hand(core.dir); } catch { /* the page shows what went wrong */ }
     return;
   }

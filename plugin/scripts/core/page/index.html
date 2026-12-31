@@ -55,6 +55,7 @@
 </div>
 <div id="p-time" role="group" aria-labelledby="timeTitle">
   <h1 class="side-head" id="timeTitle">Over time</h1>
+  <section id="plan" hidden><h2>Your plan’s limits</h2><div id="planList"></div><p data-about="plan"></p></section>
   <section id="recent" hidden>
     <h2 id="recentHead" aria-live="polite"></h2>
     <p class="soft" id="recentNote"></p>
@@ -160,6 +161,10 @@
       <div class="waits"><input type="range" id="wait" min="0" max="3" step="1"><div class="ticks" id="waitTicks" aria-hidden="true"></div></div>
       <span class="set"><label for="waitMinutes">Or in minutes</label><input type="number" id="waitMinutes" min="1" max="10080" step="1" inputmode="numeric"><button type="button" id="waitSave" class="quiet">Save</button></span></div>
     <div class="pick"><span><b id="hoursHead">Turn on and off by the clock</b><small id="hoursNote"></small></span><span class="set" role="group" aria-labelledby="hoursHead"><label>On at <input type="time" id="hoursFrom"></label><label>Off at <input type="time" id="hoursTo"></label><button type="button" id="hoursSave" class="quiet">Save</button><button type="button" id="hoursOff" class="quiet">Turn off</button></span></div>
+  </section>
+  <section id="planSet">
+    <h2>Your plan</h2>
+    <label class="switch"><input type="checkbox" role="switch" id="planOn"><span><b>Show how much of your plan’s limits is used</b><small id="planNote"></small></span></label>
   </section>
   <section id="opening">
     <h2>Opening this page</h2>
