@@ -2,7 +2,7 @@
 // Everything that is specific to Claude Code: where it keeps its logs, which
 // files it loads at the start of a session, and how a skill is switched off.
 // Another tool gets its own file here with the same exports.
-const fs = require('fs'), path = require('path'), os = require('os'), readline = require('readline');
+const fs = require('fs'), path = require('path'), os = require('os'), readline = require('readline'), crypto = require('crypto');
 const md = require('../markdown');
 
 const id = 'claude-code', name = 'Claude Code';
@@ -210,6 +210,15 @@ function sorter() {
   } };
 }
 
+// Tells two reads of a file apart: the same file, the same part of it and the
+// same text give the same print. Only the print is kept, never the text. The
+// short note that Claude Code sends in place of an unchanged file has none.
+function printOf(use, c) {
+  if (!use || !use.file || c.is_error) return undefined;
+  const all = JSON.stringify(c.content || '').replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, ''); if (/^.{0,60}\bunchanged since (?:the )?last read/i.test(text(c.content))) return undefined;
+  return crypto.createHash('sha1').update([use.file, use.part, all].join('\n')).digest('hex').slice(0, 16);
+}
+
 const cache = new Map();
 async function readLog(file) {
   const st = fs.statSync(file), tag = st.mtimeMs + ':' + st.size, hit = cache.get(file);
@@ -266,7 +275,7 @@ async function readLog(file) {
         const use = called.get(c.tool_use_id), n = weigh(c.content, model, use && kindOf(use.name) === 'agents' ? 'prose' : 'result'); counted.add(c.tool_use_id); if (c.is_error) bad.add(c.tool_use_id);
         hold(Array.isArray(c.content) && c.content.some(x => x && x.type === 'image') ? 'browser' : use ? kindOf(use.name) : 'code', n);
         const pictures = Array.isArray(c.content) ? c.content.filter(x => x && x.type === 'image').length : 0;
-        if (n >= 1) got.push({ tool: use ? use.name : '', what: use ? use.what : '', tokens: Math.round(n), pictures });
+        if (n >= 1) got.push({ tool: use ? use.name : '', what: use ? use.what : '', tokens: Math.round(n), pictures, ...(use && use.file && { file: use.file, print: printOf(use, c) }) });
         const job = use && jobs.get(c.tool_use_id), end = r.toolUseResult; if (job) { if (c.is_error) job.failed = { status: 'failed', at: Date.parse(r.timestamp) || 0, text: text(c.content) }; job.agent = (end && end.agentId) || (/to: '(a[0-9a-f]{8,})'/.exec(text(c.content)) || [])[1] || null; }
         if (use && use.file && !c.is_error) log.reads.push({ path: use.file, tokens: Math.round(n), at: Date.parse(r.timestamp) || 0 });
       }
@@ -285,7 +294,7 @@ async function readLog(file) {
       for (const c of Array.isArray(m.content) ? m.content : []) { if (c && c.type === 'text' && c.text) w.words.set(c.text, c.text.length); if (c && c.type === 'tool_use') w.tools.set(c.id, JSON.stringify(c.input || {}).length + String(c.name).length); } }
     const made = [];
     for (const c of Array.isArray(m.content) ? m.content : []) {
-      if (c && c.type === 'tool_use') { made.push([c.id, { id: c.id, name: String(c.name), job: jobOf(String(c.name), c.input), what: whatOf(c.input), file: fileOf(c.input), skill: c.name === 'Skill' && c.input ? String(c.input.skill || c.input.command || '') : undefined, ...totOf(c) }]); called.set(c.id, { name: String(c.name), what: whatOf(c.input), file: c.name === 'Read' && c.input && typeof c.input.file_path === 'string' ? c.input.file_path : null }); }
+      if (c && c.type === 'tool_use') { made.push([c.id, { id: c.id, name: String(c.name), job: jobOf(String(c.name), c.input), what: whatOf(c.input), file: fileOf(c.input), skill: c.name === 'Skill' && c.input ? String(c.input.skill || c.input.command || '') : undefined, ...totOf(c) }]); called.set(c.id, { name: String(c.name), what: whatOf(c.input), file: c.name === 'Read' && c.input && typeof c.input.file_path === 'string' ? c.input.file_path : null, part: c.name === 'Read' && c.input ? JSON.stringify([c.input.offset, c.input.limit, c.input.pages].map(v => v === undefined ? null : v)) : undefined }); }
       if (c && c.type === 'tool_use' && /^(Agent|Task)$/.test(c.name) && !jobs.has(c.id)) { const i = c.input || {}; jobs.set(c.id, { id: c.id, sentAt: Date.parse(r.timestamp) || 0, at: Date.parse(r.timestamp) || 0, what: whatOf(i), prompt: text(i.prompt).trim(), failed: null, agent: null }); log.sent.push(jobs.get(c.id)); }
       if (!c || c.type !== 'tool_use' || uses.has(c.id)) continue;
       const reads = RESOURCES.has(c.name) && c.input && typeof c.input.server === 'string' && c.input.server;

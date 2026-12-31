@@ -29,19 +29,31 @@ function reasonOf(x) {
 // until the conversation is shortened. Its place in the conversation tells
 // which price each step paid for it.
 function carried(s, inside) {
-  const out = []; let live = [];
+  // prints: what Claude has read of files and still has in the conversation.
+  const out = []; let live = [], prints = new Set();
   for (const x of s.steps) {
     const all = sizeOf(x), room = Math.max(0, all - x.before), sum = x.got.reduce((n, g) => n + g.tokens, 0), fit = sum > room ? room / sum : 1; let at = x.before;
     // Much shorter than before means old parts were dropped, so nothing is assumed to be left.
-    if (x.shortened || all < x.before * 0.8) live = [];
+    if (x.shortened || all < x.before * 0.8) { live = []; prints = new Set(); }
+    if (x.shortened) for (const g of x.got) if (g.print) prints.add(g.print);
     const count = inside(x.at);
     if (count) for (const r of live) { r.later += spanCost(x, r.at, r.at + r.tokens); r.again++; }
     for (const g of x.shortened ? [] : x.got) {
-      const n = Math.round(g.tokens * fit), r = { name: label(g.tool) + (g.what ? ': ' + g.what : ''), tool: g.tool, what: g.what, tokens: n, at, when: x.at, first: count ? spanCost(x, at, at + n) : 0, later: 0, again: 0 };
-      at += n; if (n >= BIG) { live.push(r); out.push(r); }
+      const n = Math.round(g.tokens * fit), r = { name: label(g.tool) + (g.what ? ': ' + g.what : ''), tool: g.tool, what: g.what, tokens: n, at, when: x.at, first: count ? spanCost(x, at, at + n) : 0, later: 0, again: 0, repeat: !!g.print && prints.has(g.print), file: g.file, counted: count };
+      if (g.print) prints.add(g.print);
+      at += n; if (n >= BIG || r.repeat) { live.push(r); out.push(r); }
     }
   }
-  return out.map(r => ({ ...r, cost: r.first + r.later })).filter(r => r.cost > 0);
+  return out.map(r => ({ ...r, cost: r.first + r.later }));
+}
+
+// Files that Claude read again while the same text was still in the
+// conversation. A changed file, another part of it, or a read after the
+// conversation was shortened isn't one of these.
+function repeatsOf(results, short) {
+  const l = results.filter(r => r.repeat && r.counted), by = new Map(), sum = k => l.reduce((n, r) => n + r[k], 0);
+  for (const r of l) { const v = by.get(r.file) || { path: short(r.file), times: 0, tokens: 0, cost: 0 }; v.times++; v.tokens += r.tokens; v.cost += r.cost; by.set(r.file, v); }
+  return { count: l.length, files: by.size, tokens: sum('tokens'), cost: sum('cost'), list: [...by.values()].sort((a, b) => b.cost - a.cost || b.tokens - a.tokens).slice(0, FILES) };
 }
 
 // Commands that printed a lot, and what they'd have cost cut to 1,000 tokens.
@@ -56,7 +68,7 @@ function overview({ core, daily }, p, { from, to } = {}, now = Date.now()) {
   const count = Math.round((new Date(to + 'T12:00') - new Date(from + 'T12:00')) / 864e5) + 1, inside = t => { const d = day(t); return d >= from && d <= to; };
   const u = usage(p, count, core.history.list(), days, new Date(to + 'T12:00').getTime(), trimUse(core, p));
   const files = filesOf(core, p, now);
-  const cost = { before: {}, during: {} }, results = [], stops = { resent: { times: 0, tokens: 0, cost: 0, list: [] }, shortened: 0, blank: 0 }, reads = new Map(), shots = new Map(), chats = [], sessions = [], points = [];
+  const cost = { before: {}, during: {} }, results = [], stops = { resent: { times: 0, tokens: 0, cost: 0, list: [] }, shortened: 0, blank: 0 }, reads = new Map(), shots = new Map(), chats = [], sessions = [], points = [], carry = [];
   const add = (side, k, i, n) => { if (n > 0) { const r = cost[side][k] = cost[side][k] || []; r[i] = (r[i] || 0) + n; } };
   // The tokens of these days in the same parts as a run, with their smaller pieces.
   const whole = { steps: 0, helperCount: 0, total: 0, ...Object.fromEntries(PARTS.map(k => [k, 0])), more: none() };
@@ -87,7 +99,7 @@ function overview({ core, daily }, p, { from, to } = {}, now = Date.now()) {
     // Helpers can work on after the last step of the chat, and the chart has to end at the total.
     if (points.length) points[points.length - 1][1] = whole.total;
     for (const s of logs) {
-      results.push(...carried(s, inside));
+      carry.push(...carried(s, inside));
       for (const r of s.reads) if (inside(r.at)) { const v = reads.get(r.path) || { path: r.path, times: 0, tokens: 0, most: 0 }; v.times++; v.tokens += r.tokens; v.most = Math.max(v.most, r.tokens); reads.set(r.path, v); }
     }
   }
@@ -99,7 +111,7 @@ function overview({ core, daily }, p, { from, to } = {}, now = Date.now()) {
   const rows = (side, list) => list.filter(([k]) => cost[side][k]).map(([k, name]) => ({ name, by: split(cost[side][k]) })).sort((a, b) => total(b.by) - total(a.by));
   const total = a => a.reduce((x, y) => x + y, 0), step = Math.max(1, Math.ceil(points.length / POINTS)), last = latest(sessionsOf([p])), runs = last ? lead(runsOf(last.session, helpersOf([p], last.id)).reverse()) : [];
   const line = points.filter((x, i) => i % step === 0 || x[3] || i === points.length - 1 || points[i + 1][0] !== x[0]).map(([i, ...x]) => [place(i), ...x]);
-  results.sort((a, b) => b.cost - a.cost);
+  results.push(...carry.filter(r => r.tokens >= BIG && r.cost > 0)); results.sort((a, b) => b.cost - a.cost);
   // Not rounded to cents, because the page takes shares of these and a small total would become 0.
   const fine = n => +n.toFixed(6), logged = fine(sum + unknown.reduce((a, b) => a + (b || 0), 0)), spent = k => fine(known.filter(d => d >= from && d <= to).reduce((n, d) => n + days[d][k], 0));
   const root = p.root ? p.root + (p.root.includes('\\') ? '\\' : '/') : null;
@@ -108,8 +120,9 @@ function overview({ core, daily }, p, { from, to } = {}, now = Date.now()) {
   return { project: p.name, from, to, days: count, first: known[0] || null, logsStart: u.logsStart, now: u.now, split: whole, lastRun: runs.length ? runs[0].total : null, sessions: names, steps: points.length, line,
     // The days whose logs Claude Code has deleted still count in the totals.
     logged, spent: Math.max(logged, spent('cost')), startupSpent: spent('startupCost'), unknown: unknown.some(Boolean) ? [{ name: 'Counted, but not in the logs', by: split(unknown) }] : [], before: rows('before', BEFORE), during: rows('during', DURING), stops: { ...stops, resent: { ...stops.resent, cost: +stops.resent.cost.toFixed(2), reasons: Object.values(reasons).sort((a, b) => b.cost - a.cost || b.times - a.times), list: stops.resent.list.sort((a, b) => b.at - a.at).slice(0, RELOADS) } },
-    results: { cost: results.reduce((n, r) => n + r.cost, 0), count: results.length, list: results.slice(0, RESULTS).map(({ tool, what, at, ...r }) => ({ ...r, name: what ? `${label(tool)}: ${short(what)}` : r.name })) }, small: smallJobs(chats, inside), fails: failures(chats, inside), long: longOf(results),
+    results: { cost: results.reduce((n, r) => n + r.cost, 0), count: results.length, list: results.slice(0, RESULTS).map(({ tool, what, at, repeat, file, counted, ...r }) => ({ ...r, name: what ? `${label(tool)}: ${short(what)}` : r.name })) }, small: smallJobs(chats, inside), fails: failures(chats, inside), long: longOf(results),
     looks: { pictures: [...shots.values()].reduce((a, b) => a + b, 0), tokens: [...shots.values()].reduce((a, b) => a + b, 0) * core.adapter.PICTURE, cost: (cost.during.browser || []).reduce((a, b) => a + (b || 0), 0), tools: [...shots].map(([name, pictures]) => ({ name, pictures })).sort((a, b) => b.pictures - a.pictures) }, back: comeBack(sessionsOf([p]), now),
+    repeats: repeatsOf(carry, short),
     files: [...reads.values()].sort((a, b) => b.tokens - a.tokens).slice(0, FILES).map(f => ({ ...f, path: short(f.path) })),
     byDay: known.filter(d => d >= from && d <= to).reverse().map(d => ({ day: d, sessions: days[d].sessions, startup: days[d].startup, reread: days[d].reread, total: days[d].startup + days[d].reread + days[d].newInput + days[d].output + days[d].unknown, cost: +days[d].cost.toFixed(2) })),
     trims: u.trims.filter(t => !t.other) };

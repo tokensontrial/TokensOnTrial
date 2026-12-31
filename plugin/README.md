@@ -35,7 +35,7 @@ Type `/tokens-on-trial:` in Claude Code to see them:
 | `connector-check` | Finds connectors that load but are never used, and switches them off for one project |
 | `ticket-sorter` | Splits a long ticket file, so Claude reads only the current ones |
 | `trial-runner` | Runs the same small tasks before and after a trim, once each check has been proved fair |
-| `better-habits` | Finds habits that cost more than they need to, such as a big model on quick jobs, and offers a rule to add to `CLAUDE.md` or `AGENTS.md` |
+| `better-habits` | Finds habits that cost more than they need to, such as a big model on quick jobs or reading the same file twice, and offers a rule to add to `CLAUDE.md` or `AGENTS.md` |
 | `try-settings` | Shows what past sessions would have cost with other limits on long chats, idle chats and helper agents, and changes one if you like |
 | `usage-report` | Shows tokens over time, what each trim saved next to what it took to make and test, and what failed helper agents and silent retries cost |
 | `stats-page` | Opens a page on your computer that breaks down your last run: startup, re-reading, new, and Claude's writing. Also shows use over time, trims you can tick and undo, failed helper agents, connectors, tickets, trial results and settings |
