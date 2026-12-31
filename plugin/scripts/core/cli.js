@@ -74,15 +74,17 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
   try { ownFolder(home); } catch { /* what needs it says so */ }
   // Runs by itself when a session starts, so it stays silent and never fails loudly.
   if (cmd === 'record') {
-    try { history.scrub(); const n = daily.copyDays(); if (n) history.clear(n); } catch { /* it tries again next session */ }
+    try { history.scrub(); const n = daily.copyDays(), time = daily.ageFrom(); if (n && time !== null) history.clear(n, time); } catch { /* it tries again next session */ }
     try {
-      const s = daily.settings();
-      if (s.collectAt || live.status(daily).hours) schedule.copyScript(home); // A page that runs from the copy still needs it.
-      else if (fs.existsSync(path.join(home, 'collector')) && !await require('./page').running(home)) schedule.tidy(home);
+      // Nothing is cleaned up unless the settings could really be read.
+      const sure = daily.known(), s = sure || daily.settings();
+      if (s.collectAt || live.status(daily, s).hours) schedule.copyScript(home); // A page that runs from the copy still needs it.
+      else if (sure && fs.existsSync(path.join(home, 'collector')) && !await require('./page').running(home)) schedule.tidy(home);
       if (s.claudeDir && !dir && !process.env.CLAUDE_CONFIG_DIR) core.dir = s.claudeDir;
       if (daily.due()) { await core.load(); if (daily.save(core.projects)) keepCosts(core, core.projects); await new Suggest({ core, daily }).collect(core.projects); }
     } catch { /* it tries again next session */ }
-    try { const s = require('./shortcut'), at = { home, daily, exec, machine }; s.refresh(at); await s.tidy(at); } catch { /* it tries again next session */ }
+    // Without the settings it can't tell whether there is a shortcut.
+    if (daily.known()) try { const s = require('./shortcut'), at = { home, daily, exec, machine }; s.refresh(at); await s.tidy(at); } catch { /* it tries again next session */ }
     try { require('./plan').refresh({ home, core }); } catch { /* it tries again next session */ }
     try { new Share({ core, daily }).hand(core.dir); } catch { /* the page shows what went wrong */ }
     return;
@@ -126,6 +128,7 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
       next: `Nothing has been sent. Show this to the person. After their yes, run the same command with --code ${p.code}` });
   }
   if (cmd === 'summary') {
+    daily.check();
     const s = daily.size(), at = daily.settings().collectAt || null, about = n => megabytes(s.perDay * n), now = daily.settings().historyDays;
     const state = keep => ({ keepsDays: keep, on: keep > 0, collectAt: at, collects: at ? `every day at ${at}, or the next chance if the computer is off` : 'when a Claude Code session starts, at most twice a day', savedNow: megabytes(s.bytes), daysSaved: s.daysSaved, firstDay: s.firstDay, file: daily.file, choices: [90, 180, 365, 1095, 1825].map(n => ({ days: n, size: about(n) })), sizeHow: s.how });
     if (o.keep !== undefined && o.at !== undefined) fail('Change the days and the time one at a time.');
@@ -147,6 +150,7 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
     return out({ changed: true, ...state(n), collectAt: n ? at : null, collects: n ? state(n).collects : 'never', size: n ? about(n) : undefined, deleted: lost, note: n ? undefined : 'Nothing new is saved. Days already saved are still in the file.' });
   }
   if (cmd === 'copies') {
+    daily.check();
     const days = daily.copyDays(), state = () => { const a = history.old(); return { saved: a.count, changes: a.changes.length, trials: a.trials.length, size: megabytes(a.bytes), deletedAfterDays: daily.copyDays(), folder: home }; };
     if (sub && sub !== 'delete') fail('Use “copies”, “copies --keep 90” or “copies delete”.');
     if (!sub && o.keep === undefined) return out(state());

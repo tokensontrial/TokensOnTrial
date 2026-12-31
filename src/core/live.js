@@ -8,9 +8,9 @@ const isWait = n => Number.isInteger(n) && n >= 1 && n <= MOST;
 const minutes = t => { const p = schedule.parse(t); return p.h * 60 + p.m; };
 const hoursOf = h => { try { const from = schedule.parse(h.from).text, to = schedule.parse(h.to).text; return from === to ? null : { from, to }; } catch { return null; } };
 
-const raw = daily => { const l = daily.settings().live; return l && typeof l === 'object' && !Array.isArray(l) ? l : {}; };
-function status(daily) { const l = raw(daily); return { on: l.on !== false, wait: isWait(l.wait) ? l.wait : WAIT, hours: l.hours ? hoursOf(l.hours) : null }; }
-function set(daily, v) { daily.set({ live: { ...raw(daily), ...v } }); return status(daily); }
+const raw = (daily, s = daily.settings()) => { const l = s.live; return l && typeof l === 'object' && !Array.isArray(l) ? l : {}; };
+function status(daily, s) { const l = raw(daily, s); return { on: l.on !== false, wait: isWait(l.wait) ? l.wait : WAIT, hours: l.hours ? hoursOf(l.hours) : null }; }
+function set(daily, v) { daily.set(s => ({ live: { ...raw(daily, s), ...v } })); return status(daily); }
 
 // Hours such as 20:00 to 02:00 go past midnight.
 function inHours(h, now = Date.now()) {
@@ -42,6 +42,7 @@ function watch(daily, idle) {
 
 // Without sure, it only says what would be created.
 function setHours({ home, daily, core, exec, machine }, h, sure) {
+  daily.check();
   const opts = { home, ...machine, kind: 'page', keep: !!daily.settings().collectAt }, had = status(daily).hours;
   if (!h) { if (raw(daily).hours) { schedule.turnOff(opts, exec); set(daily, { hours: undefined, dir: undefined, path: undefined }); } return status(daily); }
   const v = { from: schedule.parse(h.from).text, to: schedule.parse(h.to).text };

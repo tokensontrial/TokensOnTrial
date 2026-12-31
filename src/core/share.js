@@ -19,7 +19,9 @@ const LICENSE = fs.readdirSync(path.join(__dirname, 'look')).find(f => /licen[cs
 // What goes online: numbers and times. Each field is named here, so nothing
 // else can slip in. There are no messages, project names, files or models.
 function numbers(core, daily, now = Date.now()) {
-  const b = daily.settings().breakdown || {}, off = new Set(Array.isArray(b.off) ? b.off : []), runs = [];
+  // Runs that were switched off must not go online because the list can't be read.
+  const known = daily.known(); if (!known) fail('Your settings can’t be read right now, so nothing was sent.');
+  const b = known.breakdown || {}, off = new Set(Array.isArray(b.off) ? b.off : []), runs = [];
   if (b.on !== false) for (const s of sessionsOf(core.projects).filter(s => !off.has(s.id)).slice(0, RUNS)) runs.push(...runsOf(s.session, helpersOf(core.projects, s.id)).filter(r => !r.working));
   const pick = r => ({ end: r.end, steps: r.steps, helperCount: r.helperCount, ...Object.fromEntries(PARTS.map(p => [p, r[p]])), total: r.total });
   const days = {};
@@ -61,7 +63,7 @@ class Share {
   state() { try { return JSON.parse(fs.readFileSync(this.stateFile, 'utf8')); } catch { return {}; } }
   note(v) { writeFile(this.stateFile, JSON.stringify({ ...this.state(), ...v })); }
   status() { const s = this.settings(), t = this.state(); return s ? { on: s.on, link: s.link, sent: t.sent || null, error: t.error || null } : null; }
-  turn(on) { const s = this.settings(); if (!s) fail('No page is set up yet. Type /tokens-on-trial:share-stats in Claude Code first.'); this.daily.set({ share: { ...s, on } }); }
+  turn(on) { this.daily.check(); const s = this.settings(); if (!s) fail('No page is set up yet. Type /tokens-on-trial:share-stats in Claude Code first.'); this.daily.set({ share: { ...s, on } }); }
 
   // Never waits for a password. Only setting up may open a sign-in window.
   git(args, { cwd = this.clone, ask = false } = {}) {

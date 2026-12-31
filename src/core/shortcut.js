@@ -82,7 +82,7 @@ function copy(home, { dir, platform = process.platform }) {
   return path.join(at, 'look', 'tot-icon');
 }
 
-const kept = daily => { const s = daily.settings().shortcut; return s && typeof s.file === 'string' ? s : null; };
+const kept = (daily, all = daily.settings()) => { const s = all.shortcut; return s && typeof s.file === 'string' ? s : null; };
 function status(daily, { platform = process.platform } = {}) {
   const s = kept(daily), p = WHERE[platform] ? platform : 'linux';
   return { on: !!s && fs.existsSync(s.file), where: WHERE[p], find: FIND[p] };
@@ -116,7 +116,7 @@ async function remove({ home, daily, machine }) {
   if (!here(home)) await tidy({ home, daily });
   return status(daily, machine);
 }
-async function tidy({ home, daily }) { if (!kept(daily) && fs.existsSync(folder(home)) && !inside(__dirname, folder(home)) && !await page.running(home)) wipe(folder(home), { recursive: true, force: true }); }
+async function tidy({ home, daily }) { const s = daily.known(); if (s && !kept(daily, s) && fs.existsSync(folder(home)) && !inside(__dirname, folder(home)) && !await page.running(home)) wipe(folder(home), { recursive: true, force: true }); }
 
 // What the shortcut starts. There's no window to print to, so a problem gets a page of its own.
 async function open({ home, dir }, { start = page.start, show = page.openLink } = {}) {

@@ -50,6 +50,8 @@ test('saved originals: deleted after the chosen days, and only after a yes when 
 });
 test('saved originals: the daily clean-up follows the setting', async () => {
   const x = setup(), a = await x.trim(), f = path.join(x.home, 'history', a.id, 'record.json'), r = JSON.parse(fs.readFileSync(f)), tidy = () => main(['record'], { ...x.at, print: () => {} }); fs.writeFileSync(f, JSON.stringify({ ...r, at: new Date(Date.now() - 100 * 864e5).toISOString() }));
+  // The clock was already sure, as it is after two weeks of use.
+  fs.writeFileSync(path.join(x.home, 'clock.json'), JSON.stringify({ seen: Array.from({ length: 20 }, (_, i) => Date.now() - (20 - i) * 864e5) }));
   await x.run('copies', '--keep', 'off'); await tidy(); assert.equal((await x.run('copies')).saved, 1); await x.run('copies', '--keep', '120'); await tidy(); assert.equal((await x.run('copies')).saved, 1);
   new Daily(x.home).set({ copyDays: undefined }); await tidy(); assert.equal((await x.run('copies')).saved, 0);
 });

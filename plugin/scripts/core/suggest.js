@@ -33,8 +33,8 @@ class Suggest {
   note(f, key, v) { writeFile(f, JSON.stringify({ ...this.read(f), [key]: v })); }
 
   // run: after every run. daily: when the daily numbers are collected. button: only when asked.
-  settings() { const c = this.daily.settings().checks || {}; return { when: WHEN.includes(c.when) ? c.when : 'run', claude: c.claude === true }; }
-  set(v) { this.daily.set({ checks: { ...this.settings(), ...v } }); }
+  settings(s = this.daily.settings()) { const c = s.checks || {}; return { when: WHEN.includes(c.when) ? c.when : 'run', claude: c.claude === true }; }
+  set(v) { this.daily.set(s => ({ checks: { ...this.settings(s), ...v } })); }
 
   where(p) { return { root: p.root, dir: this.core.dir }; }
   show(p, f) { for (const r of [p.root, fs.realpathSync(p.root)]) if (f.startsWith(r + path.sep)) return f.slice(r.length + 1); return f.replace(os.homedir(), '~'); }

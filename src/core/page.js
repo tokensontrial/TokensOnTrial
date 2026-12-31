@@ -20,11 +20,13 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const isZone = z => { try { return typeof z === 'string' && /^[A-Za-z][\w+/-]{1,60}$/.test(z) && !!new Intl.DateTimeFormat('en-US', { timeZone: z }); } catch { return false; } };
 const zoneOf = daily => { const z = daily.settings().timeZone; return isZone(z) ? z : null; };
 // The same settings will drive the overlay, so both always agree.
-const breakdown = daily => { const b = daily.settings().breakdown || {}; return { on: b.on !== false, off: Array.isArray(b.off) ? b.off : [] }; };
+const breakdown = (daily, s = daily.settings()) => { const b = s.breakdown || {}; return { on: b.on !== false, off: Array.isArray(b.off) ? b.off : [] }; };
 function setBreakdown(daily, { session, on }) {
-  const b = breakdown(daily);
-  if (session) b.off = [...b.off.filter(x => x !== session), ...(on ? [] : [session])].slice(-500); else b.on = on;
-  daily.set({ breakdown: b });
+  daily.set(s => {
+    const b = breakdown(daily, s);
+    if (session) b.off = [...b.off.filter(x => x !== session), ...(on ? [] : [session])].slice(-500); else b.on = on;
+    return { breakdown: b };
+  });
 }
 
 // A whole session, and the project's total with it in. The total is worked out

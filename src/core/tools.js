@@ -124,12 +124,14 @@ class Tools {
   keeping() { const s = this.daily.size(), v = this.daily.settings(); return { days: v.historyDays, at: v.collectAt || null, perDay: s.perDay, how: s.how, saved: megabytes(s.bytes), daysSaved: s.daysSaved, firstDay: s.firstDay, copies: this.copies() }; }
   copies() { const o = this.core.history.old(); return { count: o.count, saved: megabytes(o.bytes), days: this.daily.copyDays() }; }
   keepCopies(n, sure) {
+    this.daily.check();
     if (n !== null && (n < 1 || n > 36500)) fail('The number of days has to be a whole number above 0.');
     const lost = n === null ? 0 : this.core.history.old(n).count; if (lost && sure !== lost) return { wouldDelete: lost };
     if (lost) this.core.history.clear(n); this.daily.set({ copyDays: n }); return this.keeping();
   }
   deleteCopies(sure) { const n = this.core.history.old().count; if (n && sure !== n) return { wouldDelete: n }; this.core.history.clear(); return this.keeping(); }
   keep(n, sure) {
+    this.daily.check();
     if (!Number.isInteger(n) || n < 0 || n > 36500) fail('The number of days has to be a whole number, or 0 to stop saving.');
     // A shorter time deletes days that can't be worked out again, so it's asked first.
     const data = this.daily.read(), lost = n ? this.daily.prune(data, n) : 0; if (lost && sure !== lost) return { wouldDelete: lost };
@@ -137,6 +139,7 @@ class Tools {
     this.daily.set({ historyDays: n }); if (lost) this.daily.write(data); return this.keeping();
   }
   at(time, sure) {
+    this.daily.check();
     const opts = { home: this.home, ...this.machine, keep: !!live.status(this.daily).hours };
     if (time === null) { if (this.daily.settings().collectAt) { schedule.turnOff(opts, this.exec); this.daily.set({ collectAt: undefined, claudeDir: undefined }); } return this.keeping(); }
     if (!this.daily.settings().historyDays) fail('Saving is turned off. Set how many days to keep first.');
