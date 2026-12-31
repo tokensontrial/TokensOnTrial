@@ -8,7 +8,7 @@ const turn = (x, on) => plan.apply(x.at, on, plan.preview(x.at, on).code);
 test('plan: keeps the newest number, and an older session can’t turn it back', () => {
   const a = line.merge({}, lim(10, 40), T); assert.deepEqual(a.five_hour, { used: 10, resets: S + 3600, at: T });
   assert.equal(line.merge(a, lim(6, 41), T).five_hour.used, 10); assert.equal(line.merge(a, lim(6, 41), T).seven_day.used, 41);
-  assert.equal(line.merge(a, lim(2, 40, S + 7200), T).five_hour.used, 2, 'a new window starts over'); assert.equal(line.merge(a, lim(90, 40, S - 9000), T).five_hour.used, 10, 'an old window is over');
+  assert.equal(line.merge(a, lim(2, 40, S + 7200), T).five_hour.used, 2, 'a new window starts over'); assert.equal(line.merge(a, lim(90, 40, S - 9000), T).five_hour.used, 10, 'an old window is over'); assert.equal(line.merge(a, lim(4, 40, S + 900), T).five_hour.used, 4, 'another account');
   assert.equal(line.merge(a, lim(null, 50), T).five_hour.used, 10); assert.deepEqual(line.merge({}, { five_hour: { used_percentage: 'x' } }, T), {});
 });
 test('plan: turned on after a look, runs for real, and turned off again without touching the rest', () => {
@@ -24,5 +24,10 @@ test('plan: turned on after a look, runs for real, and turned off again without 
 test('plan: a status line of the person’s own is left alone, and so is a broken file', () => {
   const x = setup('{"statusLine":{"type":"command","command":"mine.sh"}}'); assert.equal(plan.status(x.at).other, true); assert.throws(() => plan.preview(x.at, true), /already have/); assert.deepEqual(plan.preview(x.at, false).files, []);
   assert.throws(() => plan.preview(setup('{ broken').at, true), /valid JSON/);
-  const y = setup(); turn(y, true); fs.writeFileSync(y.file, '{"statusLine":{"type":"command","command":"mine.sh"}}'); plan.refresh(y.at); assert.ok(!fs.existsSync(path.join(y.home, 'plan'))); assert.match(fs.readFileSync(y.file, 'utf8'), /mine\.sh/);
+  const y = setup(); turn(y, true); fs.writeFileSync(y.file, '{ broken'); plan.refresh(y.at); assert.ok(fs.existsSync(path.join(y.home, 'plan', 'line.js')), 'a file that is broken for a moment deletes nothing');
+  const z = setup(); turn(z, true); fs.writeFileSync(z.file, fs.readFileSync(z.file, 'utf8').replace('"node ', '"mine.sh; node ')); assert.throws(() => plan.preview(z.at, false), /You changed/);
+});
+test('plan: a settings file that wasn’t there is gone again, and a link stays a link', () => {
+  const x = setup(); turn(x, true); turn(x, false); assert.ok(!fs.existsSync(x.file)); if (process.platform === 'win32') return;
+  const real = path.join(x.home, '..', 'mine.json'); fs.writeFileSync(real, '{"model":"opus"}'); fs.symlinkSync(real, x.file); turn(x, true); assert.ok(fs.lstatSync(x.file).isSymbolicLink()); assert.match(fs.readFileSync(real, 'utf8'), /statusLine/); turn(x, false); assert.deepEqual(JSON.parse(fs.readFileSync(real, 'utf8')), { model: 'opus' });
 });

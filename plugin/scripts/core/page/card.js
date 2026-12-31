@@ -3,15 +3,15 @@
 // drawn here in the browser and goes nowhere by itself. It holds numbers only,
 // and the project's name if the person ticks that.
 const VERDICTS = [[50, 'Guilty of bloat', 'Most of what Claude read was the same startup content, again and again.'], [25, 'Guilty on a lesser charge', 'A good part of what Claude read was the same startup content, again and again.'], [0, 'Not guilty', 'Most of the tokens went to the work itself.']];
-function verdictOf(d) {
-  const all = d.split && d.split.total; if (!all) return null;
+function cardOf(d) {
+  const all = d && d.split && d.split.total; if (!all) return null;
   const share = 100 * d.split.startup / all, [, verdict, reason] = VERDICTS.find(v => share >= v[0]), n = x => Math.round(x).toLocaleString('en-US'), some = (x, one) => `${n(x)} ${one}${x === 1 ? '' : 's'}`;
-  const short = x => x >= 1e9 ? `${(x / 1e9).toFixed(1)} billion` : x >= 1e6 ? `${(x / 1e6).toFixed(1)} million` : n(x), charges = [];
+  const short = x => x >= 999.95e6 ? `${(x / 1e9).toFixed(1)} billion` : x >= 1e6 ? `${(x / 1e6).toFixed(1)} million` : n(x), charges = [];
   charges.push(['Startup content, sent again at every step', `${short(d.split.startup)} tokens`]); charges.push(['Re-reading the conversation', `${short(d.split.reread)} tokens`]);
   if (d.repeats && d.repeats.count) charges.push(['Files read again for nothing', some(d.repeats.count, 'time')]);
   if (d.small && d.small.count) charges.push(['Small jobs given to a big model', some(d.small.count, 'time')]);
-  const saved = (d.trims || []).reduce((a, t) => a + Math.max(0, t.savedSoFar || 0), 0);
-  return { share: share > 0 && share < 1 ? 'under 1' : String(Math.round(share)), verdict, reason, charges, total: short(all), sentence: saved ? `Time served: trims have saved about ${short(saved)} tokens.` : share >= 25 ? 'Sentence: trim what never gets used.' : 'Free to go.' };
+  const saved = (d.trims || []).reduce((a, t) => a + Math.max(0, t.savedAtEveryStep || 0), 0);
+  return { share: share > 0 && share < 1 ? 'under 1' : String(Math.floor(share)), verdict, reason, charges, total: short(all), sentence: saved ? `Time served: trims have saved about ${short(saved)} tokens since they were made.` : share >= 25 ? 'Sentence: trim what never gets used.' : 'Free to go.' };
 }
 
 function drawCard(canvas, v, { days, project, logo }) {
@@ -30,12 +30,12 @@ function drawCard(canvas, v, { days, project, logo }) {
   v.charges.forEach(([name, n], i) => { const at = 458 + i * 36; font(23, 500); put(name, 64, at, INK, 720); font(23, 700); put(n, W - 64, at, INK, 330, 'right'); });
   font(24, 700); put(v.sentence, 64, 617, INK, W - 128);
 }
-if (typeof module === 'object') module.exports = { verdictOf };
+if (typeof module === 'object') module.exports = { cardOf };
 else {
   const logo = new Image(); logo.src = 'tot-logo.svg';
   const paint = async () => {
-    const v = verdictOf(time); if (!v) throw new Error('There’s nothing to judge in these days yet.');
-    const days = time.from === time.to ? dayName(time.to) : `${dayName(time.from)} to ${dayName(time.to)}`, project = $('cardName').checked ? time.project : '';
+    const v = cardOf(time); if (!v) throw new Error('There’s nothing to judge in these days yet.');
+    const days = time.from === time.to ? dayName(time.to) : `${dayName(time.from)} to ${dayName(time.to)}`, name = time.project.length > 40 ? time.project.slice(0, 39) + '…' : time.project, project = $('cardName').checked ? name : '';
     await Promise.all([500, 600, 700, 800].map(w => document.fonts.load(`${w} 24px Manrope`)).concat(logo.decode().catch(() => {})));
     const canvas = document.createElement('canvas'); drawCard(canvas, v, { days, project, logo: logo.naturalWidth ? logo : null });
     const url = canvas.toDataURL('image/png'); $('cardPicture').src = url; $('cardSave').href = url;

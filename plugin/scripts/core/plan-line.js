@@ -6,13 +6,14 @@
 const fs = require('fs'), path = require('path');
 const SAME = 120, NAMES = { five_hour: '5 hours', seven_day: 'week' };
 
-// Another session can still hold an older number, and use only goes up until the reset.
+// Another session can still hold an older number, and use only goes up until the
+// reset. Another reset time is a new window or another account, so then the newest counts.
 function merge(was, now, at) {
   const out = {};
   for (const k of Object.keys(NAMES)) {
     const a = was && was[k], v = now && now[k], b = v && Number.isFinite(v.used_percentage) && Number.isFinite(v.resets_at) ? { used: Math.min(100, Math.max(0, v.used_percentage)), resets: v.resets_at, at } : null;
     const good = a && Number.isFinite(a.used) && Number.isFinite(a.resets) ? a : null;
-    const pick = !good || !b ? b || good : Math.abs(good.resets - b.resets) <= SAME ? (good.used > b.used ? good : b) : good.resets > b.resets ? good : b;
+    const pick = !good || !b ? b || good : Math.abs(good.resets - b.resets) <= SAME ? (good.used > b.used ? good : b) : b.resets * 1000 > at ? b : good;
     if (pick) out[k] = pick;
   }
   return out;
