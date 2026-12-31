@@ -37,7 +37,7 @@ function add(home, v, now = Date.now()) {
   }
   const messages = [...said.values()].sort((a, b) => b.at - a.at).slice(0, MOST);
   if (byId.size > MOST) fail('That is too many chats for one project.');
-  all.projects = { ...all.projects, [name]: { at, items: [...byId.values()], ...(messages.length && { messages }), ...(own.working && own.working.at > at && { working: own.working }) } };
+  all.projects = { ...all.projects, [name]: { at, items: [...byId.values()], ...(messages.length && { messages }), ...(own.working && own.working.at > at + 6e4 && { working: own.working }) } };
   fs.mkdirSync(home, { recursive: true }); writeFile(fileOf(home), JSON.stringify(all));
   return show(home).find(p => p.name === name);
 }

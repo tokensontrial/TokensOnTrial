@@ -52,7 +52,13 @@ test('hours: a refused change keeps the old hours, or says that they are gone', 
 });
 test('start: two at once give one program', { skip: process.platform === 'win32' }, async () => {
   const x = build(), o = { home: x.home, dir: x.dir, open: false }, [a, b] = await Promise.all([page.start(o), page.start(o)]); assert.equal(a.link, b.link); assert.equal(fs.existsSync(path.join(x.home, 'page.lock')), false);
-  const u = new URL(a.link); await page.stop(x.home); await new Promise(r => setTimeout(r, 300)); await assert.rejects(fetch(u.origin + '/')); 
+  const u = new URL(a.link); await page.stop(x.home); await new Promise(r => setTimeout(r, 300)); await assert.rejects(fetch(u.origin + '/'));
+});
+test('start: a lock left by a crash doesn’t hold up the next start, and a program that was replaced ends', { skip: process.platform === 'win32' }, async () => {
+  const x = build(), dead = require('child_process').spawnSync(process.execPath, ['-e', '']).pid; fs.mkdirSync(x.home, { recursive: true }); fs.writeFileSync(path.join(x.home, 'page.lock'), String(dead)); const t = Date.now();
+  try { await page.start({ home: x.home, dir: x.dir, open: false }); assert.ok(Date.now() - t < 7000); } finally { await page.stop(x.home); }
+  const server = await page.serve({ core: x.core, daily: x.daily, idle: 200 }), gone = new Promise(ok => server.on('close', ok)), f = path.join(x.home, 'page.json'); fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), pid: 1 }));
+  await Promise.race([gone, new Promise((_, no) => setTimeout(() => no(new Error('still there')), 3000).unref())]);
 });
 test('hours: the job of each system starts the page’s program and leaves it running', () => {
   const job = platform => schedule.job('08:00', { kind: 'page', home: '/h', platform, node: '/n', user: '/u', uid: 1, account: 'PC\\me' }), text = j => j.files.map(f => f.text).join('\n');
@@ -88,7 +94,7 @@ test('online: a chat that says it began shows as coming, until its numbers are i
   const { home } = build(), now = Date.now(), items = [{ id: 'chat-1', kind: 'chat', name: 'Chat', tokens: 5 }];
   assert.deepEqual(online.add(home, { project: 'Shop', working: 'call' }, now).working, { kind: 'call', at: now }); assert.equal(online.show(home, now)[0].at, 0); assert.equal(online.show(home, now + 3 * 36e5).length, 0);
   assert.equal(online.add(home, { project: 'Shop', lookedUp: new Date(now).toISOString(), items }, now).working, undefined);
-  const p = online.add(home, { project: 'Shop', working: 'chat' }, now + 5); assert.equal(p.total, 5); assert.equal(p.working.kind, 'chat'); assert.equal(online.show(home, now + 3 * 36e5)[0].total, 5);
-  assert.equal(online.add(home, { project: 'Shop', lookedUp: new Date(now + 1).toISOString(), items }, now + 9).working.kind, 'chat', 'looked up before it began');
+  const p = online.add(home, { project: 'Shop', working: 'chat' }, now + 12e4); assert.equal(p.total, 5); assert.equal(p.working.kind, 'chat'); assert.equal(online.show(home, now + 3 * 36e5)[0].total, 5);
+  assert.equal(online.add(home, { project: 'Shop', lookedUp: new Date(now + 1).toISOString(), items }, now + 13e4).working.kind, 'chat', 'looked up before it began');
   assert.throws(() => online.add(home, { project: 'Shop', working: 'nap' }), /chat, call or task/); assert.throws(() => online.add(home, { working: 'chat' }), /name/);
 });

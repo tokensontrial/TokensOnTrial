@@ -170,7 +170,7 @@ async function refresh(force, now) {
   busy = false; if (redo) { redo = false; refresh(true); }
   return ok;
 }
-async function flip(body) { try { await ask('/switch', body); } catch (e) { problem(e.message); } await refresh(true); stale(); }
+async function flip(body) { try { await ask('/switch', body); } catch (e) { toast(e.message); } await refresh(true); stale(); }
 $('count').addEventListener('click', () => press($('count'), async () => {
   $('count').textContent = 'Counting…';
   let c; try { c = await ask('/now', {}); } finally { $('count').textContent = 'Count current session'; }
@@ -302,15 +302,18 @@ $('apply').addEventListener('click', () => press($('apply'), async () => {
 }));
 
 $('shortcut').addEventListener('click', () => press($('shortcut'), async () => { const on = !data.shortcut.on, s = await ask('/shortcut', { on }); toast(on ? `Added ${s.where}. ${s.find}` : 'The shortcut is gone.'); refresh(true); }));
-$('share').addEventListener('change', async e => { try { await ask('/share', { on: e.target.checked }); } catch (x) { problem(x.message); } refresh(true); });
-$('comeBack').addEventListener('change', async e => { try { await ask('/comeback', { on: e.target.checked }); } catch (x) { problem(x.message); } refresh(true); });
-$('openDone').addEventListener('change', async e => { try { await ask('/opendone', { on: e.target.checked }); } catch (x) { problem(x.message); } refresh(true); });
+$('share').addEventListener('change', async e => { try { await ask('/share', { on: e.target.checked }); } catch (x) { toast(x.message); } refresh(true); });
+$('comeBack').addEventListener('change', async e => { try { await ask('/comeback', { on: e.target.checked }); } catch (x) { toast(x.message); } refresh(true); });
+$('openDone').addEventListener('change', async e => { try { await ask('/opendone', { on: e.target.checked }); } catch (x) { toast(x.message); } refresh(true); });
 $('here').addEventListener('change', e => flip({ session: data.session.id, on: e.target.checked }));
 $('every').addEventListener('change', e => flip({ on: e.target.checked }));
 $('more').addEventListener('click', () => { limit += 15; draw(data); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (isLiveOn()) refresh(); else ping(); });
 // In the background it only asks if the page is still there. That doesn't keep it running.
-async function ping() { if (Date.now() - pinged < (stopped && !document.hidden ? 4e3 : 55e3)) return; pinged = Date.now(); const was = stopped; try { await ask('/ping'); if (was) refresh(true); } catch (e) { problem(e.message); } }
+async function ping() { if (Date.now() - pinged < (stopped && !document.hidden ? 4e3 : 55e3)) return; pinged = Date.now(); const was = stopped; try {
+  // Another tab can have changed the settings.
+  const { live } = await ask('/ping'), had = data && data.live; if (was || (live.on && had && !had.on)) refresh(true); else if (had && JSON.stringify(live) !== JSON.stringify(had)) { data.live = live; drawLive(live); drawPower(); }
+} catch (e) { problem(e.message); } }
 setInterval(() => { // While Claude looks for trims, which the person asked for, the page waits for its answer.
   if (document.hidden || !(isLiveOn() || (data.check && data.check.running))) ping(); else refresh(); }, 4000);
 showTab(tab);

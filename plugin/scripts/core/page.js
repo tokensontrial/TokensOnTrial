@@ -145,7 +145,7 @@ function create({ core, daily, key, build = codeNow(), exec, machine, onUse = ()
       if (req.method === 'GET' && file) return send(200, file[0], file[1]);
       // No other site can send this header, so no other site can read or change anything.
       if (!good(req.headers['x-page-key'])) return send(403, { error: 'This link doesn’t work any more. Open the page with the Tokens On Trial icon if you added one, or type /tokens-on-trial:stats-page in Claude Code.' });
-      if (req.method === 'GET' && url.pathname === '/ping') return send(200, { ok: true });
+      if (req.method === 'GET' && url.pathname === '/ping') return send(200, { ok: true, live: live.status(daily) });
       if (req.method === 'POST' && url.pathname === '/stop') { send(200, { ok: true }); return onStop(); }
       onUse();
       if (req.method === 'GET' && Object.hasOwn(get, url.pathname)) { await load(url.searchParams.get('now') === '1'); return send(200, get[url.pathname](url.searchParams)); }
@@ -169,7 +169,8 @@ async function serve({ core, daily, idle }) {
   const server = create({ core, daily, key, build, onUse: () => { used = Date.now(); }, onStop: end });
   // The usual port keeps a bookmark working. If it's taken, any free one will do.
   const port = await listen(server, PORT).catch(() => listen(server, 0));
-  const timer = setInterval(() => { if (over(used)) end(); }, Math.min(idle || 20e3, 20e3));
+  const timer = setInterval(() => { // Another program has taken over, and Stop would only reach that one.
+    const other = readState(home).pid; if ((other && other !== process.pid) || over(used)) end(); }, Math.min(idle || 20e3, 20e3));
   writeFile(stateFile(home), JSON.stringify({ port, key, pid: process.pid, build }));
   try { fs.chmodSync(stateFile(home), 0o600); } catch { /* Windows keeps the home folder private */ }
   return server;
@@ -188,9 +189,10 @@ function openLink(url) {
 // Two starts at once would leave two programs, and Stop knows only one of them.
 // So one starts it and the other waits. A lock that was left behind is ignored.
 function lock(home) {
-  const f = path.join(home, 'page.lock'), take = () => { try { fs.closeSync(fs.openSync(f, 'wx')); return true; } catch { return false; } };
+  const f = path.join(home, 'page.lock'), take = () => { try { fs.writeFileSync(f, String(process.pid), { flag: 'wx' }); return true; } catch { return false; } };
+  const alive = () => { try { const n = Number(fs.readFileSync(f, 'utf8')); if (n === process.pid) return true; if (n > 0) process.kill(n, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
   fs.mkdirSync(home, { recursive: true }); if (take()) return () => fs.rmSync(f, { force: true });
-  let old = true; try { old = Date.now() - fs.statSync(f).mtimeMs > 15e3; } catch { /* just released */ }
+  let old = false; try { old = Date.now() - fs.statSync(f).mtimeMs > 25e3 || !alive(); } catch { /* just released */ }
   if (old) { fs.rmSync(f, { force: true }); if (take()) return () => fs.rmSync(f, { force: true }); }
   return null;
 }
@@ -199,7 +201,7 @@ const running = home => call(readState(home), 'GET', '/ping');
 
 async function start({ home, dir, open }) {
   const daily = new Daily(home); let free = lock(home);
-  for (let i = 0; i < 80 && !free; i++) { await wait(100); free = lock(home); }
+  for (let i = 0; i < 260 && !free; i++) { await wait(100); free = lock(home); }
   try { return await startOnce({ home, dir, open, daily }); } finally { if (free) free(); }
 }
 async function startOnce({ home, dir, open, daily }) {
@@ -211,7 +213,7 @@ async function startOnce({ home, dir, open, daily }) {
     const run = `require(${JSON.stringify(script)}).main(['page','serve'],${JSON.stringify({ dir, historyDir: path.join(home, 'history') })}).catch(()=>process.exit(1))`;
     // It runs from its own folder, so it never keeps a project folder busy.
     spawn(process.execPath, ['-e', run], { detached: true, stdio: 'ignore', windowsHide: true, cwd: home }).unref();
-    for (let i = 0; i < 50 && !up; i++) { await wait(100); s = readState(home); up = await call(s, 'GET', '/ping'); }
+    for (let i = 0; i < 150 && !up; i++) { await wait(100); s = readState(home); up = await call(s, 'GET', '/ping'); }
     if (!up) throw new Error('The stats page didn’t start. Try again, or restart the computer if it keeps failing.');
   }
   if (open) openLink(link(s));

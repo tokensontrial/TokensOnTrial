@@ -24,8 +24,8 @@ $('stop').addEventListener('click', () => press($('stop'), async () => {
 }));
 $('check').addEventListener('click', () => press($('check'), async () => {
   // A check that's already going on may have read the logs before the press.
-  while (busy) await new Promise(r => setTimeout(r, 50));
-  if (await refresh(true, true)) { stale(); toast('Checked. These are the newest numbers.'); }
+  const slow = setTimeout(() => toast('Still reading the logs. This can take a while when there are many.'), 8000);
+  try { while (busy) await new Promise(r => setTimeout(r, 50)); if (await refresh(true, true)) { stale(); toast('Checked. These are the newest numbers.'); } } finally { clearTimeout(slow); }
 }));
 
 // A box that's being filled in keeps what was typed, unless the saved value changed.
@@ -47,23 +47,30 @@ $('live').addEventListener('change', e => press(e.target, async () => {
 const saved = l => `Saved. It turns itself off after ${spanOf(l.wait)}${l.on ? ' when Live is off' : ''}.`;
 $('waitTicks').replaceChildren(...WAITS.map(w => make('span', '', w < 60 ? `${w} min` : `${w / 60} hr`)));
 // A click counts too, because one on the spot where the slider already stands isn't a change.
-let waitAsked = null;
+let sliding = false;
 async function slide() {
-  const wait = WAITS[$('wait').value]; if (wait === data.live.wait || wait === waitAsked) return; waitAsked = wait;
-  try { await setLive({ wait }, saved); } catch (x) { toast(x.message); $('wait').dataset.saved = ''; drawLive(data.live); } waitAsked = null;
+  if (sliding) return; sliding = true; const at = () => WAITS[$('wait').value];
+  try {
+    // The slider can move on while a save is going on, and its last place is what counts.
+    while (at() !== data.live.wait) { const wait = at(), l = await ask('/live', { wait }); data.live = l; if (at() === wait) { drawLive(l); toast(saved(l)); } }
+  } catch (x) { toast(x.message); $('wait').dataset.saved = ''; drawLive(data.live); }
+  sliding = false;
 }
 $('wait').addEventListener('change', slide); $('wait').addEventListener('click', slide);
 // Times that weren't agreed to don't stay in their boxes.
-$('dialog').addEventListener('close', () => { if (!data) return; $('hoursFrom').dataset.saved = $('hoursTo').dataset.saved = '?'; drawLive(data.live); });
+let hoursShown = false;
+$('dialog').addEventListener('close', () => { if (!data || !hoursShown) return; hoursShown = false; $('hoursFrom').dataset.saved = $('hoursTo').dataset.saved = '?'; drawLive(data.live); });
 $('waitSave').addEventListener('click', () => press($('waitSave'), async () => {
   const wait = Number($('waitMinutes').value); if (!Number.isInteger(wait) || wait < 1 || wait > 10080) throw new Error('Give a whole number of minutes, from 1 to 10,080, which is a week.');
   await setLive({ wait }, saved);
 }));
 $('hoursSave').addEventListener('click', () => press($('hoursSave'), async () => {
   const hours = { from: $('hoursFrom').value, to: $('hoursTo').value }; if (!hours.from || !hours.to) throw new Error('Pick both times first.');
-  const r = await ask('/hours', { hours });
+  const r = await ask('/hours', { hours }); hoursShown = true;
   confirmed('Turn it on and off by the clock?', `This adds one job to this computer’s own scheduler (${r.creates}). It turns the program on every day at ${clock(r.from)}. The program turns itself off at ${clock(r.to)}. No browser window opens, and it uses no Claude tokens. Turn it off here before you remove the plugin.`, 'Add it', async () => {
-    data.live = await ask('/hours', { hours, sure: true }); drawLive(data.live); return `Done. It’s on from ${clock(hours.from)} to ${clock(hours.to)}.${data.live.on ? '' : ' It starts working when you turn Live on.'}`;
+    // A refused change can also take the old hours away, so the page asks again.
+    try { data.live = await ask('/hours', { hours, sure: true }); } catch (e) { refresh(true); throw e; }
+    drawLive(data.live); return `Done. It’s on from ${clock(hours.from)} to ${clock(hours.to)}.${data.live.on ? '' : ' It starts working when you turn Live on.'}`;
   });
 }));
 $('hoursOff').addEventListener('click', () => press($('hoursOff'), async () => { data.live = await ask('/hours', { hours: null }); drawLive(data.live); toast('The hours are gone. It no longer turns on by itself.'); }));
