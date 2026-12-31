@@ -92,6 +92,11 @@ test('every graph on the page has a description at its bottom', () => {
   for (const k of ['last', 'earlier', 'share1', 'running', 'types', 'context', 'stops1', 'back', 'results', 'files', 'daily', 'savings', 'loads', 'looks', 'small', 'replay']) { assert.ok(ABOUT[k] && ABOUT[k].length > 40, k); assert.ok(ABOUT[k].length < 420, k + ' is too long'); assert.ok(new RegExp(`data-about="${k}"|about\\('${k}'\\)`).test(used), k + ' isn’t shown'); }
 });
 
+test('the stats page and its copy on a person’s own site show no dollar amounts', () => {
+  const dir = path.join(__dirname, '../src/core');
+  for (const f of ['page', 'share'].flatMap(d => fs.readdirSync(path.join(dir, d)).map(n => `${d}/${n}`))) assert.doesNotMatch(fs.readFileSync(path.join(dir, f), 'utf8'), /\$\$\{|\$\d+\.\d|dollar|\bmoney\b|USD|under a cent/i, f);
+});
+
 const { replay } = require('../src/core/replay');
 const back30 = x => replay(x.core.projects[0], { idle: 200000, long: null, helpers: 64 }), opt = (r, id, v) => r.limits.find(l => l.id === id).options.find(o => o.value === v);
 test('replay: a lower conversation limit is worked out step by step, against a hand calculation', async () => {

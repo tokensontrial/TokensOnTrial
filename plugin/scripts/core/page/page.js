@@ -22,7 +22,7 @@ function drawRecent() {
   $('recentSpan').setAttribute('aria-valuetext', `Last ${BACK[i][0]}`);
   $('recentHead').textContent = `${num(r.total)} tokens in the last ${BACK[i][0]}`;
   $('recentNote').textContent = (r.total ? `Used ${where}${picked ? '' : `, in ${many(r.sessions, 'session')}`}.` : `Nothing was used ${where} in that time.`) + (off ? ` ${many(off, 'session')} with the breakdown off ${off === 1 ? 'isn’t' : 'aren’t'} counted.` : '');
-  $('recentBar').replaceChildren(...(r.total ? bars(r) : [])); $('recentParts').replaceChildren(...(r.total ? [parts({ ...r, cost: null })] : []));
+  $('recentBar').replaceChildren(...(r.total ? bars(r) : [])); $('recentParts').replaceChildren(...(r.total ? [parts(r)] : []));
   drawFresh();
 }
 // How old the numbers are. It counts up by itself between two checks.

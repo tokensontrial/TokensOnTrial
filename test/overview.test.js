@@ -28,10 +28,15 @@ const busy = (log, root) => log('one', s => {
 
 test('over time: the parts add up to the cost, and the split follows what was in the conversation', async () => {
   const x = await setup({ files: { 'CLAUDE.md': 'r'.repeat(4000) }, logs: busy }), d = x.time(), steps = x.p.sessions[0].steps, cost = steps.reduce((n, s) => n + stepCost(s, 20000).total, 0);
-  near(d.logged, cost); near(d.now.cost, cost); near(all(d.before) + all(d.during), cost, 'types'); near(all(d.before), d.now.startupCost, 'startup'); near(d.line[d.line.length - 1][1], cost); near(d.sessions[0].cost, cost);
+  near(d.logged, cost); near(d.now.cost, cost); near(all(d.before) + all(d.during), cost, 'types'); near(all(d.before), d.now.startupCost, 'startup'); assert.equal(d.line[d.line.length - 1][1], d.now.tokens, 'the chart adds up tokens'); near(d.sessions[0].cost, cost);
   const by = Object.fromEntries(d.during.map(r => [r.name, r.by[0]])); assert.ok(by['Code, files and commands'] > by['Browser and screenshots'], 'a picture counts as a picture, not as its raw size'); assert.ok(by['Browser and screenshots'] > 0); assert.ok(by['Summaries of shortened conversations'] > 0);
   assert.ok(all(d.before.filter(r => r.name.startsWith('CLAUDE.md'))) > 0);
   assert.deepEqual(d.files, [{ path: 'big.md', times: 1, tokens: 17391, most: 17391 }]);
+});
+
+test('over time: a total under half a cent still has a size to take shares of, and the chart ends at the total', async () => {
+  const d = (await setup({ logs: log => log('tiny', s => { s.say('a'); s.step(0, 500, 10); }) })).time(); assert.equal(d.now.cost, 0);
+  assert.ok(d.spent > 0 && d.spent < 0.005); assert.ok(d.logged > 0 && d.logged <= d.spent); assert.ok(d.startupSpent <= d.spent); assert.equal(d.line[d.line.length - 1][1], d.now.tokens);
 });
 
 test('over time: finds what was sent again in full, shortened, or answered with nothing', async () => {

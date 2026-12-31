@@ -20,7 +20,7 @@ const LICENSE = fs.readdirSync(path.join(__dirname, 'look')).find(f => /licen[cs
 function numbers(core, daily, now = Date.now()) {
   const b = daily.settings().breakdown || {}, off = new Set(Array.isArray(b.off) ? b.off : []), runs = [];
   if (b.on !== false) for (const s of sessionsOf(core.projects).filter(s => !off.has(s.id)).slice(0, RUNS)) runs.push(...runsOf(s.session, helpersOf(core.projects, s.id)).filter(r => !r.working));
-  const pick = r => ({ end: r.end, steps: r.steps, helperCount: r.helperCount, ...Object.fromEntries(PARTS.map(p => [p, r[p]])), total: r.total, cost: r.cost });
+  const pick = r => ({ end: r.end, steps: r.steps, helperCount: r.helperCount, ...Object.fromEntries(PARTS.map(p => [p, r[p]])), total: r.total });
   const days = {};
   for (const p of core.projects) for (const [d, v] of Object.entries(daily.days(p))) {
     const t = days[d] = days[d] || { day: d, sessions: 0, startup: 0, reread: 0, total: 0 };

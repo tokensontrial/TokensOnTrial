@@ -73,7 +73,6 @@ function parts(r, thin) {
   const box = make('div');
   for (const [k, name, about] of used(r)) box.append(make('div', 'part', make('i', !thin && roomy(r, k) && piecesOf(r, k).length ? `${k} split` : k), make('span', '', name), make('span', 'n', num(r[k])), make('span', 'share', pct(r[k], r.total)), make('small', '', about(r)), ...pieces(r, k, n => pct(n, r.total))));
   if (r.more) box.append(make('p', 'soft cost', PIECES_NOTE));
-  if (r.cost !== null) box.append(make('p', 'soft cost', r.cost < 0.01 ? 'Less than a cent at list price.' : `About $${r.cost.toFixed(2)} at list price.`));
   return box;
 }
 function headline(r, title, note) {

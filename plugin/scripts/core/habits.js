@@ -45,7 +45,7 @@ function find(ctx, p, now = Date.now()) {
     const has = h.rule && setup.files.find(f => flat(f.text).includes(flat(h.rule)));
     return { ...h, times: v.count, cost: v.cost, saves: v.cheap === undefined ? null : v.cost - v.cheap, found: found({ times: v.count }), adds: h.rule ? md.estimateTokens(`- ${h.rule}\n`) : 0, already: has ? path.basename(has.path) : null };
   }).filter(Boolean).sort((a, b) => !!a.already - !!b.already || b.cost - a.cost);
-  return { project: p.name, days: DAYS, cost: o.logged, missing: !here, list };
+  return { project: p.name, days: DAYS, cost: o.logged, spent: o.spent, missing: !here, list };
 }
 
 // Adds the picked rules under one heading, so they stay together.

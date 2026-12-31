@@ -17,7 +17,7 @@ async function setup({ empty } = {}) {
 test('only numbers and times ever go online', async () => {
   const x = await setup(), d = numbers(x.core, x.daily); assert.ok(d.runs.length && d.days.length);
   assert.deepEqual(Object.keys(d), ['made', 'version', 'runs', 'days']);
-  for (const r of d.runs) for (const [k, v] of Object.entries(r)) assert.ok(typeof v === 'number' || (k === 'cost' && v === null), k);
+  for (const r of d.runs) for (const [k, v] of Object.entries(r)) assert.ok(typeof v === 'number' && k !== 'cost', k);
   for (const r of d.days) for (const [k, v] of Object.entries(r)) assert.ok(typeof v === 'number' || (k === 'day' && /^\d{4}-\d\d-\d\d$/.test(v)), k);
   const { sessionsOf } = require('../src/core/runs'); x.daily.set({ breakdown: { on: true, off: sessionsOf(x.core.projects).map(s => s.id) } }); assert.equal(numbers(x.core, x.daily).runs.length, 0, 'sessions that are switched off stay out');
 });

@@ -49,7 +49,7 @@ test('failed helpers: one that ran in the background is told apart as failed, st
 
 test('failed helpers: tells when the same job was sent again, and what the new try cost', async () => {
   const { fails: { helpers: h } } = await build(s => { s.say('a'); s.send('t1', 'the tests'); s.helper('t1', 'cc1', [[0, 10000, 100]]); s.fail('t1'); s.send('t2', 'other'); s.helper('t2', 'cc2', [[0, 7000, 0]]); s.done('t2', 'cc2'); s.send('t3', 'the tests'); s.helper('t3', 'cc3', [[0, 8000, 0]]); s.done('t3', 'cc3'); s.step([1000, 10, 10]); });
-  assert.equal(h.count, 1); assert.equal(h.list[0].again.times, 1); assert.equal(h.list[0].again.worked, true); near(h.list[0].again.cost, 8000 * 2 * M); near(h.cost, (10000 * 2 + 500) * M); assert.equal(h.again, 1);
+  assert.equal(h.count, 1); assert.equal(h.list[0].again.times, 1); assert.equal(h.list[0].again.worked, true); near(h.list[0].again.cost, 8000 * 2 * M); assert.equal(h.list[0].again.tokens, 8000); near(h.cost, (10000 * 2 + 500) * M); assert.equal(h.again, 1);
 });
 
 test('failed helpers: one that went on afterwards lost nothing', async () => {

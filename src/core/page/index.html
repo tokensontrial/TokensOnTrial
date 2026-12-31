@@ -79,11 +79,11 @@
   </div>
   <section id="spanParts" hidden></section>
   <section id="share1" aria-live="polite"></section>
-  <section id="running" hidden><h2>Running cost</h2><div class="legend" id="legend"></div><div class="chart" id="costChart"></div><p data-about="running"></p></section>
+  <section id="running" hidden><h2>Tokens adding up</h2><div class="legend" id="legend"></div><div class="chart" id="runningChart"></div><p data-about="running"></p></section>
   <details id="types"><summary>Cost by type and session</summary><div class="inner" id="typesList"></div><p data-about="types"></p></details>
   <details id="context"><summary>Tokens sent with each step</summary><div class="inner" id="contextList"></div><p data-about="context"></p></details>
   <details id="stops1"><summary>Restarts and shortened conversations</summary><div class="inner" id="stops1List"></div><p data-about="stops1"></p></details>
-  <details id="back"><summary>Price of coming back to a conversation</summary><div class="inner" id="backList"></div><p data-about="back"></p></details>
+  <details id="back"><summary>Coming back to a conversation</summary><div class="inner" id="backList"></div><p data-about="back"></p></details>
   <details id="fails"><summary>Failed helpers and silent retries</summary><div class="inner" id="failsList"></div><p data-about="fails"></p></details>
   <details id="results"><summary>What big results kept costing</summary><div class="inner" id="resultsList"></div><p data-about="results"></p></details>
   <details id="looks"><summary>Screenshots and browser checks</summary><div class="inner" id="looksList"></div><p data-about="looks"></p></details>
@@ -98,7 +98,7 @@
     <p>The totals come from Claude Code’s own logs on this computer. A run is one message from you and everything Claude did until it finished.</p>
     <p>Claude works in steps, and each step sends the whole conversation again. That is why startup and re-reading grow with every step. The split between them is worked out from the size of each step. A long first message is taken out of startup by its length, so that part is an estimate. The small rows under each part are estimates too, from the length of the texts in the log.</p>
     <p>The slider counts each step at the time it happened, so a long run only adds the steps inside the time you pick. Tokens that the logs don’t explain have no exact time, so they aren’t in it.</p>
-    <p>Re-read tokens cost far less than new ones, so a big share of tokens is a smaller share of the cost. Dollar figures are list prices. On a subscription they aren’t a bill.</p>
+    <p>Re-read tokens cost far less than new ones, so a big share of tokens is a smaller share of the cost. Where this page shows a share of cost, it’s worked out from list prices.</p>
     <p>Only Claude Code sessions on this computer are here. When a project in the Claude app works on this computer, its runs count too and are marked in the Log tab, but the page shows your own last run first, unless it’s over a day older than theirs. Opening this page takes one short run in Claude Code, which stays in the list but isn’t shown as your last run. After that the page uses no Claude tokens and sends nothing anywhere, with two exceptions that you control. Asking Claude to look for trims sends your instruction files to Claude, as every session does. A page on your own site gets numbers and times only.</p>
     <p>Trim sizes are estimated from the length of the text. Claude Code limits how much room the skill list gets. When yours is over that limit, the Trim tab says so and promises no saving for hiding a skill.</p>
   </details>

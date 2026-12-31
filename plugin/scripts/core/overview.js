@@ -81,29 +81,33 @@ function overview({ core, daily }, p, { from, to } = {}, now = Date.now()) {
         add('during', 'writing', i, c.total - quiet.total);
         if (held) for (const k in mix) add('during', k, i, work * mix[k] / held); else add('during', 'messages', i, work);
       }
-      if (!s.helper) points.push([i, sum, all, !n ? 1 : again ? 2 : x.shortened ? 3 : 0, n + 1]);
+      if (!s.helper) points.push([i, whole.total, all, !n ? 1 : again ? 2 : x.shortened ? 3 : 0, n + 1]);
     }
     for (const u of m.session.unknown || []) if (inside(u.at)) { row.tokens += u.tokens; row.cost += u.cost || 0; unknown[i] = (unknown[i] || 0) + (u.cost || 0); }
+    // Helpers can work on after the last step of the chat, and the chart has to end at the total.
+    if (points.length) points[points.length - 1][1] = whole.total;
     for (const s of logs) {
       results.push(...carried(s, inside));
       for (const r of s.reads) if (inside(r.at)) { const v = reads.get(r.path) || { path: r.path, times: 0, tokens: 0, most: 0 }; v.times++; v.tokens += r.tokens; v.most = Math.max(v.most, r.tokens); reads.set(r.path, v); }
     }
   }
   // Colors tell sessions apart only while there are few, so the rest share one.
-  const big = sessions.map((s, i) => [s.cost, i]).sort((a, b) => b[0] - a[0]).slice(0, sessions.length > SHOWN + 1 ? SHOWN : SHOWN + 1).map(x => x[1]).sort((a, b) => a - b), seat = sessions.map((_, i) => big.indexOf(i));
+  const big = sessions.map((s, i) => [s.tokens, i]).sort((a, b) => b[0] - a[0]).slice(0, sessions.length > SHOWN + 1 ? SHOWN : SHOWN + 1).map(x => x[1]).sort((a, b) => a - b), seat = sessions.map((_, i) => big.indexOf(i));
   const names = big.map(i => ({ n: i + 1, ...sessions[i] })), rest = sessions.filter((_, i) => seat[i] < 0);
   if (rest.length) names.push({ others: rest.length, cost: rest.reduce((n, s) => n + s.cost, 0), tokens: rest.reduce((n, s) => n + s.tokens, 0) });
   const place = i => seat[i] < 0 ? big.length : seat[i], split = r => { const o = names.map(() => 0); r.forEach((n, i) => { o[place(i)] += n; }); return o; };
   const rows = (side, list) => list.filter(([k]) => cost[side][k]).map(([k, name]) => ({ name, by: split(cost[side][k]) })).sort((a, b) => total(b.by) - total(a.by));
   const total = a => a.reduce((x, y) => x + y, 0), step = Math.max(1, Math.ceil(points.length / POINTS)), last = latest(sessionsOf([p])), runs = last ? lead(runsOf(last.session, helpersOf([p], last.id)).reverse()) : [];
-  const line = points.filter((x, i) => i % step === 0 || x[3] || i === points.length - 1 || points[i + 1][0] !== x[0]).map(([i, c, t, mark, n]) => [place(i), +c.toFixed(4), t, mark, n]);
+  const line = points.filter((x, i) => i % step === 0 || x[3] || i === points.length - 1 || points[i + 1][0] !== x[0]).map(([i, ...x]) => [place(i), ...x]);
   results.sort((a, b) => b.cost - a.cost);
+  // Not rounded to cents, because the page takes shares of these and a small total would become 0.
+  const fine = n => +n.toFixed(6), logged = fine(sum + unknown.reduce((a, b) => a + (b || 0), 0)), spent = k => fine(known.filter(d => d >= from && d <= to).reduce((n, d) => n + days[d][k], 0));
   const root = p.root ? p.root + (p.root.includes('\\') ? '\\' : '/') : null;
   const short = f => root && f.startsWith(root) ? f.slice(root.length) : f, reasons = {};
-  for (const r of stops.resent.list) { const v = reasons[r.why] = reasons[r.why] || { why: r.why, times: 0, cost: 0 }; v.times++; v.cost += r.cost; }
+  for (const r of stops.resent.list) { const v = reasons[r.why] = reasons[r.why] || { why: r.why, times: 0, tokens: 0, cost: 0 }; v.times++; v.tokens += r.tokens; v.cost += r.cost; }
   return { project: p.name, from, to, days: count, first: known[0] || null, logsStart: u.logsStart, now: u.now, split: whole, lastRun: runs.length ? runs[0].total : null, sessions: names, steps: points.length, line,
     // The days whose logs Claude Code has deleted still count in the totals.
-    logged: +(sum + unknown.reduce((a, b) => a + (b || 0), 0)).toFixed(2), unknown: unknown.some(Boolean) ? [{ name: 'Counted, but not in the logs', by: split(unknown) }] : [], before: rows('before', BEFORE), during: rows('during', DURING), stops: { ...stops, resent: { ...stops.resent, cost: +stops.resent.cost.toFixed(2), reasons: Object.values(reasons).sort((a, b) => b.cost - a.cost || b.times - a.times), list: stops.resent.list.sort((a, b) => b.at - a.at).slice(0, RELOADS) } },
+    logged, spent: Math.max(logged, spent('cost')), startupSpent: spent('startupCost'), unknown: unknown.some(Boolean) ? [{ name: 'Counted, but not in the logs', by: split(unknown) }] : [], before: rows('before', BEFORE), during: rows('during', DURING), stops: { ...stops, resent: { ...stops.resent, cost: +stops.resent.cost.toFixed(2), reasons: Object.values(reasons).sort((a, b) => b.cost - a.cost || b.times - a.times), list: stops.resent.list.sort((a, b) => b.at - a.at).slice(0, RELOADS) } },
     results: { cost: results.reduce((n, r) => n + r.cost, 0), count: results.length, list: results.slice(0, RESULTS).map(({ tool, what, at, ...r }) => ({ ...r, name: what ? `${label(tool)}: ${short(what)}` : r.name })) }, small: smallJobs(chats, inside), fails: failures(chats, inside), long: longOf(results),
     looks: { pictures: [...shots.values()].reduce((a, b) => a + b, 0), tokens: [...shots.values()].reduce((a, b) => a + b, 0) * core.adapter.PICTURE, cost: (cost.during.browser || []).reduce((a, b) => a + (b || 0), 0), tools: [...shots].map(([name, pictures]) => ({ name, pictures })).sort((a, b) => b.pictures - a.pictures) }, back: comeBack(sessionsOf([p]), now),
     files: [...reads.values()].sort((a, b) => b.tokens - a.tokens).slice(0, FILES).map(f => ({ ...f, path: short(f.path) })),
