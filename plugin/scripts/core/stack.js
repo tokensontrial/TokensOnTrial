@@ -18,12 +18,13 @@ function waitingIn(s, now = Date.now()) {
 const known = new WeakMap(), lastSteps = steps => { let l = known.get(steps); if (!l) { const m = new Map(); for (const x of steps) m.set(x.run, x); known.set(steps, l = [...m]); } return l; };
 // done, or working, or stopped by the person, or quiet: it ended in the middle of
 // something, which can also mean that it waits for an answer.
+// A stopped run also gets the time of that, which can be long after its last step.
 // runs: the session's runs, as runsOf gives them. i: which of them.
 function stateOf(s, runs, i, now) {
   const r = runs[i], [no, x] = lastSteps(s.steps)[i];
   // What was said next, also when it has no step yet.
   const next = s.runs.slice(no + 1).find(r => r.text !== STOPPED), until = next ? next.at : Infinity;
-  if ((s.stops || []).some(t => t >= r.at && t <= until)) return 'stopped';
+  const halt = (s.stops || []).find(t => t >= r.at && t <= until); if (halt) { r.stopped = halt; return 'stopped'; }
   // Someone can write while Claude works, and it goes on from there. After a long silence, it was left.
   if (next || runs[i + 1]) return x.stop === 'tool_use' && until - x.at > WAIT ? 'quiet' : 'done';
   if (isWorking(s, now)) return 'working';
@@ -46,7 +47,7 @@ function merged(rows) {
 // used in a row: its tokens in each of the slider's windows, if it has any there.
 // list: the sessions to show, as sessionsOf gives them. all: every run of them, for one picked session.
 function stack(projects, list, { now = Date.now(), all = false, sent = [], off = () => false } = {}) {
-  const rows = [], since = now - DAY, late = [{ sessions: projects.flatMap(p => p.sessions).filter(h => h.helper && h.steps.some(x => x.at > since && x.at <= now)) }], row = (id, project, s, r) => ({ session: id, project: project.name, byProject: !!s.byProject, app: !!(s.cowork || s.session && s.session.cowork), from: s.from || undefined, name: s.name, own: isOwn(r.text), at: r.at, end: r.end, text: r.text, steps: r.steps, helperCount: r.helperCount || 0, total: r.total, state: r.state, used: r.used, last: Math.max(r.end, r.last || 0), lastOwn: r.lastOwn || r.at }); let older = 0;
+  const rows = [], since = now - DAY, late = [{ sessions: projects.flatMap(p => p.sessions).filter(h => h.helper && h.steps.some(x => x.at > since && x.at <= now)) }], row = (id, project, s, r) => ({ session: id, project: project.name, byProject: !!s.byProject, app: !!(s.cowork || s.session && s.session.cowork), from: s.from || undefined, name: s.name, own: isOwn(r.text), at: r.at, end: r.end, text: r.text, steps: r.steps, helperCount: r.helperCount || 0, total: r.total, state: r.state, used: r.used, stopped: r.stopped, last: Math.max(r.end, r.last || 0), lastOwn: r.lastOwn || r.at }); let older = 0;
   for (const s of list) {
     const w = waitingIn(s.session, now); if (w) rows.push(row(s.id, s.project, s, { ...w, end: w.at, steps: 0, total: 0, state: 'waiting' }));
     if (!all && s.last <= since && older >= OLDER && !helpersOf(late, s).length) continue;

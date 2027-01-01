@@ -35,6 +35,10 @@ const when = t => {
   if (m < 1) return 'just now'; if (m < 60) return `${m} min ago`;
   return dateOf(t) === dateOf(Date.now()) ? `today at ${clockOf(t)}` : `${inZone(t, { month: 'short', day: 'numeric' })} at ${clockOf(t)}`;
 };
+// How long ago, and the time and the date: 14 min ago, 13:26 2027/01/01. Both count whole minutes
+// of the clock, so they always agree.
+const stampOf = t => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t)).map(x => [x.type, x.value])); return `${p.hour}:${p.minute} ${p.year}/${p.month}/${p.day}`; };
+const whenClock = t => { const m = Math.floor(Date.now() / 6e4) - Math.floor(t / 6e4), h = Math.floor(m / 60), d = Math.floor(h / 24); return `${m < 1 ? 'just now' : h < 1 ? `${m} min ago` : d < 1 ? `${h} hr ago` : `${d} day${d > 1 ? 's' : ''} ago`}, ${stampOf(t)}`; };
 const used = r => PARTS.filter(([k]) => r[k] > 0);
 // Words the page chose itself, for a message that had none, aren't put in quotes.
 const OURS = /^(?:A picture|A file|\d+ (?:pictures|files)|Started by the Claude app|You stopped Claude|A background task reported back|A note from another chat: [\s\S]*)$/;

@@ -52,3 +52,19 @@ test('a helper of the older log doesn’t make a finished run look unfinished', 
   const project = { name: 'p', sessions: [old, next, help] }, rows = stack([project], [next, old].map(session => ({ id: 'c', name: 'n', project, session, last: session.steps[0].at })), { now });
   assert.equal(rows.length, 1); assert.equal(rows[0].state, 'done'); assert.equal(rows[0].total, 350); assert.equal(rows[0].helperCount, 1); assert.ok(!('lastOwn' in rows[0]));
 });
+
+test('a run shows the time on the clock beside how long ago it was, in the time zone picked in Settings', () => {
+  const dir = path.join(__dirname, '..', 'src', 'core', 'page'), view = fs.readFileSync(path.join(dir, 'view.js'), 'utf8'), stack = fs.readFileSync(path.join(dir, 'stack.js'), 'utf8'), now = Date.parse('2027-01-01T21:40:00Z'), part = (s, a, b) => s.slice(s.indexOf(a), s.indexOf(b));
+  class At extends Date { constructor(...a) { super(...(a.length ? a : [now])); } static now() { return now; } toLocaleString(l, o) { return super.toLocaleString('en-US', o).replace(/\s/g, ' '); } }
+  const { noteOf, whenClock } = vm.runInNewContext(`${part(view, 'let ZONE', 'const used')}ZONE = 'America/Los_Angeles'; const stepsOf = n => n + ' steps', num = String; ${/const lastOf = .*/.exec(stack)[0]}\n${part(stack, 'function noteOf', '// Where a run belongs')}; ({ noteOf, whenClock })`, { Date: At, Intl });
+  const ago = m => now - m * MIN, r = (state, m) => noteOf({ state, steps: 3, total: 900, at: ago(m + 1), end: ago(m) });
+  const at = '14 min ago, 13:26 2027/01/01'; assert.equal(r('done', 14), `3 steps, 900 tokens, ${at}`); assert.equal(r('stopped', 14), `You stopped it ${at}. 3 steps, 900 tokens`); assert.equal(r('quiet', 14), `Last news ${at}. 3 steps, 900 tokens`);
+  assert.equal(noteOf({ state: 'stopped', steps: 3, total: 900, at: ago(50), end: ago(45), last: ago(5), stopped: ago(14) }), `You stopped it ${at}. 3 steps, 900 tokens`);
+  for (let i = 0; i < 60; i++) { const t = ago(15) - i * 1000; assert.match(whenClock(t), i ? /^16 min ago, 13:24 / : /^15 min ago, 13:25 /); }
+  for (const [m, t] of [[0, 'just now, 13:40 2027/01/01'], [-3, 'just now, 13:43 2027/01/01'], [59, '59 min ago, 12:41 2027/01/01'], [60, '1 hr ago, 12:40 2027/01/01'], [820, '13 hr ago, 00:00 2027/01/01'], [821, '13 hr ago, 23:59 2026/12/31'], [1440, '1 day ago, 13:40 2026/12/31'], [4400, '3 days ago, 12:20 2026/12/29']]) assert.equal(whenClock(ago(m)), t);
+});
+
+test('a stopped run knows when it was stopped, also long after its last step', () => {
+  const { stateOf } = require('../src/core/stack'), now = Date.now(), at = m => now - m * MIN, x = { run: 0, at: at(45), stop: 'tool_use' }, s = { runs: [{ at: at(50), text: 'Long command' }, { at: at(5), text: 'Next' }], steps: [x], stops: [at(70), at(20)] }, r = { at: at(50), end: at(45) };
+  assert.equal(stateOf(s, [r], 0, now), 'stopped'); assert.equal(r.stopped, at(20));
+});
