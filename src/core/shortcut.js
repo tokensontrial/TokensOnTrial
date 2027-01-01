@@ -141,4 +141,7 @@ async function open({ home, dir }, { start = page.start, show = page.openLink } 
   }
 }
 
-module.exports = { add, remove, refresh, tidy, status, open, place, ours, quote };
+// The version the icon opens.
+const opens = home => { const c = started(home); return c && versionIn(path.join(folder(home), c)); };
+
+module.exports = { opens, add, remove, refresh, tidy, status, open, place, ours, quote };

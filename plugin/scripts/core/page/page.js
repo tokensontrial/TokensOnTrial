@@ -175,7 +175,7 @@ async function refresh(force, now) {
     // It waits while something is ticked, typed, sorted or being reviewed.
     build = build || d.build; const at = document.activeElement, midway = wants.size || sorting || $('dialog').open || (at && at.matches('main select:not(#place), input:not([type=checkbox], #recentSpan, #find)'));
     if (d.build !== build && !midway) { location.reload(); return; }
-    data = d; checked = Date.now(); drawFresh(); problem(''); if ((d.zone || undefined) !== ZONE) { ZONE = d.zone || undefined; fresh = {}; for (const p of players) p.forget(); if (trims) drawTrims(); } follow();
+    data = d; checked = Date.now(); drawFresh(); drawNewer(d); problem(''); if ((d.zone || undefined) !== ZONE) { ZONE = d.zone || undefined; fresh = {}; for (const p of players) p.forget(); if (trims) drawTrims(); } follow();
     // Redrawing only on a change keeps the keyboard focus where it is.
     if (tab === 'use') load();
     drawLive(d.live); drawPlan(d.plan); if (force || text !== shown) { shown = text; const at = document.activeElement, n = at && at.closest && at.closest('.run') ? [...$('runs').children].indexOf(at.closest('.run')) : -1; draw(d); if (n >= 0 && $('runs').children[n]) $('runs').children[n].querySelector('summary').focus(); }
@@ -326,6 +326,11 @@ $('apply').addEventListener('click', () => press($('apply'), async () => {
 $('shortcut').addEventListener('click', () => press($('shortcut'), async () => { const on = !data.shortcut.on, s = await ask('/shortcut', { on }); toast(on ? `Added ${s.where}. ${s.find}` : 'The shortcut is gone.'); refresh(true); }));
 $('share').addEventListener('change', async e => { try { await ask('/share', { on: e.target.checked }); } catch (x) { toast(x.message); } refresh(true); });
 $('comeBack').addEventListener('change', async e => { try { await ask('/comeback', { on: e.target.checked }); } catch (x) { toast(x.message); } refresh(true); });
+// A session started with a newer version than the one this page runs from.
+function drawNewer(d) {
+  const t = d.update ? `Version ${d.update.version} is installed, and this page still runs ${d.version}. To switch, ${d.update.icon ? 'open it with the Tokens On Trial icon' : 'type /tokens-on-trial:stats-page in a new Claude Code session'}.` : '';
+  $('newer').hidden = !t; if ($('newer').textContent !== t) $('newer').textContent = t;
+}
 function drawApp(a) {
   $('appFiles').checked = a.on; $('appFiles').disabled = !a.on && !a.found;
   $('appNote').textContent = `${a.found || a.on ? 'Reads two things from the Claude app’s own files on this computer: the names of your sessions, and the logs of Cowork. Nothing is changed or sent anywhere. Claude could change these files in an update, and then the page goes back to your first messages as names.' : 'The Claude app’s files weren’t found on this computer.'}${a.on && a.found ? ` Now: ${many(a.names, 'name')} and ${many(a.cowork, 'Cowork session')}.` : ''}`;

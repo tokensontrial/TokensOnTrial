@@ -96,3 +96,25 @@ test('the app’s files are looked for where each system keeps them, and missing
   assert.equal(appDir('/h', {}, 'darwin'), path.join('/h', 'Library', 'Application Support', 'Claude')); assert.equal(appDir('/h', {}, 'linux'), path.join('/h', '.config', 'Claude')); assert.equal(appDir('/h', { APPDATA: '/r' }, 'win32'), path.join('/r', 'Claude'));
   const none = new App('/nowhere/at/all'); assert.equal(none.found(), false); assert.deepEqual([...none.read().titles], []); assert.deepEqual(none.read().dirs, []);
 });
+
+test('the page says which version it is, also while stopped, and when a newer one is installed', async () => {
+  const w = world(), a = w.proj('app'), v = require('../src/core/version'), dir = (n, x) => { const d = path.join(w.base, 'copies', n); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'version.js'), `const VERSION = '${x}';\n`); return d; }; w.log('a1', one(a, T, 'a1', 'One')); await w.load();
+  const server = page.create({ ...on(w), key: 'k' }), at = `http://127.0.0.1:${await page.listen(server, 0)}`, html = async () => (await fetch(at + '/')).text();
+  try { assert.ok((await html()).includes(`Version ${v.VERSION}<`)); server.pause(); assert.ok((await html()).includes(`Version ${v.VERSION}<`)); assert.ok(!(await html()).includes('{{')); } finally { server.close(); server.closeAllConnections(); }
+  await served(w, async ask => {
+    const see = async () => { const d = await ask('/data'); assert.equal(d.version, v.VERSION); return d.update && d.update.version; }; assert.equal(await see(), null);
+    const older = dir('older', '0.9.1'), next = dir('next', '99.0.0'), last = dir('last', '99.1.0');
+    v.noteInstalled(w.home, older); assert.equal(await see(), null); v.noteInstalled(w.home, last); assert.equal(await see(), '99.1.0'); v.noteInstalled(w.home, next); v.noteInstalled(w.home); assert.equal(await see(), '99.1.0', 'an older copy doesn’t hide a newer one');
+    fs.rmSync(last, { recursive: true }); assert.equal(await see(), null, 'one that was removed doesn’t count'); v.noteInstalled(w.home, next); assert.equal(await see(), '99.0.0');
+    v.noteInstalled(w.home, dir('../tot/collector/core', '99.5.0')); assert.equal(await see(), '99.0.0', 'the scheduler’s copy isn’t what’s installed');
+    const link = path.join(w.base, 'link'); fs.symlinkSync(w.home, link, 'junction'); v.noteInstalled(link, path.join(w.home, 'collector', 'core')); assert.equal(await see(), '99.0.0', 'also when the folder is reached through a link');
+    // The icon is named only when it opens the newer one.
+    const icon = path.join(w.base, 'icon'), core = '../tot/shortcut/core-aaaaaaaaaaaa'; fs.writeFileSync(icon, ''); w.daily.set({ shortcut: { file: icon } }); dir(core, '0.9.1'); fs.writeFileSync(path.join(w.home, 'shortcut', 'open.js'), 'require("./core-aaaaaaaaaaaa/shortcut")'); assert.equal((await ask('/data')).update.icon, false); dir(core, '99.0.0'); assert.equal((await ask('/data')).update.icon, true);
+    fs.writeFileSync(path.join(w.home, 'installed.json'), '{'); assert.equal(await see(), null);
+  });
+});
+
+test('the page still hears of a Claude project’s later work', async () => {
+  const w = world(), a = w.proj('app'); w.log('mine', one(a, T, 'a1', 'Mine')); w.log('theirs', [say(a, T + 6e4, 'Theirs', { projectsSession: true }), rep(a, T + 61e3, 'a2', 1000, 10)]); await w.load();
+  await served(w, async ask => { const d = await ask('/data'); assert.equal(d.session.id, 'mine'); assert.equal(d.newer.last, T + 61e3); assert.equal(d.update, null); });
+});

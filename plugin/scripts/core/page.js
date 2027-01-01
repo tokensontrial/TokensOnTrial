@@ -5,7 +5,7 @@ const http = require('http'), fs = require('fs'), path = require('path'), crypto
 const { remove: wipe } = require('./remove');
 const { writeFile } = require('./history'), { runsOf, sessionsOf, helpersOf, lead, latest, isReal } = require('./runs'), { Daily, total } = require('./daily'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview, wide } = require('./overview'), { Tools } = require('./tools'), { log } = require('./log'), { recent } = require('./recent'), { stack } = require('./stack'), { walk } = require('./walk'), { detailOf, filesOf } = require('./detail'), online = require('./online'), live = require('./live'), plan = require('./plan'), { HABITS } = require('./habits'), { failedRun } = require('./fails');
 const { PLACES } = require('./tickets'), { system } = require('./program');
-const { App } = require('./app'), { VERSION, later } = require('./version'), { lock } = require('./lock');
+const { App } = require('./app'), { VERSION, later, newer } = require('./version'), { lock } = require('./lock');
 const PORT = 47821, HOST = '127.0.0.1', ASSETS = __dirname;
 const FILES = { '/': ['page/index.html', 'text/html'], '/more.js': ['page/more.js', 'text/javascript'], '/walk.js': ['page/walk.js', 'text/javascript'], '/stack.js': ['page/stack.js', 'text/javascript'], '/view.js': ['page/view.js', 'text/javascript'], '/card.js': ['page/card.js', 'text/javascript'], '/live.js': ['page/live.js', 'text/javascript'], '/picker.js': ['page/picker.js', 'text/javascript'], '/page.js': ['page/page.js', 'text/javascript'], '/page.css': ['page/page.css', 'text/css'],
   '/about.js': ['page/about.js', 'text/javascript'], '/look.css': ['look/look.css', 'text/css'], '/manrope.woff2': ['look/manrope.woff2', 'font/woff2'],
@@ -94,7 +94,7 @@ function create({ core, daily, key, build = codeNow(), exec, machine, onUse = ()
   // Asked for here, because the shortcut needs this file too.
   const shortcut = require('./shortcut'), at = { home: path.dirname(daily.file), core, daily, exec, machine };
   // Read once, so a page that's open keeps working while its folder is replaced.
-  const files = Object.fromEntries(Object.entries(FILES).map(([k, [f, type]]) => [k, [fs.readFileSync(path.join(ASSETS, f)), type]]));
+  const files = Object.fromEntries(Object.entries(FILES).map(([k, [f, type]]) => [k, [k === '/' ? fs.readFileSync(path.join(ASSETS, f), 'utf8').replace('{{version}}', VERSION) : fs.readFileSync(path.join(ASSETS, f)), type]]));
   let loading = null, ready = 0, paused = null; const app = new App(machine && machine.appDir), readsApp = () => daily.settings().appFiles === true; core.app = () => readsApp() ? app.read() : null;
   const suggest = new Suggest({ core, daily }), share = new Share({ core, daily }), tools = new Tools({ core, daily, exec, machine });
   const isDay = v => v === null || /^\d{4}-\d\d-\d\d$/.test(v), isId = v => typeof v === 'string' && /^[0-9a-f]{12}$/.test(v);
@@ -108,8 +108,10 @@ function create({ core, daily, key, build = codeNow(), exec, machine, onUse = ()
   const folderOf = id => { need(typeof id === 'string' && id); const p = pickOf(id).project; if (!p.root) throw new Error(`${p.name} has no project folder, so there’s nothing to change there. Pick another project at the top.`); return p; };
   const isIds = v => Array.isArray(v) && v.length > 0 && v.length <= 500 && v.every(i => /^[0-9a-f]{12}$/.test(i));
   const need = (ok, v) => { if (!ok) throw Object.assign(new Error('That request isn’t valid.'), { code: 400 }); return v; };
+  // A newer copy than this one, and whether the icon opens it already.
+  const updateOf = () => { const v = newer(at.home); return v && { version: v, icon: shortcut.status(daily, machine).on && shortcut.opens(at.home) === v }; };
   const get = {
-    '/data': q => ({ ...report({ core, daily }, q.get('session'), q.get('project')), check: suggest.job, comeBack: daily.settings().comeBack !== false, openDone: daily.settings().openDone !== false, share: share.status(), shortcut: shortcut.status(daily, machine), live: live.status(daily), plan: plan.status(at), zone: zoneOf(daily), app: { on: readsApp(), found: app.found(), ...core.seenInApp }, online: online.show(path.dirname(daily.file)), build }),
+    '/data': q => ({ ...report({ core, daily }, q.get('session'), q.get('project')), check: suggest.job, comeBack: daily.settings().comeBack !== false, openDone: daily.settings().openDone !== false, share: share.status(), shortcut: shortcut.status(daily, machine), live: live.status(daily), plan: plan.status(at), zone: zoneOf(daily), app: { on: readsApp(), found: app.found(), ...core.seenInApp }, online: online.show(path.dirname(daily.file)), build, version: VERSION, update: updateOf() }),
     '/walk': q => { const p = pickOf(q.get('session')), b = breakdown(daily); need(b.on && !b.off.includes(p.id)); return walk({ projects: core.projects, wordsOf: core.adapter.wordsOf, files: filesOf(core, p.project) }, p, Number(q.get('at'))); },
     '/time': q => { const from = q.get('from'), to = q.get('to'); need(isDay(from) && isDay(to)); const pick = pickOf(q.get('session')); return overview({ core, daily }, q.get('wide') === '1' ? spanOf({ core, daily }, q.get('project'), pick) : pick.project, { from, to }); },
     '/sessions': q => sessionList(core, q.get('project')),
@@ -275,7 +277,7 @@ async function startOnce({ home, dir, open, daily }) {
   }
   await call(s, 'POST', '/start');
   if (open) openLink(link(s));
-  return { link: link(s), opened: open, stops: live.stops(live.status(daily)) };
+  return { link: link(s), version: s.version, opened: open, stops: live.stops(live.status(daily)) };
 }
 // Keeps one that is on from pausing for a page that was closed just before.
 const keep = home => call(readState(home), 'POST', '/start');

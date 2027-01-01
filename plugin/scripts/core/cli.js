@@ -74,6 +74,7 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
   try { ownFolder(home); } catch { /* what needs it says so */ }
   // Runs by itself when a session starts, so it stays silent and never fails loudly.
   if (cmd === 'record') {
+    try { require('./version').noteInstalled(home); } catch { /* it tries again next session */ }
     try { history.scrub(); const n = daily.copyDays(), time = daily.ageFrom(); if (n && time !== null) history.clear(n, time); } catch { /* it tries again next session */ }
     try {
       // Nothing is cleaned up unless the settings could really be read.

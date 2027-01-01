@@ -12,7 +12,7 @@
 </head>
 <body>
 <header>
-  <strong class="brand"><img src="tot-logo.svg" alt="" width="40" height="40">Tokens On Trial</strong>
+  <strong class="brand"><img src="tot-logo.svg" alt="" width="40" height="40"><span>Tokens On Trial<small id="version">Version {{version}}</small></span></strong>
   <nav role="tablist" aria-label="Sections">
     <button type="button" role="tab" id="tab-use" aria-controls="p-use" aria-selected="true">Your tokens</button>
     <button type="button" role="tab" id="tab-log" aria-controls="p-log" aria-selected="false">Log</button>
@@ -25,6 +25,7 @@
 <main class="side">
   <div class="tools"><label>Project <select id="place"></select></label><div class="pick-session"><span id="pickName">Session</span><button type="button" id="pick" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" aria-labelledby="pickName pickNow"><span id="pickNow"></span></button><div id="picker" role="dialog" aria-label="Pick a session" hidden><input type="search" id="find" role="combobox" aria-label="Search" aria-expanded="true" aria-controls="found" aria-autocomplete="list" autocomplete="off" spellcheck="false"><div id="found" role="listbox" aria-label="Sessions"></div><p id="foundNote" class="soft" role="status"></p></div></div><button type="button" id="count" hidden>Count newest session</button></div>
   <p id="problem" role="alert" hidden></p>
+  <p id="newer" role="status" hidden></p>
   <div id="showing" hidden><span id="showingText"></span><button type="button" id="newest" class="quiet">Back to all projects</button></div>
   <section id="empty" hidden><h1 id="emptyHead"></h1><p class="soft" id="emptyNote"></p></section>
 <div id="p-use" role="tabpanel" aria-labelledby="tab-use">
