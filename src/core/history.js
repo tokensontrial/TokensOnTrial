@@ -30,6 +30,13 @@ function writeFile(f, text) {
 
 // Only the owner can open the folder. On Windows it's inside the person's own
 // folder, which Windows already keeps from other people.
+// Copies a folder file by file. On Windows, Node's own way to do it goes wrong
+// when a name has a letter such as é or ’ in it, as a user's folder can.
+function copyFolder(from, to) {
+  fs.mkdirSync(to, { recursive: true });
+  for (const e of fs.readdirSync(from, { withFileTypes: true })) { const a = path.join(from, e.name), b = path.join(to, e.name); if (e.isDirectory()) copyFolder(a, b); else fs.copyFileSync(a, b); }
+}
+
 function ownFolder(dir) { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); if (process.platform !== 'win32') try { fs.chmodSync(dir, 0o700); } catch { /* not ours to change */ } }
 
 // A settings file can hold passwords and keys, so no copy of it is kept. The
@@ -169,4 +176,4 @@ const isTickets = r => r.kind === 'tickets' || (r.kind === undefined && !r.token
 // A changed limit or an added rule isn't a trim that a trial could compare.
 const isTrim = r => !isTickets(r) && r.kind !== 'limit' && r.kind !== 'rule';
 
-module.exports = { COPY_DAYS, ownFolder, settingsBefore, isNew, isTickets, isTrim, History, readFile, writeFile };
+module.exports = { copyFolder, COPY_DAYS, ownFolder, settingsBefore, isNew, isTickets, isTrim, History, readFile, writeFile };

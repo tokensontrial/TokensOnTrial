@@ -3,7 +3,7 @@
 // page, with the computer's own scheduler and no Claude. A copy of the script is kept beside the history, because the
 // plugin's own folder moves when the plugin is updated.
 const fs = require('fs'), path = require('path'), os = require('os'), { spawnSync } = require('child_process');
-const { writeFile } = require('./history'), { system } = require('./program');
+const { writeFile, copyFolder } = require('./history'), { system } = require('./program');
 const KINDS = {
   daily: { NAME: 'TokensOnTrial daily summary', LABEL: 'com.tokensontrial.daily', UNIT: 'tokens-on-trial-daily', TASK: 'task.xml', ABOUT: 'Saves a small daily summary of Claude Code token use on this computer.', args: ['record'] },
   page: { NAME: 'TokensOnTrial stats page', LABEL: 'com.tokensontrial.page', UNIT: 'tokens-on-trial-page', TASK: 'page-task.xml', ABOUT: 'Turns on the program behind the Tokens On Trial stats page.', args: ['page', 'scheduled'] },
@@ -66,7 +66,7 @@ const run = (cmd, args) => spawnSync(cmd === 'schtasks' ? system(cmd) : cmd, arg
 function copyScript(home) {
   const from = __dirname, to = path.join(home, 'collector');
   if (path.resolve(from) === path.resolve(to, 'core')) return;
-  fs.cpSync(from, path.join(to, 'core'), { recursive: true });
+  copyFolder(from, path.join(to, 'core'));
   writeFile(path.join(to, 'tot.js'), "'use strict';\nrequire('./core/cli').main(process.argv.slice(2)).catch(() => { process.exitCode = 1; });\n");
 }
 

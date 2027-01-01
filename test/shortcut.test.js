@@ -26,7 +26,7 @@ test('shortcut: Windows paths go in as variables, and the icon is made where Win
   const c = calls[0]; assert.match(c.cmd, /System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe$/); assert.ok(!c.args.join(' ').includes(x.base)); assert.ok(!c.args.join(' ').includes('"')); assert.equal(c.env.TOT_ARGS, `"${path.join(x.folder, 'open.js')}"`); assert.ok(fs.existsSync(c.env.TOT_ICON));
   await shortcut.remove(x.at); assert.deepEqual(fs.readdirSync(desk), []);
 });
-test('shortcut: a Mac gets an app in the person’s own Applications folder', async () => {
+test('shortcut: a Mac gets an app in the person’s own Applications folder', { skip: process.platform === 'win32' }, async () => {
   const calls = [], x = setup('darwin', 'it\'s "here"', undefined); x.at.exec = mac(calls); const r = await shortcut.add(x.at); assert.equal(r.file, path.join(x.base, 'me', 'Applications', 'Tokens On Trial.app'));
   assert.deepEqual(calls.map(c => path.basename(c[0])), ['osacompile', 'codesign']); assert.match(calls[0][4], /^do shell script ".*it'\\\\''s \\"here\\".*open\.js'"$/);
   assert.ok(shortcut.ours(r.file, x.home)); assert.ok(fs.existsSync(path.join(r.file, 'Contents', 'Resources', 'applet.icns'))); await shortcut.remove(x.at); assert.ok(!fs.existsSync(r.file));

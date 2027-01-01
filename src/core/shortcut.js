@@ -4,7 +4,7 @@
 // Nothing runs until it's opened. It starts a copy of the script kept beside the
 // history, because the plugin's own folder moves when the plugin is updated.
 const fs = require('fs'), path = require('path'), os = require('os'), { spawnSync } = require('child_process'), { pathToFileURL } = require('url');
-const { writeFile, ownFolder } = require('./history'), { system } = require('./program'), page = require('./page');
+const { writeFile, ownFolder, copyFolder } = require('./history'), { system } = require('./program'), page = require('./page');
 const NAME = 'Tokens On Trial', ABOUT = 'Opens the Tokens On Trial stats page';
 const WHERE = { win32: 'on your desktop', darwin: 'in the Applications folder inside your home folder', linux: 'in your apps menu' };
 const FIND = { win32: 'Double-click it.', darwin: 'Press Command and Space, type “Tokens On Trial” and press Return. You can also drag it to the Dock.', linux: 'Search for “Tokens On Trial”.' };
@@ -73,7 +73,7 @@ function place(home, { platform = process.platform, node = process.execPath, use
 function copy(home, { dir, platform = process.platform }) {
   const to = folder(home), core = here(home) ? path.basename(__dirname) : 'core-' + page.codeNow(), at = path.join(to, core); ownFolder(home); fs.mkdirSync(to, { recursive: true });
   let before; try { before = /"\.\/(core-[0-9a-f]+)\/shortcut"/.exec(fs.readFileSync(opener(home), 'utf8'))[1]; } catch { /* the first one */ }
-  if (!fs.existsSync(at)) { const tmp = `${at}.${process.pid}.tmp`; fs.cpSync(__dirname, tmp, { recursive: true }); try { fs.renameSync(tmp, at); } catch (e) { fs.rmSync(tmp, { recursive: true, force: true }); if (!fs.existsSync(at)) throw e; } }
+  if (!fs.existsSync(at)) { const tmp = `${at}.${process.pid}.tmp`; copyFolder(__dirname, tmp); try { fs.renameSync(tmp, at); } catch (e) { fs.rmSync(tmp, { recursive: true, force: true }); if (!fs.existsSync(at)) throw e; } }
   // An app opened from the desktop on a Mac or Linux doesn't get the person's own PATH, which Git and Claude Code are found with.
   const keep = platform === 'win32' ? '' : process.env.PATH || '';
   writeFile(opener(home), `'use strict';\n// Opens the stats page. Made by the Tokens On Trial plugin, and replaced when it's updated.\n${keep ? `process.env.PATH = [process.env.PATH, ${JSON.stringify(keep)}].filter(Boolean).join(':');\n` : ''}require("./${core}/shortcut").open(${JSON.stringify({ home, dir })});\n`);

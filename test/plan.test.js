@@ -15,7 +15,7 @@ test('plan: turned on after a look, runs for real, and turned off again without 
   const was = '{\n    "model": "opus",\n    "env": { "KEY": "secret" }\n}\n', x = setup(was), p = plan.preview(x.at, true);
   assert.equal(fs.readFileSync(x.file, 'utf8'), was); assert.ok(!JSON.stringify(p.files).includes('secret')); assert.throws(() => plan.apply(x.at, true, 'nope'), /changed/);
   assert.equal(turn(x, true).on, true); const s = JSON.parse(fs.readFileSync(x.file, 'utf8')); assert.equal(s.env.KEY, 'secret'); assert.equal(s.model, 'opus');
-  const soon = Math.round(Date.now() / 1000) + 3600, run = input => spawnSync('sh', ['-c', s.statusLine.command], { input, encoding: 'utf8' });
+  const soon = Math.round(Date.now() / 1000) + 3600, run = input => spawnSync(...(process.platform === 'win32' ? ['powershell', ['-NoProfile', '-Command', s.statusLine.command]] : ['sh', ['-c', s.statusLine.command]]), { input, encoding: 'utf8' });
   assert.equal(run('{}').stdout.trim(), ''); assert.equal(run('not json').status, 0);
   assert.equal(run(JSON.stringify({ rate_limits: { five_hour: { used_percentage: 23.4, resets_at: soon }, seven_day: { used_percentage: 41, resets_at: soon } } })).stdout.trim(), 'Plan used: 5 hours 23%, week 41%');
   const st = plan.status(x.at); assert.equal(st.five.used, 23.4); assert.equal(st.week.over, false); assert.equal(plan.status(x.at, Date.now() + 9e6).five.over, true);

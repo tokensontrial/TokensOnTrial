@@ -40,6 +40,9 @@ test('hours: shown first, then one job, and both jobs share the copy without los
   x.daily.set({ collectAt: '21:00' }); live.setHours(x, null); assert.ok(fs.existsSync(dir), 'the daily summary still needs it'); assert.equal(live.status(x.daily).hours, null);
   x.daily.set({ collectAt: undefined }); live.setHours(x, DAY, true); live.setHours(x, null); assert.ok(!fs.existsSync(dir));
 });
+test('hours: a home folder with a letter like é in its name gets its copy too', () => {
+  const x = build(), home = path.join(x.base, 'Zoë’s tot'); live.setHours({ ...x, home, daily: new Daily(home) }, DAY, true); assert.ok(fs.existsSync(path.join(home, 'collector', 'core', 'cli.js'))); assert.ok(fs.existsSync(path.join(home, 'collector', 'core', 'look', 'manrope.woff2')));
+});
 test('hours: a refused job changes nothing', () => {
   const x = build(); assert.throws(() => live.setHours({ ...x, exec: () => ({ status: 1, stderr: 'Access is denied.' }) }, DAY, true), /Access is denied/); assert.equal(live.status(x.daily).hours, null);
 });
@@ -50,11 +53,11 @@ test('hours: a refused change keeps the old hours, or says that they are gone', 
   assert.throws(() => live.setHours({ ...x, exec: once }, { from: '09:00', to: '20:00' }, true), /still set/); assert.deepEqual(live.status(x.daily).hours, DAY); assert.ok(fs.existsSync(path.join(dir, 'tot.js')));
   assert.throws(() => live.setHours({ ...x, exec: () => ({ status: 1, stderr: 'No.' }) }, { from: '09:00', to: '20:00' }, true), /off now too/); assert.equal(live.status(x.daily).hours, null); assert.equal(live.set(x.daily, {}).on, true);
 });
-test('start: two at once give one program', { skip: process.platform === 'win32' }, async () => {
+test('start: two at once give one program', async () => {
   const x = build(), o = { home: x.home, dir: x.dir, open: false }, [a, b] = await Promise.all([page.start(o), page.start(o)]); assert.equal(a.link, b.link); assert.equal(fs.existsSync(path.join(x.home, 'page.lock')), false);
   const u = new URL(a.link); await page.stop(x.home); await new Promise(r => setTimeout(r, 300)); await assert.rejects(fetch(u.origin + '/'));
 });
-test('start: a lock left by a crash doesn’t hold up the next start, and a program that was replaced ends', { skip: process.platform === 'win32' }, async () => {
+test('start: a lock left by a crash doesn’t hold up the next start, and a program that was replaced ends', async () => {
   const x = build(), dead = require('child_process').spawnSync(process.execPath, ['-e', '']).pid; fs.mkdirSync(x.home, { recursive: true }); fs.writeFileSync(path.join(x.home, 'page.lock'), String(dead)); const t = Date.now();
   try { await page.start({ home: x.home, dir: x.dir, open: false }); assert.ok(Date.now() - t < 7000); } finally { await page.stop(x.home); }
   const server = await page.serve({ core: x.core, daily: x.daily, idle: 200 }), gone = new Promise(ok => server.on('close', ok)), f = path.join(x.home, 'page.json'); fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), pid: 1 }));
@@ -72,7 +75,7 @@ test('hours: the job starts it only inside the hours, only while live, and only 
   assert.equal(await go(at(1, 21)), false); assert.equal(await go(at(1, 9), true), false); live.set(x.daily, { on: false }); assert.equal(await go(at(1, 9)), false); assert.equal(started.length, 0);
   live.set(x.daily, { on: true }); assert.equal(await go(at(1, 9)), true); assert.equal(started[0].open, false);
 });
-test('hours: the real command starts a real program from its own copy, and Stop ends it', { skip: process.platform === 'win32' }, async () => {
+test('hours: the real command starts a real program from its own copy, and Stop ends it', async () => {
   const x = build(), h = new Date().getHours(), two = n => String((n + 24) % 24).padStart(2, '0') + ':00'; live.setHours(x, { from: two(h - 1), to: two(h + 2) }, true);
   const r = require('child_process').spawnSync(process.execPath, ['-e', `require(${JSON.stringify(path.join(x.home, 'collector', 'core', 'cli.js'))}).main(['page','scheduled'],${JSON.stringify({ dir: x.dir, historyDir: path.join(x.home, 'history') })})`], { encoding: 'utf8', timeout: 20e3 });
   try { assert.equal(r.stdout + r.stderr, ''); assert.equal(await page.running(x.home), true); } finally { await page.stop(x.home); }

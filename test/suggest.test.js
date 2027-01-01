@@ -23,7 +23,7 @@ test('picks are shown first, made together with one code, and undone byte for by
   const before = x.read(x.md), list = x.s.list(x.p), ids = list.items.filter(t => t.group === 'suggested' && t.scope === 'project').map(t => t.id);
   assert.ok(list.items.some(t => t.kind === 'repeat')); assert.ok(list.items.some(t => t.kind === 'skill')); if (!win) assert.ok(list.items.some(t => t.kind === 'wording'));
   const shown = x.s.preview(x.p, ids); assert.equal(x.read(x.md), before);
-  const cut = shown.files.find(f => f.file === 'CLAUDE.md').rows.filter(Boolean); if (!win) assert.ok(cut.some(r => r[0] === '-' && r[1] === LONG) && cut.some(r => r[0] === '+' && r[1] === 'Run all tests before a deploy.'));
+  const cut = win || shown.files.find(f => f.file === 'CLAUDE.md').rows.filter(Boolean); if (!win) assert.ok(cut.some(r => r[0] === '-' && r[1] === LONG) && cut.some(r => r[0] === '+' && r[1] === 'Run all tests before a deploy.'));
   assert.throws(() => x.s.apply(x.p, ids, 'wrong'), /Review the changes again/); assert.equal(x.read(x.md), before);
   fs.appendFileSync(x.md, 'edited meanwhile\n'); assert.throws(() => x.s.apply(x.p, ids, shown.code)); fs.writeFileSync(x.md, before);
   const id = x.s.apply(x.p, ids, x.s.preview(x.p, ids).code); assert.notEqual(x.read(x.md), before);

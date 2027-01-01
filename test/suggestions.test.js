@@ -1,6 +1,6 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
-const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), doc = read('docs/suggestions.md'), part = h => doc.split(/^## /m).find(s => s.startsWith(h)), ids = h => [...part(h).matchAll(/^\| `([\w-]+)` \|/gm)].map(m => m[1]).sort();
+const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\r\n/g, '\n'), doc = read('docs/suggestions.md'), part = h => doc.split(/^## /m).find(s => s.startsWith(h)), ids = h => [...part(h).matchAll(/^\| `([\w-]+)` \|/gm)].map(m => m[1]).sort();
 const { HABITS } = require('../src/core/habits'), { LIMITS } = require('../src/core/limits');
 
 test('the list names every trim, habit and limit there is, and nothing else', () => {
