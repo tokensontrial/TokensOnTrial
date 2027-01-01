@@ -4,6 +4,7 @@
 // Before any session is paid for, each check has to fail on the starting code
 // and pass on the finished code.
 const fs = require('fs'), os = require('os'), path = require('path'), { spawn, spawnSync } = require('child_process'), crypto = require('crypto');
+const { remove: wipe } = require('./remove');
 const { program, safeEnv } = require('./program');
 const { readFile, isNew, settingsBefore } = require('./history'), { sha } = require('./trims');
 const { stepCost } = require('./prices');
@@ -72,7 +73,7 @@ function checkout(root, rev, dest) {
   const index = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tot-index-')), 'index'), env = { ...safeEnv(), GIT_INDEX_FILE: index }, go = (...a) => spawnSync(program('git'), [...PLAIN, ...a], { cwd: root, env, encoding: 'utf8', maxBuffer: 1 << 28 });
   fs.mkdirSync(dest, { recursive: true });
   try { for (const a of [['read-tree', rev], ['checkout-index', '-a', '-f', '--prefix=' + dest.replace(/\\/g, '/') + '/']]) { const r = go(...a); if (r.status) fail(`Git couldn’t make a copy of commit ${rev}: ${(r.stderr || '').trim()}`); } }
-  finally { fs.rmSync(path.dirname(index), { recursive: true, force: true }); }
+  finally { wipe(path.dirname(index), { recursive: true, force: true }); }
 }
 // What Claude Code loads is always today's, as that's what is being compared.
 const LOADS = /(^|[\\/])(CLAUDE(\.local)?|AGENTS)\.md$|^\.claude[\\/]|^\.mcp\.json$/;
@@ -120,7 +121,7 @@ function prove(rec, root, tasks, historyDir) {
         else say[c.name] += '; fails when the old text is ignored';
       }
     }
-  } finally { fs.rmSync(top, { recursive: true, force: true, maxRetries: 3 }); }
+  } finally { wipe(top, { recursive: true, force: true, maxRetries: 3 }); }
   if (bad.length) fail('No session has run, because a check isn’t fair:\n' + bad.join('\n'));
   return out;
 }
@@ -134,7 +135,7 @@ function copyTo(dest, root, files, rec, version, historyDir, task = {}, finished
   for (const f of files) { fs.mkdirSync(path.dirname(path.join(dest, f)), { recursive: true }); fs.copyFileSync(path.join(root, f), path.join(dest, f)); }
   if (version === 'old') for (const f of rec.files) {
     const rel = path.relative(f.path.startsWith(root + path.sep) ? root : fs.realpathSync(root), f.path), to = path.join(dest, rel);
-    if (isNew(f)) fs.rmSync(to, { force: true });
+    if (isNew(f)) wipe(to, { force: true });
     else if (f.keys) fs.writeFileSync(to, settingsBefore(readFile(path.join(root, rel)), f));
     else { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(path.join(historyDir, rec.id, f.copy), to); }
   }
@@ -153,23 +154,23 @@ async function run(plan, rec, root, tasks, historyDir, log = () => {}) {
     save(path.join(plan.dir, 'tasks.json'), tasks); }
   const settings = path.join(plan.dir, 'run-settings.json'); save(settings, { permissions: { allow: tasks.allow || [] } });
   const todo = json(key).filter(r => !fs.existsSync(path.join(plan.dir, 'results', r.run, 'result.json')));
-  for (const n of openIn(plan.dir)) { if (!fs.existsSync(path.join(plan.dir, 'results', n, 'result.json'))) lose(plan.dir); fs.rmSync(path.join(plan.dir, 'open', n), { force: true }); }
+  for (const n of openIn(plan.dir)) { if (!fs.existsSync(path.join(plan.dir, 'results', n, 'result.json'))) lose(plan.dir); wipe(path.join(plan.dir, 'open', n), { force: true }); }
   let stop = null;
   const worker = async () => {
     for (let r; !stop && (r = todo.shift());) {
       const task = tasks.tasks.find(t => t.id === r.task), copy = path.join(copies, r.run), res = path.join(plan.dir, 'results', r.run);
-      fs.rmSync(copy, { recursive: true, force: true });
+      wipe(copy, { recursive: true, force: true });
       copyTo(copy, root, files, rec, r.version, historyDir, task);
       const mark = path.join(plan.dir, 'open', r.run); save(mark, '');
       const a = await runClaude(copy, task.prompt, settings, tasks.model);
       // A session that stopped halfway used tokens too, though the trial can't use its work.
-      if (!a.ok) { fs.rmSync(mark, { force: true }); lose(plan.dir, a.tokens); stop = stop || a.error; return; }
+      if (!a.ok) { wipe(mark, { force: true }); lose(plan.dir, a.tokens); stop = stop || a.error; return; }
       git(copy, 'add', '-A');
       const skip = rec.files.map(f => ':(exclude)' + path.relative(f.path.startsWith(root + path.sep) ? root : fs.realpathSync(root), f.path).replace(/\\/g, '/'));
       save(path.join(res, 'reply.md'), a.reply); save(path.join(res, 'changes.diff'), git(copy, 'diff', '--cached', '--', '.', ...skip).stdout || '');
       bring(copy, root, task);
       const checks = task.checks.map(c => c.run ? { name: c.name, pass: passes(c, copy) } : { name: c.name, pass: null, look: c.look || null });
-      save(path.join(res, 'result.json'), { run: r.run, task: r.task, cost: a.cost, tokens: a.tokens, refused: a.refused, checks }); fs.rmSync(mark, { force: true }); log(`${r.run} finished`);
+      save(path.join(res, 'result.json'), { run: r.run, task: r.task, cost: a.cost, tokens: a.tokens, refused: a.refused, checks }); wipe(mark, { force: true }); log(`${r.run} finished`);
     }
   };
   await Promise.all([worker(), worker(), worker()]);
@@ -226,7 +227,7 @@ function reveal(dir, scores = {}) {
     costPerVersion: Object.fromEntries(['old', 'new'].map(v => [v, +done.filter(r => key.find(k => k.run === r.run).version === v).reduce((n, r) => n + (r.cost || 0), 0).toFixed(2)])), refused: no,
     costNote: (differ ? `Claude was refused ${times(no.old.times)} with the old text and ${times(no.new.times)} with the new. It then has to do that work another way, which costs extra, so these costs can’t be compared. ` : '') + 'What each version’s runs cost. Runs vary a lot, so a gap here is not proof of a saving or of a loss.' };
   save(path.join(dir, 'scores.json'), scores); save(path.join(dir, 'outcome.json'), out);
-  fs.rmSync(path.join(dir, 'copies'), { recursive: true, force: true, maxRetries: 3 });
+  wipe(path.join(dir, 'copies'), { recursive: true, force: true, maxRetries: 3 });
   return out;
 }
 

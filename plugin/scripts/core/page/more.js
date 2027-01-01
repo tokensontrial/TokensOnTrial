@@ -40,7 +40,7 @@ async function loadPart(tab) {
   try {
     if (tab === 'trim') await drawHabits();
     if (tab === 'log') { const d = await ask(logFrom()); if (fresh.log === mark) { logged = d; drawLog(); } }
-    if (tab === 'time') { const d = await ask('/time?' + inProject(range ? `&from=${range.from}&to=${range.to}` : '')); if (id === sid() && fresh.time === mark) { time = d; drawTime(); } }
+    if (tab === 'time') { const d = await ask('/time?' + inProject(range ? `&from=${range.from}&to=${range.to}` : '')); if (id === sid() && fresh.time === mark) { time = d; time.mark = mark; drawTime(); } }
     if (tab === 'tools') { const d = await ask('/tools?' + inProject()); if (id === sid()) { tools = d; drawTools(); } }
     if (tab === 'settings') { keeping = await ask('/keeping'); drawKeeping(); }
   } catch (e) { fresh[tab] = ''; problem(e.message); }
@@ -145,7 +145,7 @@ function drawTime() {
   if (d.to === today && i >= 0) $('span').value = i; spanText();
   $('covers').textContent = `${many(d.days, 'day')}, ${many(n.sessions, 'session')}`;
   drawSpan(d); const none = !n.tokens; $('running').hidden = !d.line.length;
-  for (const id of ['types', 'context', 'stops1', 'back', 'fails', 'results', 'looks', 'small', 'files', 'daily', 'savings', 'covered']) $(id).hidden = none;
+  for (const id of ['types', 'context', 'stops1', 'back', 'fails', 'results', 'looks', 'small', 'files', 'twice', 'daily', 'savings', 'covered']) $(id).hidden = none;
   if (none) { $('share1').replaceChildren(make('h3', 'big', 'Nothing in these days'), make('p', 'soft', d.first ? `The first day with numbers is ${dayName(d.first)}.` : 'No sessions have been counted yet.')); return; }
   const block = (cls, p, text) => { const e = make('div', cls, make('b', '', `${Math.round(p)}%`), est(), make('small', '', text)); e.style.flex = `${Math.max(p, 1)} 1 0`; return e; };
   const stat = (v, t) => make('div', '', make('b', '', v), make('small', '', t));
@@ -177,6 +177,7 @@ function drawTime() {
   $('smallList').replaceChildren(...(j.count ? [make('p', '', `${many(j.count, 'small job')} ran on a big model and made up ${part(j.cost)} of your cost in these days. ${j.apart.count ? `${j.apart.count === j.count ? j.count === 1 ? 'It was' : 'All were' : `${num(j.apart.count)} of them ${j.apart.count === 1 ? 'was' : 'were'}`} a helper agent or a chat of its own, where ${modelName(j.smaller)} would have cost at most ${less(j.apart)} less.` : 'All were part of longer chats, where a switch pays for the whole conversation again, so it may save nothing.'}`),
     folded(j.list, 5, x => line(quoted(x.name), `${num(x.tokens)} tokens`, `${WHERE[x.kind]}, on ${modelName(x.model)}. ${[x.looks ? `Looked things up ${x.looks === 1 ? 'once' : `${num(x.looks)} times`}` : '', x.changes ? `${x.looks ? 'made' : 'Made'} ${many(x.changes, 'edit')}` : ''].filter(Boolean).join(' and ')}. ${modelName(j.smaller)} would have cost at most ${less(x)} less.`)),
     make('p', 'soft cost', `To change it, type /model at the start of a new chat, or ask Claude to use ${modelName(j.smaller).split(' ')[0]} for helper agents that only search. If it happens often, the Trim tab offers a rule for it.`)] : [make('p', 'soft', 'No clear case in these days.')]));
+  $('twiceList').replaceChildren(...(d.repeats.count ? [make('p', '', `Claude read ${many(d.repeats.files, 'file')} again ${many(d.repeats.count, 'time')} for nothing. That added ${num(d.repeats.tokens)} tokens, and with every later step it made up ${part(d.repeats.cost)} of your cost in these days (estimated).`), ...sizes(d.repeats.list.map(f => [f.path, f.tokens, f.times]), f => `${f[2] === 1 ? 'Once' : `${num(f[2])} times`} too often`)] : [make('p', 'soft', 'No file was read twice for nothing in these days, or their logs are gone.')]));
   $('filesList').replaceChildren(...(d.files.length ? [...sizes(d.files.map(f => [f.path, f.tokens, f.times, f.most]), f => `Read ${f[2] === 1 ? 'once' : `${num(f[2])} times`}${f[2] > 1 ? `, up to ${num(f[3])} tokens at a time` : ''}`)] : [make('p', 'soft', 'Claude didn’t open any files in these days, or their logs are gone.')]));
   drawDays(d.byDay);
   $('savingsList').replaceChildren(...(d.trims.length ? d.trims.map(drawSaving) : [make('p', 'soft', 'No trims yet. When you make one, this shows what it saved and what it used.')]));

@@ -76,7 +76,7 @@ async function drawStack(force, sliding) {
   const settle = force || sliding ? () => {} : holdStill(rowsNow().some(r => !pods.has(keyOf(r))));
   const rows = onlineNow() ? [] : rowsNow(), off = data.session && !data.stack; $('stack').hidden = $('stackNote').hidden = !rows.length;
   $('walkNone').hidden = !!rows.length || !!onlineNow(); $('walkNone').textContent = off ? 'The breakdown is off, so there’s nothing to go through. Turn it on in Settings.' : data.recentHidden ? 'The breakdown is off here, so there’s nothing to go through. Turn it on in Settings.' : 'There’s no run to go through yet.';
-  const on = data.online || [], at = on.length ? Math.min(...on.map(p => p.at)) : 0; $('stackOnline').hidden = !at || !!place || !!picked || !rows.length;
+  const on = (data.online || []).filter(p => p.at), at = on.length ? Math.min(...on.map(p => p.at)) : 0; $('stackOnline').hidden = !at || !!place || !!picked || !rows.length;
   if (at) $('stackOnline').textContent = `Chats and calls in the Claude app run online, and this page can’t see them start. Their numbers were looked up ${when(at)}. Anything newer isn’t in yet.`;
   const span = Number($('recentSpan').value), minutes = [5, 10, 20, 30, 60, 120, 360, 1440][span], within = reachOf(rows, Date.now() - minutes * 6e4), byKey = new Map(rows.map(r => [keyOf(r), r])), box = $('stack'), still = !force && outOfSight();
   // The newest finished run opens by itself. The page's own command isn't one of them, and neither is

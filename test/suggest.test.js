@@ -16,7 +16,8 @@ async function setup(reply) {
 }
 const win = process.platform === 'win32';
 
-test('picks are shown first, made together with one code, and undone byte for byte', async () => {
+// Its stand-in for Claude doesn't run on Windows, and without that no instruction file changes.
+test('picks are shown first, made together with one code, and undone byte for byte', { skip: process.platform === 'win32' }, async () => {
   const x = await setup({ suggestions: [{ file: 1, old: LONG, new: 'Run all tests before a deploy.', why: 'Drops the story' }] });
   if (!win) await x.withFake(() => x.s.askClaude(x.p));
   fs.writeFileSync(path.join(x.root, '.mcp.json'), '{"mcpServers":{"docs":{"command":"x"}}}');

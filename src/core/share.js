@@ -4,6 +4,7 @@
 // computer, stores no passwords, and works in its own copy of the repository,
 // so it never touches the person's own files or unfinished work.
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
+const { remove: wipe } = require('./remove');
 const { day, dayBefore } = require('./daily');
 const { program, safeEnv } = require('./program');
 const { writeFile } = require('./history'), { runsOf, sessionsOf, helpersOf, lead, PARTS } = require('./runs');
@@ -81,7 +82,7 @@ class Share {
   async fresh({ repo, branch }, ask) {
     let has = false; try { has = await this.git(['config', 'remote.origin.url']) === repo; } catch { /* no copy yet */ }
     if (!has) {
-      fs.rmSync(this.clone, { recursive: true, force: true }); fs.mkdirSync(this.home, { recursive: true });
+      wipe(this.clone, { recursive: true, force: true }); fs.mkdirSync(this.home, { recursive: true });
       await this.git(['clone', '--quiet', '--depth', '1', '--no-tags', ...(branch ? ['--branch', branch] : []), '--', repo, this.clone], { cwd: this.home, ask });
     }
     const b = branch || await this.git(['symbolic-ref', '--short', 'HEAD']);
@@ -142,8 +143,8 @@ class Share {
   async locked(fn, quiet) {
     const take = () => { try { fs.mkdirSync(this.home, { recursive: true }); fs.writeFileSync(this.lock, String(process.pid), { flag: 'wx' }); return true; } catch (e) { if (e.code !== 'EEXIST') throw e; return false; } };
     const alive = () => { try { process.kill(+fs.readFileSync(this.lock, 'utf8') || -1, 0); return Date.now() - fs.statSync(this.lock).mtimeMs < 30 * 60e3; } catch (e) { return e.code === 'EPERM'; } };
-    if (!take()) { if (alive()) { if (quiet) return false; fail('An update is running or waiting for its turn. Try again in a few minutes.'); } fs.rmSync(this.lock, { force: true }); if (!take()) return false; }
-    try { return await fn(); } finally { fs.rmSync(this.lock, { force: true }); }
+    if (!take()) { if (alive()) { if (quiet) return false; fail('An update is running or waiting for its turn. Try again in a few minutes.'); } wipe(this.lock, { force: true }); if (!take()) return false; }
+    try { return await fn(); } finally { wipe(this.lock, { force: true }); }
   }
 
   // Called by the hook. The sending goes on by itself, because it can wait for
@@ -175,8 +176,8 @@ class Share {
     if (code !== 'remove') return { removed: false, code: 'remove', deletes: this.names().map(f => s.folder === '.' ? f : `${s.folder}/${f}`), from: s.repo };
     await this.locked(async () => {
       const b = await this.fresh(s, true), dir = this.place(s.folder);
-      if (this.ours(dir)) { for (const f of this.names()) fs.rmSync(path.join(dir, f), { force: true }); await this.commit(s.folder, 'Remove token stats', b, true); }
-      this.daily.set({ share: undefined }); fs.rmSync(this.clone, { recursive: true, force: true }); fs.rmSync(this.stateFile, { force: true });
+      if (this.ours(dir)) { for (const f of this.names()) wipe(path.join(dir, f), { force: true }); await this.commit(s.folder, 'Remove token stats', b, true); }
+      this.daily.set({ share: undefined }); wipe(this.clone, { recursive: true, force: true }); wipe(this.stateFile, { force: true });
     });
     return { removed: true, note: 'The page is gone from the site. Older versions stay in the repository’s history.' };
   }

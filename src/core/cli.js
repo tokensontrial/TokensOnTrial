@@ -3,7 +3,7 @@
 // diff, which is printed as text so it can be shown to the person as it is.
 const fs = require('fs'), os = require('os'), crypto = require('crypto'), path = require('path');
 const { Core, same } = require('./index'), report = require('./report'), edits = require('./edits'), examples = require('./examples'), tickets = require('./tickets'), trial = require('./trial');
-const { readFile, isTickets, isTrim, isNew, ownFolder, COPY_DAYS } = require('./history'), { Daily, megabytes, day, dayBefore } = require('./daily'), schedule = require('./schedule');
+const { readFile, isTickets, isTrim, isNew, ownFolder, COPY_DAYS } = require('./history'), { Daily, megabytes, day, dayBefore } = require('./daily'), schedule = require('./schedule'), live = require('./live');
 const { sha } = require('./trims'), { Suggest } = require('./suggest'), { Share } = require('./share'), rules = require('./rules'), { warning } = require('./back'), limits = require('./limits'), habits = require('./habits'), { names } = require('./names'), { fits } = require('./replay'), { overview } = require('./overview'), { spent, keep: keepCosts } = require('./spent');
 const md = require('./markdown');
 const fail = m => { throw new Error(m); };
@@ -77,11 +77,13 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
     try { history.scrub(); const n = daily.copyDays(); if (n) history.clear(n); } catch { /* it tries again next session */ }
     try {
       const s = daily.settings();
-      if (s.collectAt) schedule.copyScript(home);
+      if (s.collectAt || live.status(daily).hours) schedule.copyScript(home); // A page that runs from the copy still needs it.
+      else if (fs.existsSync(path.join(home, 'collector')) && !await require('./page').running(home)) schedule.tidy(home);
       if (s.claudeDir && !dir && !process.env.CLAUDE_CONFIG_DIR) core.dir = s.claudeDir;
       if (daily.due()) { await core.load(); if (daily.save(core.projects)) keepCosts(core, core.projects); await new Suggest({ core, daily }).collect(core.projects); }
     } catch { /* it tries again next session */ }
     try { const s = require('./shortcut'), at = { home, daily, exec, machine }; s.refresh(at); await s.tidy(at); } catch { /* it tries again next session */ }
+    try { require('./plan').refresh({ home, core }); } catch { /* it tries again next session */ }
     try { new Share({ core, daily }).hand(core.dir); } catch { /* the page shows what went wrong */ }
     return;
   }
@@ -93,6 +95,8 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
   if (cmd === 'page') {
     const page = require('./page');
     if (sub === 'serve') return page.serve({ core, daily });
+    // What the computer's scheduler runs, so it stays silent.
+    if (sub === 'scheduled') { try { await live.byClock({ home, daily, dir }); } catch { /* the shortcut and the command still open it */ } return; }
     if (sub === 'stop') return out({ stopped: await page.stop(home) });
     const shortcut = require('./shortcut'), at = { home, core, daily, exec, machine };
     if (sub === 'shortcut' && (!rest.length || rest[0] === 'on')) return out(await shortcut.add(at));
@@ -125,12 +129,12 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
     const s = daily.size(), at = daily.settings().collectAt || null, about = n => megabytes(s.perDay * n), now = daily.settings().historyDays;
     const state = keep => ({ keepsDays: keep, on: keep > 0, collectAt: at, collects: at ? `every day at ${at}, or the next chance if the computer is off` : 'when a Claude Code session starts, at most twice a day', savedNow: megabytes(s.bytes), daysSaved: s.daysSaved, firstDay: s.firstDay, file: daily.file, choices: [90, 180, 365, 1095, 1825].map(n => ({ days: n, size: about(n) })), sizeHow: s.how });
     if (o.keep !== undefined && o.at !== undefined) fail('Change the days and the time one at a time.');
-    if (o.at === 'off') { if (at) { schedule.turnOff({ home, ...machine }, exec); daily.set({ collectAt: undefined, claudeDir: undefined }); } return out({ changed: !!at, collects: 'when a Claude Code session starts, at most twice a day' }); }
+    if (o.at === 'off') { if (at) { schedule.turnOff({ home, ...machine, keep: !!live.status(daily).hours || await require('./page').running(home) }, exec); daily.set({ collectAt: undefined, claudeDir: undefined }); } return out({ changed: !!at, collects: 'when a Claude Code session starts, at most twice a day' }); }
     if (o.at !== undefined) {
       if (!now) fail('Saving is turned off. Set how many days to keep first.');
       const t = schedule.parse(o.at).text, j = schedule.job(t, { home, ...machine }), code = 'at-' + t.replace(':', '');
       if (o.code !== code) return out({ changed: false, collectAt: t, creates: j.where, runs: `${machine && machine.node || process.execPath} ${path.join(home, 'collector', 'tot.js')} record`, code, next: `Nothing has changed yet. This adds a daily job to this computer’s own scheduler. After the person’s yes, run it again with --code ${code}` });
-      schedule.turnOn(t, { home, ...machine }, exec); daily.set({ collectAt: t, claudeDir: process.env.CLAUDE_CONFIG_DIR ? core.dir : undefined });
+      schedule.turnOn(t, { home, ...machine, keep: !!live.status(daily).hours || await require('./page').running(home) }, exec); daily.set({ collectAt: t, claudeDir: process.env.CLAUDE_CONFIG_DIR ? core.dir : undefined });
       return out({ changed: true, collectAt: t, created: j.where, remove: 'summary --at off' });
     }
     if (o.keep === undefined) return out(state(now));
@@ -138,7 +142,7 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
     // A shorter time deletes days that can't be worked out again, so it's shown first.
     const data = daily.read(), lost = n ? daily.prune(data, n) : 0, code = `keep-${n}-${lost}`;
     if (lost && o.code !== code) return out({ changed: false, days: n, size: about(n), wouldDelete: lost, code, next: `Nothing has changed yet. This deletes ${lost} saved ${lost === 1 ? 'day' : 'days'} for good. After the person’s yes, run it again with --code ${code}` });
-    if (!n && at) { schedule.turnOff({ home, ...machine }, exec); daily.set({ collectAt: undefined, claudeDir: undefined }); }
+    if (!n && at) { schedule.turnOff({ home, ...machine, keep: !!live.status(daily).hours || await require('./page').running(home) }, exec); daily.set({ collectAt: undefined, claudeDir: undefined }); }
     daily.set({ historyDays: n }); if (lost) daily.write(data);
     return out({ changed: true, ...state(n), collectAt: n ? at : null, collects: n ? state(n).collects : 'never', size: n ? about(n) : undefined, deleted: lost, note: n ? undefined : 'Nothing new is saved. Days already saved are still in the file.' });
   }

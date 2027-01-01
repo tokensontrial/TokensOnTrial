@@ -4,7 +4,7 @@
 // change only with the code of the exact change that was shown.
 const fs = require('fs'), path = require('path');
 const { sha, findTrims } = require('./trims'), { readFile, isTrim } = require('./history'), report = require('./report'), edits = require('./edits'), tickets = require('./tickets'), trial = require('./trial'), md = require('./markdown');
-const schedule = require('./schedule'), { megabytes } = require('./daily');
+const schedule = require('./schedule'), live = require('./live'), { megabytes } = require('./daily');
 const fail = m => { throw new Error(m); }, short = s => sha(s).slice(0, 12), SKIP = new Set(['node_modules', '.git', 'dist', 'build', 'vendor', '.venv']);
 const LINE = 'Tickets: read `tickets/current.md`. For any other ticket, search `tickets/index.md` for it, then read only that ticket.';
 
@@ -137,7 +137,7 @@ class Tools {
     this.daily.set({ historyDays: n }); if (lost) this.daily.write(data); return this.keeping();
   }
   at(time, sure) {
-    const opts = { home: this.home, ...this.machine };
+    const opts = { home: this.home, ...this.machine, keep: !!live.status(this.daily).hours };
     if (time === null) { if (this.daily.settings().collectAt) { schedule.turnOff(opts, this.exec); this.daily.set({ collectAt: undefined, claudeDir: undefined }); } return this.keeping(); }
     if (!this.daily.settings().historyDays) fail('Saving is turned off. Set how many days to keep first.');
     const t = schedule.parse(time).text; if (!sure) return { creates: schedule.job(t, opts).where, at: t };

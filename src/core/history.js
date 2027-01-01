@@ -3,6 +3,7 @@
 // file is written before the file itself is touched. A settings file gets a note
 // of what changed instead, because it can hold passwords and keys.
 const fs = require('fs'), path = require('path');
+const { remove } = require('./remove');
 const { sha } = require('./trims');
 const COPY_DAYS = 90, DAY = 864e5;
 
@@ -30,6 +31,13 @@ function writeFile(f, text) {
 
 // Only the owner can open the folder. On Windows it's inside the person's own
 // folder, which Windows already keeps from other people.
+// Copies a folder file by file. On Windows, Node's own way to do it goes wrong
+// when a name has a letter such as é or ’ in it, as a user's folder can.
+function copyFolder(from, to) {
+  fs.mkdirSync(to, { recursive: true });
+  for (const e of fs.readdirSync(from, { withFileTypes: true })) { const a = path.join(from, e.name), b = path.join(to, e.name); if (e.isDirectory()) copyFolder(a, b); else fs.copyFileSync(a, b); }
+}
+
 function ownFolder(dir) { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); if (process.platform !== 'win32') try { fs.chmodSync(dir, 0o700); } catch { /* not ours to change */ } }
 
 // A settings file can hold passwords and keys, so no copy of it is kept. The
@@ -89,7 +97,7 @@ class History {
     try { for (const c of changes) { writeFile(c.path, c.after); done.push(c); } }
     catch (e) {
       for (const c of done) { if (c.before === null) fs.unlinkSync(c.path); else writeFile(c.path, c.before); }
-      fs.rmSync(path.join(this.dir, id), { recursive: true, force: true });
+      remove(path.join(this.dir, id), { recursive: true, force: true });
       throw e;
     }
     return rec;
@@ -127,13 +135,13 @@ class History {
   // Deletes the copies of one change. The record stays, as it holds no file text.
   drop(id) {
     const r = this.list().find(x => x.id === id); if (!r) return;
-    for (const f of r.files) if (f.copy) fs.rmSync(path.join(this.dir, id, path.basename(f.copy)), { force: true });
+    for (const f of r.files) if (f.copy) remove(path.join(this.dir, id, path.basename(f.copy)), { force: true });
     this.save({ ...r, cleared: r.undone || !r.files.some(f => f.copy) ? r.cleared : new Date().toISOString(), files: r.files.map(f => ({ ...f, copy: null, created: isNew(f) })) });
   }
   // Copies of settings files that versions before 0.9.12 kept.
   scrub() {
     for (const r of this.list()) if (r.files.some(f => f.copy && f.keys)) {
-      for (const f of r.files) if (f.copy && f.keys) { const c = path.join(this.dir, r.id, path.basename(f.copy)); try { f.layout = layoutOf(readFile(c)); } catch { /* laid out as the file is now */ } fs.rmSync(c, { force: true }); f.copy = null; f.created = false; }
+      for (const f of r.files) if (f.copy && f.keys) { const c = path.join(this.dir, r.id, path.basename(f.copy)); try { f.layout = layoutOf(readFile(c)); } catch { /* laid out as the file is now */ } remove(c, { force: true }); f.copy = null; f.created = false; }
       this.save(r);
     }
   }
@@ -154,7 +162,7 @@ class History {
   }
   clear(days = 0, now = Date.now()) {
     const o = this.old(days, now); o.changes.forEach(i => this.drop(i));
-    for (const d of o.trials) if (fs.existsSync(path.join(d, 'outcome.json'))) for (const n of ['results', 'copies', 'tasks.json', 'run-settings.json', 'scores.json', 'proof.json']) fs.rmSync(path.join(d, n), { recursive: true, force: true }); else fs.rmSync(d, { recursive: true, force: true });
+    for (const d of o.trials) if (fs.existsSync(path.join(d, 'outcome.json'))) for (const n of ['results', 'copies', 'tasks.json', 'run-settings.json', 'scores.json', 'proof.json']) remove(path.join(d, n), { recursive: true, force: true }); else remove(d, { recursive: true, force: true });
     return o;
   }
 }
@@ -169,4 +177,4 @@ const isTickets = r => r.kind === 'tickets' || (r.kind === undefined && !r.token
 // A changed limit or an added rule isn't a trim that a trial could compare.
 const isTrim = r => !isTickets(r) && r.kind !== 'limit' && r.kind !== 'rule';
 
-module.exports = { COPY_DAYS, ownFolder, settingsBefore, isNew, isTickets, isTrim, History, readFile, writeFile };
+module.exports = { copyFolder, COPY_DAYS, ownFolder, settingsBefore, isNew, isTickets, isTrim, History, readFile, writeFile };
