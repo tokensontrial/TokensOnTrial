@@ -71,7 +71,7 @@ test('hours: the job of each system starts the page’s program and leaves it ru
   const daily = schedule.job('08:00', { home: '/h', platform: 'linux', node: '/n', user: '/u' }); assert.ok(!/KillMode/.test(text(daily))); assert.notEqual(daily.files[0].file, linux.files[0].file);
 });
 test('hours: the job starts it only inside the hours, only while live, and only once', async () => {
-  const x = build(), started = [], fake = up => ({ running: async () => up, start: async o => { started.push(o); } }), go = (now, up = false) => live.byClock(x, fake(up), now); live.set(x.daily, { hours: DAY });
+  const x = build(), started = [], fake = up => ({ awake: async () => up, keep: async () => {}, start: async o => { started.push(o); } }), go = (now, up = false) => live.byClock(x, fake(up), now); live.set(x.daily, { hours: DAY });
   assert.equal(await go(at(1, 21)), false); assert.equal(await go(at(1, 9), true), false); live.set(x.daily, { on: false }); assert.equal(await go(at(1, 9)), false); assert.equal(started.length, 0);
   live.set(x.daily, { on: true }); assert.equal(await go(at(1, 9)), true); assert.equal(started[0].open, false);
 });
@@ -100,4 +100,63 @@ test('online: a chat that says it began shows as coming, until its numbers are i
   const p = online.add(home, { project: 'Shop', working: 'chat' }, now + 12e4); assert.equal(p.total, 5); assert.equal(p.working.kind, 'chat'); assert.equal(online.show(home, now + 3 * 36e5)[0].total, 5);
   assert.equal(online.add(home, { project: 'Shop', lookedUp: new Date(now + 1).toISOString(), items }, now + 13e4).working.kind, 'chat', 'looked up before it began');
   assert.throws(() => online.add(home, { project: 'Shop', working: 'nap' }), /chat, call or task/); assert.throws(() => online.add(home, { working: 'chat' }), /name/);
+});
+const pageOf = async (x, o = {}) => {
+  const key = 'k'.repeat(24), server = page.create({ core: x.core, daily: x.daily, key, exec: x.exec, machine: x.machine, ...o }), port = await page.listen(server, 0);
+  return { server, ask: async (p, body) => { const r = await fetch(`http://127.0.0.1:${port}${p}`, { method: body ? 'POST' : 'GET', headers: { 'X-Page-Key': key }, body: body && JSON.stringify(body) }); return [r.status, await r.json()]; }, close: () => { server.close(); server.closeAllConnections(); } };
+};
+test('Stop on the page: reads and changes nothing until Start, and Start can come from the page', async () => {
+  const x = build(), started = []; let loads = 0; const load = x.core.load.bind(x.core); x.core.load = () => { loads++; return load(); };
+  const p = await pageOf(x, { onStart: was => was && started.push(1) });
+  try {
+    assert.equal((await p.ask('/data?now=1'))[0], 200); const [code, r] = await p.ask('/pause', {}); assert.equal(code, 200); assert.ok(r.stopped.at); const n = loads;
+    assert.deepEqual((await p.ask('/pause', {}))[1].stopped, r.stopped, 'a second press changes nothing');
+    for (const [w, b] of [['/data'], ['/data?now=1'], ['/live', { on: false }], ['/keep', { days: 5 }], ['/check', { claude: true }]]) { const [c, j] = await p.ask(w, b); assert.equal(c, 423, w); assert.equal(j.paused.at, r.stopped.at); }
+    assert.equal(loads, n); assert.equal(live.status(x.daily).on, true); assert.equal((await p.ask('/ping'))[1].paused.at, r.stopped.at);
+    assert.equal((await p.ask('/start', {}))[0], 200); assert.equal((await p.ask('/start', {}))[0], 200); assert.equal(started.length, 1); assert.equal((await p.ask('/ping'))[1].paused, undefined);
+    assert.equal((await p.ask('/data'))[0], 200); assert.ok(loads > n, 'the logs are read again at once');
+  } finally { p.close(); }
+});
+test('Stop while one read is going on and another waits for it: the second never starts', async () => {
+  const x = build(), load = x.core.load.bind(x.core), go = []; x.core.load = async () => { await new Promise(r => go.push(r)); return load(); }; const p = await pageOf(x);
+  try { const d = p.ask('/data'); while (!go.length) await new Promise(r => setTimeout(r, 5)); const n = p.ask('/data?now=1'); await new Promise(r => setTimeout(r, 50)); await p.ask('/pause', {}); go[0](); assert.equal((await d)[0], 423); const second = await Promise.race([n, new Promise(r => setTimeout(r, 1000, 'still reading'))]); assert.equal(second[0], 423); assert.equal(go.length, 1); } finally { p.close(); }
+});
+test('Stop while the logs are being read: that read is not shown', async () => {
+  const x = build(), load = x.core.load.bind(x.core); let go; x.core.load = async () => { await new Promise(r => { go = r; }); return load(); }; const p = await pageOf(x);
+  try { const d = p.ask('/data'); while (!go) await new Promise(r => setTimeout(r, 5)); await p.ask('/pause', {}); go(); assert.equal((await d)[0], 423); await new Promise(r => setTimeout(r, 20)); assert.deepEqual(x.core.projects, []); } finally { p.close(); }
+});
+test('turning itself off: pauses while the page is open somewhere, ends when it isn’t, and Start gives it a fresh wait', async () => {
+  const x = build(), server = await page.serve({ core: x.core, daily: x.daily, idle: 200 }); live.set(x.daily, { on: false }); let gone = false; server.on('close', () => { gone = true; });
+  const s = JSON.parse(fs.readFileSync(path.join(x.home, 'page.json'), 'utf8')), ask = (w, method = 'GET') => fetch(`http://127.0.0.1:${s.port}${w}`, { method, headers: { 'X-Page-Key': s.key, 'X-Page-Open': '1' } }).then(r => r.json()), wait = n => new Promise(r => setTimeout(r, n));
+  try {
+    await ask('/ping'); await wait(700); assert.equal((await ask('/ping')).paused.why, 'time'); assert.equal(await page.running(x.home), true); assert.equal(await page.awake(x.home), false); assert.equal(gone, false);
+    await ask('/start', 'POST'); assert.equal(await page.awake(x.home), true); await wait(700); assert.equal(await page.awake(x.home), false);
+  } finally { await page.stop(x.home); }
+  await wait(200); assert.equal(gone, true);
+  const y = build(); live.set(y.daily, { on: false }); const alone = await page.serve({ core: y.core, daily: y.daily, idle: 200 }); const t = JSON.parse(fs.readFileSync(path.join(y.home, 'page.json'), 'utf8')); await fetch(`http://127.0.0.1:${t.port}/ping`, { headers: { 'X-Page-Key': t.key } }); await new Promise(ok => alone.on('close', ok)); // a command that asks isn’t an open page
+});
+test('a stopped program: the command, the shortcut and the set hours start it again, and a full stop ends it', async () => {
+  const x = build(), o = { home: x.home, dir: x.dir, open: false }, a = await page.start(o), s = JSON.parse(fs.readFileSync(path.join(x.home, 'page.json'), 'utf8')), pause = () => fetch(`http://127.0.0.1:${s.port}/pause`, { method: 'POST', headers: { 'X-Page-Key': s.key } });
+  try {
+    await pause(); assert.equal(await page.awake(x.home), false); const b = await page.start(o); assert.equal(b.link, a.link); assert.equal(await page.awake(x.home), true);
+    await pause(); const h = new Date().getHours(), two = n => String((n + 24) % 24).padStart(2, '0') + ':00'; live.set(x.daily, { hours: { from: two(h - 1), to: two(h + 2) } });
+    assert.equal(await live.byClock(x), true); assert.equal(await page.awake(x.home), true); assert.equal(JSON.parse(fs.readFileSync(path.join(x.home, 'page.json'), 'utf8')).pid, s.pid, 'the same program');
+  } finally { await page.stop(x.home); }
+  await new Promise(r => setTimeout(r, 300)); assert.equal(await page.running(x.home), false);
+});
+test('closing the last page pauses a live program, but a reload, another tab, a sleeping tab or no page at all does not', async () => {
+  const x = build(), server = await page.serve({ core: x.core, daily: x.daily, grace: 150 }), s = JSON.parse(fs.readFileSync(path.join(x.home, 'page.json'), 'utf8')), wait = n => new Promise(r => setTimeout(r, n));
+  const tab = (id, w, method = 'GET') => fetch(`http://127.0.0.1:${s.port}${w}`, { method, headers: { 'X-Page-Key': s.key, ...(id && { 'X-Page-Open': id }) } }).then(r => r.json()), why = async () => ((await tab('', '/ping')).paused || {}).why;
+  try {
+    await tab('gone', '/closed', 'POST'); await wait(250); assert.equal(await why(), undefined, 'no page was open');
+    await tab('a', '/ping'); await tab('a', '/closed', 'POST'); await wait(50); await tab('b', '/ping'); await wait(250); assert.equal(await why(), undefined, 'a reload');
+    await tab('c', '/ping'); await tab('b', '/closed', 'POST'); await wait(250); assert.equal(await why(), undefined, 'another tab is open');
+    await tab('c', '/asleep', 'POST'); await wait(250); assert.equal(await why(), undefined, 'asleep is not closed');
+    await tab('c', '/closed', 'POST'); await tab('c', '/ping'); await wait(250); assert.equal(await why(), 'closed', 'also when its last request came in late');
+    await tab('', '/start', 'POST'); await tab('e', '/ping'); await tab('e', '/closed', 'POST'); await tab('', '/start', 'POST'); await wait(250); assert.equal(await why(), undefined, 'started again right after it was closed');
+    await tab('f', '/ping'); await tab('f', '/closed', 'POST'); await wait(250); assert.equal(await why(), 'closed');
+    await tab('', '/start', 'POST'); await wait(250); assert.equal(await why(), undefined, 'started without a page, it waits for one');
+    await tab('g', '/ping'); await tab('', '/start', 'POST'); await tab('g', '/closed', 'POST'); await wait(250); assert.equal(await why(), 'closed', 'a start while a page was open'); await tab('', '/start', 'POST');
+    live.set(x.daily, { on: false }); await tab('d', '/ping'); await tab('d', '/closed', 'POST'); await wait(250); assert.equal(await why(), undefined, 'with Live off, the wait decides');
+  } finally { await page.stop(x.home); assert.equal(server.listening, false); }
 });

@@ -29,12 +29,13 @@ function setBreakdown(daily, { session, on }) {
   });
 }
 
-// A whole session, and the project's total with it in. The total is worked out
+// A whole session, and the project's total with it in, for every folder that has
+// the project's name. The total is worked out
 // from the same logs, so the session is in it once.
-function sumOf(daily, pick) {
-  const runs = runsOf(pick.session, helpersOf([pick.project], pick.id)), whole = runs.reduce((n, r) => n + r.total, 0) + (pick.session.unknown || []).reduce((n, u) => n + u.tokens, 0);
-  const days = daily.days(pick.project), all = Object.values(days).reduce((n, d) => n + total(d), 0);
-  return { session: whole, runs: runs.length, others: Math.max(0, all - whole), all: Math.max(all, whole), since: Object.keys(days).sort()[0], byProject: sessionsOf([pick.project]).some(s => s.byProject && s.id !== pick.id) };
+function sumOf({ core, daily }, pick) {
+  const mine = core.projects.filter(p => codeOf(p) === codeOf(pick.project)), runs = runsOf(pick.session, helpersOf(core.projects, pick)), whole = runs.reduce((n, r) => n + r.total, 0) + (pick.session.unknown || []).reduce((n, u) => n + u.tokens, 0);
+  const days = [...mine.map(p => daily.days(p)), ...daily.gone(core.projects).filter(p => codeOf(p) === codeOf(pick.project)).map(p => p.days)], all = days.flatMap(d => Object.values(d)).reduce((n, d) => n + total(d), 0);
+  return { session: whole, runs: runs.length, others: Math.max(0, all - whole), all: Math.max(all, whole), since: days.flatMap(d => Object.keys(d)).sort()[0], byProject: sessionsOf(mine).some(s => s.byProject && s.id !== pick.id) };
 }
 
 // Folders with the same name are one line in the project list, which stands for
@@ -59,23 +60,23 @@ function report({ core, daily }, want, place) {
   // Beside it on the left: the runs of the same sessions.
   if (b.on) { const one = !!want && pick.id === want; out.stack = stacked(one ? [pick] : all, one); }
   if (!b.on || !on(pick)) return out;
-  const helpers = helpersOf(core.projects, pick.id), made = runsOf(pick.session, helpers, Date.now(), detailOf(pick.session, filesOf(core, pick.project)));
+  const helpers = helpersOf(core.projects, pick), made = runsOf(pick.session, helpers, Date.now(), detailOf(pick.session, filesOf(core, pick.project)));
   // Added here and not in the runs themselves, so it can't end up on the person's own site.
   made.forEach((r, i) => { r.failed = failedRun({ name: pick.name, session: pick.session, helpers }, i ? r.at : 0, i + 1 < made.length ? made[i + 1].at : Infinity); });
   const runs = lead(made.reverse());
   // Counted by Claude Code for the whole session, with no step to put it on.
   out.session.unknown = (pick.session.unknown || []).reduce((n, u) => n + u.tokens, 0);
-  out.session.sum = sumOf(daily, pick);
+  out.session.sum = sumOf({ core, daily }, pick);
   out.session.count = runs.length; out.session.runs = runs.slice(0, 50);
   return out;
 }
 
-function create({ core, daily, key, build = codeNow(), exec, machine, onUse = () => {}, onStop = () => {} }) {
+function create({ core, daily, key, build = codeNow(), exec, machine, onUse = () => {}, onSeen = () => {}, onLeave = () => {}, onStart = () => {}, onStop = () => {} }) {
   // Asked for here, because the shortcut needs this file too.
   const shortcut = require('./shortcut'), at = { home: path.dirname(daily.file), core, daily, exec, machine };
   // Read once, so a page that's open keeps working while its folder is replaced.
   const files = Object.fromEntries(Object.entries(FILES).map(([k, [f, type]]) => [k, [fs.readFileSync(path.join(ASSETS, f)), type]]));
-  let loading = null, ready = 0;
+  let loading = null, ready = 0, paused = null;
   const suggest = new Suggest({ core, daily }), share = new Share({ core, daily }), tools = new Tools({ core, daily, exec, machine });
   const isDay = v => v === null || /^\d{4}-\d\d-\d\d$/.test(v), isId = v => typeof v === 'string' && /^[0-9a-f]{12}$/.test(v);
   const isLimit = v => ['idle', 'long', 'helpers'].includes(v.id) && (v.value === null || Number.isInteger(v.value));
@@ -99,7 +100,7 @@ function create({ core, daily, key, build = codeNow(), exec, machine, onUse = ()
   };
   const post = {
     // The logs were read just now, so what the page asks for next is up to date.
-    '/now': () => { const pick = latest(sessionsOf(core.projects)); if (!pick) throw new Error('There’s no session to count yet. Send Claude Code a message on this computer first.'); return sumOf(daily, pick); },
+    '/now': () => { const pick = latest(sessionsOf(core.projects)); if (!pick) throw new Error('There’s no session to count yet. Send Claude Code a message on this computer first.'); return sumOf({ core, daily }, pick); },
     '/switch': v => { need(typeof v.on === 'boolean' && (v.session === undefined || /^[\w-]{1,100}$/.test(v.session))); setBreakdown(daily, v); },
     '/checks': v => { need((v.when === undefined || WHEN.includes(v.when)) && (v.claude === undefined || typeof v.claude === 'boolean')); suggest.set({ ...(v.when && { when: v.when }), ...(v.claude !== undefined && { claude: v.claude }) }); },
     '/comeback': v => { need(typeof v.on === 'boolean'); daily.set({ comeBack: v.on }); },
@@ -129,11 +130,17 @@ function create({ core, daily, key, build = codeNow(), exec, machine, onUse = ()
   };
   // Long logs take a while to read, so a slow read isn't repeated at once.
   // Someone who asks for the count right now gets a read that started after they asked.
-  const load = async now => { if (now) { await Promise.resolve(loading).catch(() => {}); ready = 0; } return read(); };
+  const load = async now => { if (now) { await Promise.resolve(loading).catch(() => {}); ready = 0; } if (!paused) return read(); };
   const read = () => loading || (Date.now() < ready ? Promise.resolve() : loading = (async () => {
     const t = Date.now();
     try { await core.load(); } finally { ready = Date.now() + 5 * (Date.now() - t); loading = null; }
   })());
+  // Stopped from the page: nothing is read or changed any more. It only keeps
+  // listening for Start, because a web page can't start a program that has ended.
+  const pause = (why = 'you') => {
+    if (!paused) { paused = { at: Date.now(), why }; suggest.stop(); const now = paused; Promise.resolve(loading).catch(() => {}).then(() => { if (paused === now) core.forget(); }); }
+    return paused;
+  };
   const good = given => { const a = Buffer.from(String(given || '')), b = Buffer.from(key); return a.length === b.length && crypto.timingSafeEqual(a, b); };
   const server = http.createServer(async (req, res) => {
     const send = (code, body, type = 'application/json') => {
@@ -148,41 +155,68 @@ function create({ core, daily, key, build = codeNow(), exec, machine, onUse = ()
       if (req.method === 'GET' && file) return send(200, file[0], file[1]);
       // No other site can send this header, so no other site can read or change anything.
       if (!good(req.headers['x-page-key'])) return send(403, { error: 'This link doesn’t work any more. Open the page with the Tokens On Trial icon if you added one, or type /tokens-on-trial:stats-page in Claude Code.' });
-      if (req.method === 'GET' && url.pathname === '/ping') return send(200, { ok: true, live: live.status(daily) });
+      // A command asks too, and only the page can press Start.
+      const tab = String(req.headers['x-page-open'] || '').slice(0, 40);
+      if (tab && req.method === 'POST' && (url.pathname === '/closed' || url.pathname === '/asleep')) { onLeave(tab, url.pathname === '/asleep'); return send(200, { ok: true }); }
+      if (tab) onSeen(tab);
+      const rest = () => send(423, { error: 'The stats page is stopped. Press Start first.', paused });
+      if (req.method === 'GET' && url.pathname === '/ping') return send(200, { ok: true, live: live.status(daily), ...(paused && { paused }) });
       if (req.method === 'POST' && url.pathname === '/stop') { send(200, { ok: true }); return onStop(); }
+      if (req.method === 'POST' && url.pathname === '/pause') return send(200, { ok: true, stopped: pause() });
+      if (req.method === 'POST' && url.pathname === '/start') { const was = !!paused; if (was) { paused = null; ready = 0; } onStart(was); onUse(); return send(200, { ok: true }); }
+      if (paused) return rest();
       onUse();
-      if (req.method === 'GET' && Object.hasOwn(get, url.pathname)) { await load(url.searchParams.get('now') === '1'); return send(200, get[url.pathname](url.searchParams)); }
+      if (req.method === 'GET' && Object.hasOwn(get, url.pathname)) { await load(url.searchParams.get('now') === '1'); if (paused) return rest(); return send(200, get[url.pathname](url.searchParams)); }
       if (req.method === 'POST' && Object.hasOwn(post, url.pathname)) {
         let text = ''; for await (const c of req) { text += c; if (text.length > 200000) return send(413, { error: 'Too long.' }); }
         let v; try { v = JSON.parse(text); } catch { v = null; }
-        need(v && typeof v === 'object'); await load(url.pathname === '/now'); return send(200, await post[url.pathname](v) || { ok: true });
+        need(v && typeof v === 'object'); await load(url.pathname === '/now'); if (paused) return rest(); return send(200, await post[url.pathname](v) || { ok: true });
       }
       send(404, { error: 'Nothing here.' });
     } catch (e) { if (!res.headersSent) send(e.code === 400 ? 400 : 409, { error: e.message }); else res.end(); }
   });
-  return server;
+  server.on('close', () => suggest.stop());
+  return Object.assign(server, { pause, paused: () => paused, asking: () => !!(suggest.job && suggest.job.running) });
 }
 
 const listen = (server, port) => new Promise((ok, no) => { server.once('error', no); server.listen(port, HOST, () => { server.off('error', no); ok(server.address().port); }); });
 
-async function serve({ core, daily, idle }) {
+async function serve({ core, daily, idle, grace = 10e3 }) {
   const home = path.dirname(daily.file), key = readState(home).key || crypto.randomBytes(18).toString('base64url');
-  const build = codeNow(), over = live.watch(daily, idle); let used = Date.now();
+  const build = codeNow(); let over = live.watch(daily, idle), used = Date.now(), quiet = Infinity;
+  // Counted in checks and not by the clock, so a page gets the time to ask again after the computer slept.
+  const every = Math.min(idle || 20e3, 20e3);
   const end = () => { server.close(); server.closeAllConnections(); clearInterval(timer); };
-  const server = create({ core, daily, key, build, onUse: () => { used = Date.now(); }, onStop: end });
+  const server = create({ core, daily, key, build, onUse: () => { used = Date.now(); }, onStop: end, onStart: was => { if (was) over = live.watch(daily, idle); opened = tabs.size > 0; },
+    // A request can come in after the word that its page has closed.
+    onSeen: id => { quiet = 0; if (gone.has(id)) return; opened = true; lost = false; tabs.set(id, { quiet: 0 }); },
+    onLeave: (id, asleep) => { if (asleep) { if (tabs.has(id)) tabs.get(id).asleep = true; } else { gone.add(id); if (!tabs.delete(id)) return; left = Date.now(); setTimeout(closed, grace).unref(); } } });
+  // Live with nobody looking reads for nothing, and Claude Code keeps its logs
+  // anyway. So it pauses when the last page is closed, with some time for a
+  // reload, and once a check that the person asked Claude for is done. A program
+  // that no page was opened for, such as one a set hour turned on, waits for one.
+  const tabs = new Map(), gone = new Set(); let opened = false, left = 0, lost = false;
+  const closed = () => { if (opened && !tabs.size && Date.now() - left >= grace && !server.paused() && !server.asking() && live.status(daily).on) server.pause(lost ? 'lost' : 'closed'); };
   // The usual port keeps a bookmark working. If it's taken, any free one will do.
   const port = await listen(server, PORT).catch(() => listen(server, 0));
   const timer = setInterval(() => { // Another program has taken over, and Stop would only reach that one.
-    const other = readState(home).pid; if ((other && other !== process.pid) || over(used)) end(); }, Math.min(idle || 20e3, 20e3));
+    const other = readState(home).pid; if (other && other !== process.pid) return end();
+    // Someone who left the page open can start it again from there. An open page is heard from about every minute.
+    quiet += every; const p = server.paused();
+    // A browser that crashed, or dropped a page to save memory, can't say so. One that put a page to sleep says so first.
+    for (const [id, t] of tabs) if ((t.quiet += every) > (t.asleep ? 864e5 : 24e4)) { tabs.delete(id); lost = true; }
+    closed();
+    if (p ? p.why === 'time' && quiet > 864e5 : over(used)) { if (!p && quiet < 18e4) server.pause('time'); else end(); } }, every);
   writeFile(stateFile(home), JSON.stringify({ port, key, pid: process.pid, build }));
   try { fs.chmodSync(stateFile(home), 0o600); } catch { /* Windows keeps the home folder private */ }
   return server;
 }
 
-async function call(s, method, where) {
-  if (!s.port || !s.key) return false;
-  try { return (await fetch(`http://${HOST}:${s.port}${where}`, { method, headers: { 'X-Page-Key': s.key }, signal: AbortSignal.timeout(3000) })).ok; } catch { return false; }
+async function reach(s, method, where) {
+  if (!s.port || !s.key) return null;
+  try { const r = await fetch(`http://${HOST}:${s.port}${where}`, { method, headers: { 'X-Page-Key': s.key }, signal: AbortSignal.timeout(3000) }); return r.ok ? r : null; } catch { return null; }
 }
+const call = async (...a) => !!await reach(...a);
 
 function openLink(url) {
   const [cmd, ...a] = process.platform === 'win32' ? [system('rundll32'), 'url.dll,FileProtocolHandler', url] : process.platform === 'darwin' ? ['open', url] : ['xdg-open', url];
@@ -201,6 +235,8 @@ function lock(home) {
 }
 
 const running = home => call(readState(home), 'GET', '/ping');
+// On, and not just waiting for Start.
+const awake = async home => { const r = await reach(readState(home), 'GET', '/ping'); return !!r && !(await r.json().catch(() => ({}))).paused; };
 
 async function start({ home, dir, open }) {
   const daily = new Daily(home); let free = lock(home);
@@ -219,9 +255,12 @@ async function startOnce({ home, dir, open, daily }) {
     for (let i = 0; i < 150 && !up; i++) { await wait(100); s = readState(home); up = await call(s, 'GET', '/ping'); }
     if (!up) throw new Error('The stats page didn’t start. Try again, or restart the computer if it keeps failing.');
   }
+  await call(s, 'POST', '/start');
   if (open) openLink(link(s));
   return { link: link(s), opened: open, stops: live.stops(live.status(daily)) };
 }
+// Keeps one that is on from pausing for a page that was closed just before.
+const keep = home => call(readState(home), 'POST', '/start');
 const stop = home => call(readState(home), 'POST', '/stop');
 
-module.exports = { start, stop, serve, running, codeNow, openLink, create, listen, report, breakdown, setBreakdown };
+module.exports = { start, keep, stop, serve, running, awake, codeNow, openLink, create, listen, report, breakdown, setBreakdown };

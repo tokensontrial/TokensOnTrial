@@ -20,10 +20,10 @@
     <button type="button" role="tab" id="tab-tools" aria-controls="p-tools" aria-selected="false">Tools</button>
     <button type="button" role="tab" id="tab-settings" aria-controls="p-settings" aria-selected="false">Settings</button>
   </nav>
-  <div id="power" hidden><span class="sign" role="status"><i aria-hidden="true"></i><span id="powerText"></span></span><button type="button" id="check" hidden>Check the stats</button><button type="button" id="stop" class="quiet">Stop</button></div>
+  <div id="power" hidden><span class="sign" role="status"><i aria-hidden="true"></i><span id="powerText"></span></span><button type="button" id="check" hidden>Check the stats</button><button type="button" id="start" hidden>Start</button><button type="button" id="stop" class="quiet">Stop</button><button type="button" id="off" class="quiet" hidden>Turn off completely</button></div>
 </header>
 <main class="side">
-  <div class="tools"><label>Project <select id="place"></select></label><label><span id="pickName">Session</span> <select id="pick"></select></label><button type="button" id="count" hidden>Count current session</button></div>
+  <div class="tools"><label>Project <select id="place"></select></label><label><span id="pickName">Session</span> <select id="pick"></select></label><button type="button" id="count" hidden>Count newest session</button></div>
   <p id="problem" role="alert" hidden></p>
   <div id="showing" hidden><span id="showingText"></span><button type="button" id="newest" class="quiet">Back to the newest run</button></div>
   <section id="empty" hidden><h1 id="emptyHead"></h1><p class="soft" id="emptyNote"></p></section>
@@ -130,7 +130,7 @@
     </div>
   </section>
   <section id="habits" hidden><h2>Habits that cost you tokens</h2><div id="habitList"></div><p data-about="habits"></p></section>
-  <details id="own" hidden><summary>Cut something yourself</summary><div class="inner"><p class="soft">These load at the start of every session. Only you know which ones Claude still needs.</p><div id="ownList"></div></div></details>
+  <details id="own" hidden><summary>Cut something yourself</summary><div class="inner"><p class="soft">These load when a session starts. A file in a subfolder loads only in sessions opened there. Only you know which ones Claude still needs.</p><div id="ownList"></div></div></details>
   <details id="replay"><summary>Try other settings on your past sessions</summary><div class="inner" id="replayList"></div><p data-about="replay"></p></details>
   <details id="loads" hidden><summary>What loads at startup</summary><div class="inner" id="loadList"></div><p data-about="loads"></p></details>
   <details id="past" hidden><summary>Changes you made</summary><div class="inner" id="pastList"></div></details>
@@ -157,7 +157,7 @@
   </section>
   <section id="liveSet">
     <h2>Live</h2>
-    <label class="switch"><input type="checkbox" role="switch" id="live"><span><b>Keep this page live</b><small>The program behind the page stays on until you press Stop, and the numbers keep themselves up to date. Turn this off to read them only when you press “Check the stats”.</small></span></label>
+    <label class="switch"><input type="checkbox" role="switch" id="live"><span><b>Keep this page live</b><small>The numbers keep themselves up to date while this page is open. It pauses when you close it or press Stop, and Start counts everything since then. Turn this off to read them only when you press “Check the stats”.</small></span></label>
     <div class="pick"><span><label for="wait"><b>Turn off when it isn’t used</b></label><small id="waitNote"></small></span>
       <div class="waits"><input type="range" id="wait" min="0" max="3" step="1"><div class="ticks" id="waitTicks" aria-hidden="true"></div></div>
       <span class="set"><label for="waitMinutes">Or in minutes</label><input type="number" id="waitMinutes" min="1" max="10080" step="1" inputmode="numeric"><button type="button" id="waitSave" class="quiet">Save</button></span></div>

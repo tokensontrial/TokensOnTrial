@@ -4,7 +4,7 @@
 // with the code of the exact change that was shown.
 const fs = require('fs'), os = require('os'), path = require('path');
 const { remove: wipe } = require('./remove');
-const { plan, sha } = require('./trims'), limits = require('./limits'), { replay } = require('./replay'), { readFile, writeFile, isTickets } = require('./history');
+const { plan, saving, sha } = require('./trims'), limits = require('./limits'), { replay } = require('./replay'), { readFile, writeFile, isTickets } = require('./history');
 const edits = require('./edits'), report = require('./report'), { ask } = require('./claude'), rules = require('./rules'), habits = require('./habits'), md = require('./markdown');
 const WHEN = ['run', 'daily', 'button'], LEAST = 10, MOST_TEXT = 200000;
 const fail = m => { throw new Error(m); };
@@ -98,7 +98,7 @@ class Suggest {
       put({ path: w.path, before: text, after: text.slice(0, at) + w.new.replace(/\r?\n/g, eol) + text.slice(at + old.length) });
     }
     const list = [...files.values()].map(c => ({ ...c, keys: c.keys.length ? c.keys : null })).filter(c => c.before !== c.after);
-    return { list, setup, trims: t, tokens: t.reduce((n, x) => n + x.tokens, 0), code: edits.codeOf(list) };
+    return { list, setup, trims: t, tokens: saving(t), code: edits.codeOf(list) };
   }
 
   preview(p, ids) { const c = this.changes(p, ids); if (!c.list.length) fail('Your files already match those picks, so there’s nothing to change.'); return { code: c.code, tokens: c.tokens, files: c.list.map(x => ({ file: this.show(p, x.path), isNew: x.before === null, rows: edits.rowsOf(x) })), rules: rules.summary(rules.compare(c.list, c.setup.files), f => this.show(p, f)) }; }
@@ -145,12 +145,13 @@ class Suggest {
   }
 
   // Asks the person's own Claude, with no tools and none of their setup loaded.
-  async askClaude(p) {
+  async askClaude(p, signal) {
     const setup = this.core.setupOf(p), q = this.question(p, setup);
     if (!q.files.length) return { found: 0, dropped: 0, tokens: 0 };
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'tot-check-'));
-    let r; try { r = await ask({ cwd, prompt: q.prompt, minutes: 5, args: ['--safe-mode', '--strict-mcp-config', '--tools', '', '--system-prompt', 'You shorten instruction files and answer in JSON.'] }); }
+    let r; try { r = await ask({ cwd, prompt: q.prompt, minutes: 5, signal, args: ['--safe-mode', '--strict-mcp-config', '--tools', '', '--system-prompt', 'You shorten instruction files and answer in JSON.'] }); }
     finally { wipe(cwd, { recursive: true, force: true }); }
+    if (signal && signal.aborted) fail('The check was stopped.');
     if (!r.ok) fail(`Claude couldn’t do the check: ${r.error}`);
     let list; try { list = JSON.parse(r.reply.slice(r.reply.indexOf('{'), r.reply.lastIndexOf('}') + 1)).suggestions; } catch { /* checked next */ }
     if (!Array.isArray(list)) fail('Claude’s answer wasn’t in the right form, so nothing was added. Try again.');
@@ -163,9 +164,11 @@ class Suggest {
   // One check with Claude at a time. The page watches this.job.
   start(p) {
     if (this.job && this.job.running) fail('A check is already running.');
-    const job = this.job = { running: true, project: p.name, at: Date.now() };
-    this.askClaude(p).then(r => Object.assign(job, r), e => { job.error = e.message; }).finally(() => { job.running = false; });
+    const job = this.job = { running: true, project: p.name, at: Date.now() }; this.cancel = new AbortController();
+    this.askClaude(p, this.cancel.signal).then(r => Object.assign(job, r), e => { job.error = e.message; }).finally(() => { job.running = false; });
   }
+
+  stop() { if (!this.job || !this.job.running) return; this.cancel.abort(); this.job = null; }
 
   // Runs with the daily numbers. Claude is asked only if the person turned that
   // on, and only about files that changed since it last looked.

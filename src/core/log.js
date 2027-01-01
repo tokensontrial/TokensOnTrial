@@ -3,7 +3,7 @@
 // from Claude Code's own logs, so nothing is written down twice and no tokens
 // are used. Changes made with this plugin are in the same list.
 const path = require('path');
-const { runsOf, sessionsOf, helpersOf, label } = require('./runs'), { stateOf } = require('./stack');
+const { runsOf, placeOf, sessionsOf, helpersOf, label } = require('./runs'), { stateOf } = require('./stack');
 const MOST = 40, EDITS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']), LOOKS = new Set(['Grep', 'Glob', 'LS']), SHELL = new Set(['Bash', 'PowerShell']);
 
 // One list for each kind of thing. A file counts once, however often it was used.
@@ -30,10 +30,11 @@ function shorter(root) {
 }
 
 function runsWith(s, projects) {
-  const helpers = helpersOf(projects, s.id), runs = runsOf(s.session, helpers), calls = runs.map(() => []), at = new Map(runs.map((r, i) => [r.at, i]));
+  const helpers = helpersOf(projects, s), runs = runsOf(s.session, helpers), calls = runs.map(() => []), at = new Map(runs.map((r, i) => [r.at, i]));
   for (const x of s.session.steps) { const i = at.get((s.session.runs[x.run] || {}).at || x.at); calls[i === undefined ? runs.length - 1 : i].push(...x.did); }
   // What a helper did belongs to the run it was started in, as its tokens do.
-  for (const h of helpers) if (h.steps.length) { let i = 0; runs.forEach((r, n) => { if (r.at <= h.steps[0].at) i = n; }); for (const x of h.steps) calls[i].push(...x.did); }
+  const place = placeOf(s.session, helpers, runs);
+  for (const h of helpers) if (h.steps.length && runs.length) for (const x of h.steps) calls[place(h)].push(...x.did);
   const short = shorter(s.project.root);
   return runs.map((r, i) => ({ kind: 'run', byProject: s.byProject, id: `${s.id} ${r.at}`, project: s.project.name, ...r, state: stateOf(s.session, runs, i, Date.now()), name: r.text, text: undefined, cost: null, calls: calls[i], short }));
 }

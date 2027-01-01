@@ -24,7 +24,7 @@ copies [--keep <days|off>] [--code <code>]
                                     the saved originals and trial files: how many, and for how long
 copies delete [--code <code>]       delete them now
 page [--open no]                    open the stats page, on this computer only
-page stop                           close it
+page stop                           turn it off completely
 page shortcut [off]                 add an icon that opens it without Claude Code, or remove it
 online --plan <file>                add what a Claude app project used online to the stats page
 online clear                        forget it
@@ -222,17 +222,18 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
     return out({ applied: false, sets, cutMore: more, next: more ? 'More than half of the old examples are still quoted where cutMore is true. Shorten those drafts, write the plan again, and run this again. Leave only examples that hold something the rule doesn’t say.' : sets.length ? 'Every drafted trim drops at least half of the old examples it touches.' : 'No set of examples was recognised in these trims. If one of them cuts examples, count what is left by hand.' });
   }
   if (cmd === 'apply') {
-    const p = planFile(o.plan), changes = p.edits && p.edits.length ? edits.planEdits(p.edits, where) : [];
+    const p = planFile(o.plan), who = await project(), changes = p.edits && p.edits.length ? edits.planEdits(p.edits, where) : [];
+    const known = () => report.connectors(who, core.adapter, core.dir).connectors, off = new Set();
     if (p.connectorsOff && p.connectorsOff.length) {
-      const own = core.adapter.projectServers(root), rest = p.connectorsOff.filter(n => !own.includes(n)), can = rest.length ? report.connectors(await project(), core.adapter, core.dir).connectors.filter(c => typeof c.switchOff === 'object').map(c => c.name) : [], odd = rest.filter(n => !can.includes(n));
+      const own = core.adapter.projectServers(root), rest = p.connectorsOff.filter(n => !own.includes(n)), can = rest.length ? known().filter(c => typeof c.switchOff === 'object').map(c => c.name) : [], odd = rest.filter(n => !can.includes(n));
       if (odd.length) fail(`The exact name of ${odd.join(', ')} isn’t known, so it has to be turned off by hand: type /mcp, pick it, and turn it off.`);
       const made = new Map(); for (const [names, where] of [[p.connectorsOff.filter(n => own.includes(n)), 'serverOff'], [rest, 'serverDeny']]) if (names.length) for (const c of edits.planList(core.adapter[where](root), names, f => made.has(f) ? made.get(f).after : readFile(f))) { const was = made.get(c.path); made.set(c.path, was ? { ...c, before: was.before, keys: [...was.keys, ...c.keys] } : c); }
-      changes.push(...made.values());
+      changes.push(...made.values()); for (const c of made.values()) for (const k of c.keys) off.add(k.name);
     }
     if (p.putsBack && !history.list().some(r => r.id === p.putsBack && !r.undone)) fail(`There is no open change ${p.putsBack} to put back.`);
-    const now = setup(), skill = changes.some(c => path.basename(c.path) === 'SKILL.md'), who = skill ? await project() : { root, sessions: [] };
+    const now = setup(), skill = changes.some(c => path.basename(c.path) === 'SKILL.md'), links = off.size ? known().filter(c => off.has(c.name)).reduce((n, c) => n + c.tokens, 0) : 0;
     const s = edits.saved(changes, new Suggest({ core, daily }).atStart(who, now)), over = skill && report.skillsOverLimit(who, now, core.adapter.overrides(core.dir, root));
-    return change(changes, p.title, s.start + (p.connectorsOff && +p.connectorTokens || 0), p.putsBack, s.whenRead, rules.summary(rules.compare(changes, now.files), show), { note: over ? report.OVER : undefined, examplesLeft: some(examples.left(changes).filter(s => s.cutMore).map(named)) });
+    return change(changes, p.title, s.start + links, p.putsBack, s.whenRead, rules.summary(rules.compare(changes, now.files), show), { note: over ? report.OVER : undefined, examplesLeft: some(examples.left(changes).filter(s => s.cutMore).map(named)) });
   }
   // The same picks as on the page's Trim tab, for someone who stays in Claude Code.
   if (cmd === 'cuts') {

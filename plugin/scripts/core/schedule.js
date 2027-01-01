@@ -15,7 +15,8 @@ const parse = t => { const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(t || ''); if 
 // The last time it should have run, so a missed time is caught up on later.
 function lastRun(text, now = Date.now()) {
   const t = parse(text), d = new Date(now); d.setHours(t.h, t.m, 0, 0);
-  if (d.getTime() > now) d.setDate(d.getDate() - 1);
+  // Set again after the change of day, as a time that the clock skips moves by an hour.
+  if (d.getTime() > now) { d.setDate(d.getDate() - 1); d.setHours(t.h, t.m, 0, 0); }
   return d.getTime();
 }
 

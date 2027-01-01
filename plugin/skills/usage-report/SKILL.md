@@ -39,6 +39,6 @@ Offer a table from `byDay`, or `byMonth` for a long period. Show it only if aske
 - These records cover this computer only, not cloud sessions or other machines.
 - `savedAtEveryStep` counts the trimmed text once for every step since, because each step would have sent it again. What a trim used counts every step too, so only compare it with that number. `savedSoFar` counts it once per session, so never put it next to what a trim used.
 - Say what a trim saved in tokens only. No test has shown that a trim makes a short session cheaper.
-- Fewer tokens can just mean less work. Compare `perSession` as well as the total.
+- Fewer tokens can just mean less work. Compare `perSession` as well as the total. It is null when no session began in those days, which is not zero.
 - `mayHaveCostUpTo` is an estimate and not part of `lost`. Never add the two, and never add `sentAgain.cost`, which paid for work that was needed.
 - An opening can change for other reasons, such as a new connector or a longer first message. Don't credit the whole change to a trim.

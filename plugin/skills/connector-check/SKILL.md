@@ -24,7 +24,7 @@ Find connectors (MCP servers) that load in this project but are rarely used.
 
 `switchOff` says how, for each connector:
 
-- **`connectorsOff`:** most connectors. Write `{ "title": "Docs switched off", "connectorsOff": ["Docs"], "connectorTokens": 850 }` to the path in `planFile`, with the names exactly as `switchOff` gives them, and run `node "${CLAUDE_PLUGIN_ROOT}/scripts/tot.js" apply --plan <file>`. Show the settings change, and after a yes run it again with `--code <code>`. It applies to this project only: the connector stays set up, and other projects keep it. `/tokens-on-trial:undo` reverses it.
+- **`connectorsOff`:** most connectors. Write `{ "title": "Docs switched off", "connectorsOff": ["Docs"] }` to the path in `planFile`, with the names exactly as `switchOff` gives them, and run `node "${CLAUDE_PLUGIN_ROOT}/scripts/tot.js" apply --plan <file>`. Show the settings change, and after a yes run it again with `--code <code>`. It applies to this project only: the connector stays set up, and other projects keep it. `/tokens-on-trial:undo` reverses it.
 - **By hand, in the Claude app** (`viaApp`): the desktop app brings these in, so `/mcp` can't turn them off. Give one plain list of names, largest first, and the steps from `switchOff`. Say that disconnecting one removes it from every project and chat, so it's only worth it for a connector they need nowhere.
 - **By hand, other:** tell the user to open Claude Code in a terminal in this project, type `/mcp`, and turn the listed names off. They turn them back on in the same place.
 - **Part of the Claude app** (`appPart`): don't suggest these. Give their total in one line, and say we don't know a way to turn them off.

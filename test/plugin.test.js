@@ -112,7 +112,7 @@ test('daily summary: use outlives the logs, and trims keep adding up', async () 
   for (const f of fs.readdirSync(logs(s))) fs.rmSync(path.join(logs(s), f));
   addLog(s, 'fresh', []);
   const after = (await s.run('usage', '--days', '30')).json;
-  assert.ok(after.now.sessions === 6 && after.firstDay === before.firstDay && after.logsStart > before.logsStart);
+  assert.ok(after.now.sessions === 7 && after.firstDay === before.firstDay && after.logsStart > before.logsStart);
   assert.equal(after.trims[0].openingBefore, 40010); assert.ok(after.trims[0].startsSince >= 3);
 });
 
@@ -120,8 +120,10 @@ test('daily summary: holds only numbers, dates and the project folder', async ()
   const s = setup(); addLog(s, 'new', [{ type: 'user', message: { role: 'user', content: 'my private words <command-name>/secret-skill</command-name>' } }]);
   assert.equal((await s.run('record')).text, '');
   const t = fs.readFileSync(HOMEFILE(s), 'utf8'), p = Object.values(JSON.parse(t).projects)[0];
-  assert.ok(!/private|secret|Docs|draw-diagram/.test(t)); assert.deepEqual(Object.keys(p), ['name', 'days']);
-  assert.ok(Object.values(p.days).flat().every(n => typeof n === 'number'));
+  assert.ok(!/private|secret|Docs|draw-diagram/.test(t)); assert.deepEqual(Object.keys(p), ['name', 'days', 'logs', 'rest', 'old']);
+  for (const days of [p.days, p.rest, ...Object.values(p.logs).map(l => l.days)]) assert.ok(Object.values(days).flat().every(n => typeof n === 'number'));
+  // Each log goes by a short code that says nothing about it.
+  for (const [code, l] of Object.entries(p.logs)) { assert.match(code, /^[0-9a-f]{16}$/); assert.ok(Object.keys(l).every(k => ['size', 'at', 'to', 'first', 'from', 'of', 'days'].includes(k))); }
 });
 
 test('daily summary: runs at most twice a day, and sets a damaged file aside', async () => {

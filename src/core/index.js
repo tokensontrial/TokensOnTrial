@@ -1,9 +1,9 @@
 'use strict';
 const path = require('path'), os = require('os'), fs = require('fs');
 const { stepCost, loadedOf } = require('./prices');
-const { findTrims, plan } = require('./trims');
+const { findTrims, plan, saving } = require('./trims');
 const { History, readFile } = require('./history');
-const md = require('./markdown'), { markUnknown } = require('./unknown');
+const md = require('./markdown'), { markUnknown } = require('./unknown'), { sendersOf } = require('./runs');
 const adapters = [require('./adapters/claude-code')];
 const DAY = 864e5;
 const same = p => process.platform === 'win32' ? p.toLowerCase() : p;
@@ -16,11 +16,17 @@ class Core {
     this.trims = new Map();
   }
 
+  // Lets go of what was read, so it takes no memory.
+  forget() { this.adapter.forget(); this.sessions = []; this.sent = []; this.projects = []; }
+
   async load() {
     const { sessions, sent = [], unreadable } = await this.adapter.readSessions(this.dir); markUnknown(sessions);
-    const projects = new Map();
+    const projects = new Map(), rootOf = s => s && s.cwd ? this.adapter.projectRoot(s.cwd) : null, sender = sendersOf(sessions);
+    // A helper counts in the project of the session that sent it out, also when it
+    // worked in a folder of its own, such as a worktree. home is that folder.
     for (const s of sessions) {
-      const root = s.cwd ? this.adapter.projectRoot(s.cwd) : null, key = root ? same(root) : '';
+      if (sender.has(s)) Object.defineProperty(s, 'sender', { value: sender.get(s) });
+      const own = rootOf(s), root = rootOf(sender.get(s)) || own, key = root ? same(root) : ''; if (own && same(own) !== key) s.home = same(own);
       if (!projects.has(key)) projects.set(key, { key, root, name: root ? path.basename(root) || root : 'Unknown folder', sessions: [], last: 0 });
       const p = projects.get(key); p.sessions.push(s);
       for (const x of s.steps) if (x.at > p.last) p.last = x.at;
@@ -30,6 +36,7 @@ class Core {
     this.sent = sent.map(s => { const root = s.cwd ? this.adapter.projectRoot(s.cwd) : null; return { session: s, project: { key: root ? same(root) : '', name: root ? path.basename(root) || root : 'Unknown folder' } }; });
     this.projects = [...projects.values()].sort((a, b) => b.last - a.last);
     for (const p of this.projects) {
+      Object.defineProperty(p, 'all', { value: this.projects });
       // The newest session says which model counts the tokens, and from which
       // folder inside the project the files load.
       const main = p.sessions.filter(s => !s.helper && s.fresh && s.steps.length).sort((a, b) => b.steps[0].at - a.steps[0].at)[0];
@@ -87,7 +94,7 @@ class Core {
     const show = f => { const r = root.find(x => f.startsWith(x)); return r ? f.slice(r.length) : f.replace(os.homedir(), '~'); };
     return { stats, missing: false,
       loads: [...setup.files.map(f => ({ name: show(f.path), tokens: f.tokens, from: f.from })), { name: 'Skill list', tokens: setup.skills.reduce((n, s) => n + s.tokens, 0), count: setup.skills.length }].filter(x => x.tokens).sort((a, b) => b.tokens - a.tokens),
-      trims: trims.map(({ id, kind, group, scope, tokens, name, about, title, count, sessions, check, path: f, where }) => ({ id, kind, group, scope, tokens, name, about, title, count, sessions, check, file: f && show(f), where: where && where.map(show) })) };
+      trims: trims.map(({ id, kind, group, scope, tokens, name, about, title, count, sessions, check, parts, path: f, where }) => ({ id, kind, group, scope, tokens, name, about, title, count, sessions, check, parts, file: f && show(f), where: where && where.map(show) })) };
   }
 
   picked(ids) {
@@ -100,7 +107,7 @@ class Core {
 
   apply(ids, project) {
     const t = this.picked(ids);
-    return this.history.apply(plan(t, readFile), { tool: this.adapter.id, project, tokens: t.reduce((n, x) => n + x.tokens, 0),
+    return this.history.apply(plan(t, readFile), { tool: this.adapter.id, project, tokens: saving(t),
       titles: t.map(x => x.kind === 'skill' ? `Skill ${x.name} hidden from Claude` : x.kind === 'section' ? `“${x.title}” cut from ${path.basename(x.path)}` : `${x.count} repeated ${x.count === 1 ? 'passage' : 'passages'} cut from ${path.basename(x.path)}`) });
   }
 }

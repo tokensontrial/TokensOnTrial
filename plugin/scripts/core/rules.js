@@ -2,7 +2,7 @@
 // Finds the rules in instruction files: sentences with must, never, always or
 // another strong word, such as "under no circumstances" or "only ... may", orders that start with "do not", and list items under a "Never:" line. Each
 // one is then marked as kept, changed or missing after a trim.
-const md = require('./markdown');
+const md = require('./markdown'), { namesOf } = require('./trims');
 
 const STRONG = /(?<![\w-])(must|mustn't|never|always|should not|shouldn't|under no circumstances|on no account|at no time|in no case|not allowed|not permitted|forbidden|prohibited|required)(?![\w-])/gi;
 // "Only the owner may delete it." The words between can be anything.
@@ -15,7 +15,7 @@ const BULLET = /^\s*(?:[-*+]|\d+[.)])\s+/;
 const straight = s => s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
 const plain = s => straight(s).replace(/\*\*|(?<!\w)__|__(?!\w)/g, '').replace(/\s+/g, ' ').trim();
 const force = s => { const t = plain(s); return [...t.matchAll(STRONG), ...t.matchAll(DONT)].map(m => m[1].toLowerCase()).concat([...t.replace(/^Only\b/, 'only').matchAll(ONLY)].map(() => 'only may')).sort().join(' '); };
-const same = s => { const t = plain(s).replace(/[.,;:!]+$/, ''); return t.charAt(0).toLowerCase() + t.slice(1); };
+const same = s => md.fold(plain(s).replace(/[.,;:!]+$/, ''));
 const sentences = s => s.split(/(?<=[.!?]["'”’)\]*`]*)\s+(?=["'“‘(\[`*]*[\p{Lu}\p{N}])/u).filter(x => x.trim());
 
 // Two lists are the same only when their "Never:" lines say the same: "Never on a
@@ -26,28 +26,34 @@ const over = u => u && force(u) ? same(u.replace(/[*_]/g, '')).toLowerCase() : '
 // isLead marks such a line, because the items under it are the rules. An item's
 // list is the line it sits under.
 // Text that Claude Code strips before sending is left out.
-function units(text) {
-  const lines = md.splitLines(text), kinds = md.annotate(lines), out = [];
+function units(text, names) {
+  const lines = md.splitLines(text), kinds = md.annotate(lines), out = [], heads = md.headsOf(lines, kinds, names);
   const top = /^\uFEFF?---\s*$/.test(lines[0] || '') ? lines.findIndex((l, i) => i && l.trim() === '---') : -1;
-  let heading = '', lead = '', block = null, leadAt = null, headAt = null, deep = -1;
-  const add = (t, under, example = '', prose = false) => { for (const s of sentences(t.replace(/\s+/g, ' ').trim())) out.push({ was: s, under, prose, list: over(under), key: `${example}${over(under)}|${same(s)}` }); };
+  let heading = '', intros = [], after = false, skip = 0, lead = '', block = null, leadAt = null, headAt = null, deep = -1;
+  const add = (t, under, example = '', prose = false) => { for (const s of sentences(t.replace(/\s+/g, ' ').trim())) out.push({ was: s, under, place: [...heads.place(), ...intros.map(x => x.text)], prose, list: over(under), key: `${example}${over(under)}|${same(s)}` }); };
   const flush = () => {
     if (!block) return;
+    intros = block.item ? intros.filter(x => x.indent < block.indent) : block.indent > 0 || after ? intros : []; after = false;
     const t = block.text.trim(), by = block.item ? lead ? leadAt : heading ? headAt : null : null;
     // A heading that says something itself is a rule too, and so is a list item with more items beside it.
     if (by && (lead ? block.indent > deep : !words(by.was).size)) by.isLead = true;
     add(t, block.item ? lead || heading : '', block.example ? 'example ' : '', !block.alone);
     if (/:[*_]*$/.test(t) && force(t)) { const last = out[out.length - 1]; lead = (force(last.was) ? last.was : t).replace(/[*_]/g, ''); leadAt = last; deep = block.item ? block.indent : -1; } else if (!block.item) lead = '';
+    // A line with a strong word, such as “Never:”, is kept with its items in another way.
+    if (md.INTRO.test(t) && !force(t)) { intros = [...(block.item ? intros : []), { indent: block.item ? block.indent : -1, text: md.leadName(t) }]; after = !block.item; }
     block = null;
   };
   lines.forEach((raw, i) => {
-    const l = raw.replace(/^\uFEFF/, '').replace(kinds[i] === 'text' ? /^\s*(?:>\s?)+/ : /$^/, ''), h = kinds[i] === 'text' && /^ {0,3}#{1,6}\s+(.*?)\s*#*\s*$/.exec(l);
-    if (kinds[i] === 'comment' || !l.trim()) return flush();
-    if (h) { flush(); lead = ''; heading = force(h[1]) && h[1].split(/\s+/).length <= 6 ? h[1] : ''; add(h[1], ''); headAt = out[out.length - 1] || null; return; }
+    if (i < skip) return;
+    const l = raw.replace(/^\uFEFF/, '').replace(kinds[i] === 'text' ? /^\s*(?:>\s?)+/ : /$^/, '');
+    // So does a line across the page.
+    if (kinds[i] === 'comment' || !l.trim() || kinds[i] === 'text' && /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/.test(l)) return flush();
+    const h = heads.at(i, l, flush);
+    if (h) { lead = ''; intros = []; skip = i + h.lines; heading = !h.tag && force(h.title) && h.title.split(/\s+/).length <= 6 ? h.title : ''; add(h.title, ''); headAt = out[out.length - 1] || null; return; }
     const item = kinds[i] === 'text' && BULLET.test(l), t = l.replace(BULLET, '');
     // Code and table rows stand alone. A folded setting at the top runs on.
     const alone = kinds[i] === 'code' ? !(i < top && /^\s/.test(l)) : /^\s*\|/.test(l);
-    if (item || alone || !block || block.alone && kinds[i] === 'text') { flush(); block = { text: item || kinds[i] === 'code' ? t : l, item, alone, indent: l.search(/\S/), example: kinds[i] === 'code' && i > top }; } else block.text += ' ' + l;
+    if (item || alone || !block || block.item && kinds[i] === 'text' && md.introOf(lines, kinds, i) || block.alone && kinds[i] === 'text') { flush(); block = { text: item || kinds[i] === 'code' ? t : l, item, alone, indent: l.search(/\S/), example: kinds[i] === 'code' && i > top }; } else block.text += ' ' + l;
   });
   flush();
   return out;
@@ -63,12 +69,31 @@ const LEAST = 0.6;
 const banned = s => { const t = plain(s), m = BAN.exec(t), w = m && words(t.slice(m.index + m[0].length)); return w && w.size > 2 ? w : null; };
 const bans = r => BAN.test(plain(`${r.under || ''} ${r.was}`));
 
+// The same words in two sections can be two rules, so a copy that stays in one
+// doesn't stand in for a copy that goes from another. Gives each place that lost
+// its copy, with one that still has it. A new place stands for one that went,
+// because the rule may have moved, or the heading over it may have a new name.
+function placesLost(files, rest) {
+  const spot = u => JSON.stringify(u.place.map(md.fold)), by = new Map(), get = k => { if (!by.has(k)) by.set(k, { was: new Map(), now: new Map() }); return by.get(k); };
+  const note = (list, when) => { for (const f of list) for (const u of f[when]) { const m = get(u.key)[when]; if (!m.has(spot(u))) m.set(spot(u), { path: f.path, u }); } };
+  note(files, 'was'); note([...files, ...rest], 'now');
+  const out = [], stood = new Set(rest.flatMap(f => f.now.map(u => u.key + spot(u))));
+  for (const [key, { was, now }] of by) {
+    if (!now.size) continue;
+    const gone = [...was].filter(([s]) => !now.has(s)).map(x => x[1]);
+    for (const [s, n] of now) if (!was.has(s) && !stood.has(key + s)) { const i = gone.findIndex(g => g.path === n.path); gone.splice(i < 0 ? 0 : i, 1); }
+    for (const g of gone) out.push({ key, ...g, stays: [...now.values()].find(n => n.path === g.path) || [...now.values()][0] });
+  }
+  return out;
+}
+
 // changes: [{ path, before, after }]. others: [{ path, text }], files that load
 // too and stay as they are. A rule that is in several files is one rule. Null when
 // the changed text held no rules.
 function compare(changes, others = []) {
-  const files = changes.filter(c => /\.md$/i.test(c.path) && c.before !== null).map(c => ({ path: c.path, was: units(c.before), now: units(c.after) }));
-  const old = new Set(files.flatMap(f => f.was.map(u => u.key))), rest = others.filter(o => !changes.some(c => c.path === o.path)).map(o => ({ path: o.path, now: units(o.text) }));
+  const titles = md.projectNames(others);
+  const files = changes.filter(c => /\.md$/i.test(c.path) && c.before !== null).map(c => ({ path: c.path, was: units(c.before, titles), now: units(c.after, titles) }));
+  const old = new Set(files.flatMap(f => f.was.map(u => u.key))), rest = others.filter(o => !changes.some(c => c.path === o.path)).map(o => ({ path: o.path, now: units(o.text, titles) }));
   const left = [...files, ...rest].map(f => ({ path: f.path, keys: new Set(f.now.map(u => u.key)) }));
   const has = (k, own) => left.find(x => x.path === own && x.keys.has(k)) || left.find(x => x.keys.has(k)), body = k => k.slice(k.indexOf('|'));
   // An item that left its list and now stands under another "Never:" line has
@@ -104,6 +129,12 @@ function compare(changes, others = []) {
     const to = went.has(u.key) && wrote.find(x => x.key === went.get(u.key)); if (to) { r.changed.push({ ...rule, now: to.was, nowUnder: to.under, in: to.path }); continue; }
     const mine = words(u.was), ban = banned(u.was), best = fresh.filter(x => !ban || [...ban].filter(w => x.words.has(w)).length > 1).map(x => ({ x, n: alike(mine, x.words) })).sort((a, b) => b.n - a.n)[0];
     if (best && best.n >= LEAST) r.changed.push({ ...rule, now: best.x.was, nowUnder: best.x.under, in: best.x.path, weaker: bans(rule) && !bans({ was: best.x.was, under: best.x.under }) || undefined }); else r.missing.push(rule);
+  }
+  for (const { key, path, u, stays } of placesLost(files, rest)) {
+    if (key.startsWith('example ') || u.isLead) continue;
+    const [here, there] = namesOf(u, stays.u).map(n => n.replace(/^“|”$/g, '')), full = at => [at.replace(/^no/, 'No'), u.under && u.under.replace(/:$/, '')].filter(Boolean).join(': ');
+    if (!u.under && !force(u.was)) { if (u.prose) r.alsoGone.push({ path, was: `${here}: ${u.was}` }); continue; }
+    r.changed.push({ path, under: full(here), was: u.was, nowUnder: full(there), now: stays.u.was, in: stays.path });
   }
   // A whole list that goes is as many rules as it has items. Each is shown with its line.
   const gone = new Set(r.missing), lost = k => { const own = files.flatMap(f => f.was.filter(x => x.list === k)); return own.length && own.every(x => !x.isLead && gone.has(seen.get(x.key))); };

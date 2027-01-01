@@ -3,7 +3,7 @@
 const path = require('path'), os = require('os'), fs = require('fs');
 const md = require('./markdown'), { isTickets, isTrim } = require('./history'), { placeOf, twin } = require('./trims');
 const { SAYS } = require('./unknown'), MIN_SESSIONS = 5;
-const { day, dayBefore, middle, opened, total } = require('./daily');
+const { day, dayBefore, middle, opened, total, codeOf } = require('./daily');
 const shown = (f, root) => { for (const r of [root, fs.realpathSync(root)]) if (f.startsWith(r + path.sep)) return f.slice(r.length + 1); return f.replace(os.homedir(), '~'); };
 const newest = p => p.sessions.filter(opened).sort((a, b) => b.steps[0].at - a.steps[0].at);
 
@@ -79,9 +79,10 @@ function audit(p, setup, all = p.sessions) {
 
 function duplicates(p, setup) {
   const first = new Map(), out = [];
+  const names = md.projectNames(setup.files);
   for (const f of setup.files) {
     const lines = md.splitLines(f.text);
-    for (const b of md.blocks(f.text)) {
+    for (const b of md.blocks(f.text, names)) {
       const text = lines.slice(b.start, b.end).join(''), here = { file: shown(f.path, p.root), line: b.start + 1, heading: b.heading, scope: f.scope }, me = { ...b, here };
       const earlier = first.get(b.key) || [], near = twin(earlier, b), other = near || earlier[0], place = other ? placeOf(other, b) : {};
       first.set(b.key, [...earlier, me]);
@@ -144,7 +145,7 @@ function period(days, from, to) {
     for (const k in u) u[k] += x[k];
     r.tokens += total(x); r.unpricedTokens += x.unpriced;
   }
-  r.perSession = r.sessions ? Math.round(r.tokens / r.sessions) : 0;
+  r.perSession = r.sessions ? Math.round(r.tokens / r.sessions) : null;
   // Shares are of the part that could be checked. With nothing to check, they aren't known, which isn't the same as zero.
   const part = (n, whole) => whole > 0 ? +(100 * n / whole).toFixed(1) : null;
   r.unknown = { tokens: u.unknown, percent: part(u.unknown, r.tokens - u.unchecked), cost: +u.unknownCost.toFixed(2), costPercent: part(u.unknownCost, r.cost - u.uncheckedCost), says: SAYS, notChecked: { sessions: u.uncheckedSessions, tokens: u.unchecked } };
@@ -152,11 +153,22 @@ function period(days, from, to) {
   return r;
 }
 
-// Sessions that began on the day of a change but after it, or on the day it was undone but before
-// that, as { day: [sessions, steps] }.
-function edgesOf(p, h) {
-  const at = Date.parse(h.at), until = h.undone ? Date.parse(h.undone) : Infinity, out = { [day(at)]: [0, 0], ...(h.undone && { [day(until)]: [0, 0] }) };
-  for (const s of p.sessions.filter(opened)) { const t = s.steps[0].at, e = t > at && t < until && out[day(t)]; if (e) { e[0]++; e[1] += s.steps.length; } }
+// The folder whose sessions load an instruction file by itself, as a path inside
+// the project. Null when it isn't known, or when it's every folder.
+const within = (f, p) => { const win = process.platform === 'win32', low = x => win ? x.toLowerCase() : x; let real = p.root; try { real = fs.realpathSync(p.root); } catch { /* gone */ } for (const r of [p.root, real]) if (f && (low(f) === low(r) || low(f).startsWith(low(r + path.sep)))) return low(f.slice(r.length + 1)).replace(/\\/g, '/'); return null; };
+function folderOf(f, p) {
+  const inside = within(f, p); if (inside === null) return null;
+  const m = /^(?:(.*?)\/)?(?:\.claude\/)?(?:claude\.md|claude\.local\.md|agents\.md)$/i.exec(inside) || /^(?:(.*?)\/)?\.claude\/rules\/.*\.md$/i.exec(inside); return m && m[1] || null;
+}
+// Sessions in which a trim saved less than it says, because they don't load a
+// file it changed: { code of the log: tokens }. Nothing for the others.
+function lessIn(p, h) {
+  const out = {}, files = (h.files || []).filter(f => f.path), sub = files.map(f => [f, folderOf(f.path, p)]).filter(x => x[1]); if (!sub.length) return out;
+  for (const s of p.sessions.filter(opened)) {
+    const from = within(s.cwd, p), listed = (s.opening || []).filter(o => o.kind === 'files').flatMap(o => o.files.map(f => within(f.path, p)));
+    const not = sub.filter(([f, dir]) => !(from === dir || (from || '').startsWith(dir + '/')) && !listed.includes(within(f.path, p))); if (!not.length) continue;
+    const left = not.length === files.length ? 0 : Math.max(0, (h.tokens || 0) - not.reduce((n, [f]) => n + (f.cut || 0), 0)); if (left !== (h.tokens || 0) || !left) out[codeOf(s)] = left;
+  }
   return out;
 }
 
@@ -169,21 +181,27 @@ function usage(p, count, history, days, now = Date.now(), spent = {}) {
   const trims = history.filter(h => h.project === p.key || h.project === p.root).map(h => {
     const at = Date.parse(h.at), until = h.undone ? Date.parse(h.undone) : Infinity, on = day(at), off = h.undone ? day(until) : '9999';
     const after = main.filter(s => s.steps[0].at > at && s.steps[0].at < until), before = main.filter(s => s.steps[0].at <= at).slice(-10);
-    // The day of the trim and the day it was undone count from the moment itself. The days between
-    // count whole, and they still do once their logs are gone.
-    const later = known.filter(d => d > on && d < off), u = spent[h.id], edges = Object.values(u ? u.edges : edgesOf(p, h)), old = later.filter(d => days[d].opens === null);
-    const starts = edges.reduce((n, e) => n + e[0], 0) + later.reduce((n, d) => n + (days[d].opens === null ? days[d].sessions : days[d].opens), 0);
-    const seen = d => { const l = after.filter(s => day(s.steps[0].at) === d); return l.reduce((n, s) => n + s.steps.length, 0) + Math.max(0, days[d].sessions - l.length); };
-    // The text would have gone along with every step, and the use of a trim counts every step too, so only this
-    // saving can stand next to it. A day saved without its steps counts as one step for each session whose log is gone.
-    const steps = edges.reduce((n, e) => n + e[1], 0) + later.reduce((n, d) => n + (days[d].opens === null ? Math.max(days[d].sessions, seen(d)) : days[d].openSteps), 0), short = old.some(d => days[d].sessions > 0);
-    return { id: h.id, date: on, what: h.titles, tickets: isTickets(h) || undefined, other: !isTrim(h) || undefined, undone: !!h.undone, savedPerStart: h.tokens || 0, startsSince: starts, savedSoFar: (h.tokens || 0) * starts, how: 'estimated', stepsSince: steps, stepsMissing: short || undefined, savedAtEveryStep: (h.tokens || 0) * steps, used: isTrim(h) && u ? { ...u, edges: undefined } : undefined,
+    // Each new session counts from the moment of the trim, also once its log is gone.
+    const u = spent[h.id], less = u && u.less || lessIn(p, h), later = known.filter(d => d > on && d < off), says = s => Object.hasOwn(less, s.code) ? less[s.code] : h.tokens || 0;
+    const since = (days.starts || main.map(s => ({ code: codeOf(s), at: s.steps[0].at, steps: s.steps.length }))).filter(s => s.at > at && s.at < until && !(says(s) === 0 && h.tokens));
+    // An older version saved no more than how many there were on a day. On the day of the trim and the day
+    // it was undone, it saved how many came after it. A file in a subfolder may not have loaded in any of them.
+    // A day saved without its steps counts as one step for each session.
+    const unsure = (h.files || []).some(f => folderOf(f.path, p)), rows = days.older || {}, o = { starts: 0, steps: 0 }; let short = false;
+    for (const d in rows) {
+      const r = rows[d], e = u && u.edges[d], n = r.opens === null ? r.sessions : r.opens; if (d < on || d > off || !(n > 0)) continue;
+      if (unsure) { short = true; continue; }
+      if (d === on || d === off) { if (e) { const here = since.filter(s => day(s.at) === d); o.starts += Math.max(0, e[0] - here.length); o.steps += Math.max(0, e[1] - here.reduce((k, s) => k + s.steps, 0)); } continue; }
+      o.starts += n; o.steps += r.opens === null ? n : Math.max(n, r.openSteps); if (r.opens === null) short = true;
+    }
+    const starts = o.starts + since.length, steps = o.steps + since.reduce((n, s) => n + s.steps, 0), once = o.starts * (h.tokens || 0) + since.reduce((n, s) => n + says(s), 0), every = o.steps * (h.tokens || 0) + since.reduce((n, s) => n + says(s) * s.steps, 0);
+    return { id: h.id, date: on, what: h.titles, tickets: isTickets(h) || undefined, other: !isTrim(h) || undefined, undone: !!h.undone, savedPerStart: h.tokens || 0, someLess: since.some(s => says(s) < (h.tokens || 0)) || undefined, startsSince: starts, savedSoFar: once, how: 'estimated', stepsSince: steps, stepsMissing: short || undefined, savedAtEveryStep: every, used: isTrim(h) && u ? { ...u, edges: undefined, less: undefined } : undefined,
       openingBefore: middle(before.map(s => s.startup)) || middle(known.filter(d => d < on).slice(-10).map(d => days[d].opening)) || null,
       openingAfter: middle(after.map(s => s.startup)) || middle(later.map(d => days[d].opening)) || null, openingHow: 'measured, middle value' };
   });
-  return { project: p.name, folder: p.root, days: count, firstDay: known[0] || null, logsStart: live.length ? day(Math.min(...live)) : null,
+  return { project: p.name, folder: p.root, days: count, firstDay: known[0] || null, logsStart: live.length ? day(live.reduce((a, b) => Math.min(a, b))) : null,
     now: period(days, from, today), before: period(days, dayBefore(from, count), dayBefore(from, 1)), beforeIsWhole: !!known.length && known[0] <= dayBefore(from, count),
     costHow: 'list prices, not a bill', byDay: count > 92 ? undefined : Object.fromEntries(shown.map(d => [d, total(days[d])])), byMonth: count > 31 ? byMonth : undefined, trims };
 }
 
-module.exports = { edgesOf, COVERS, skillsOverLimit, OVER, shown, audit, duplicates, ownSkills, connectors, usage };
+module.exports = { lessIn, COVERS, skillsOverLimit, OVER, shown, audit, duplicates, ownSkills, connectors, usage };

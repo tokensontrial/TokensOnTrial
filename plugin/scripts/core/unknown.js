@@ -2,22 +2,21 @@
 // The use that Claude Code counted but didn't explain. It saves its own total
 // for a session in the log. Some requests, such as the one that shortens a long
 // conversation, are in that total and have no reply of their own in the log.
-const { stepCost } = require('./prices'), { parentOf, nameOf } = require('./runs');
+const { stepCost } = require('./prices'), { sendersOf } = require('./runs');
 const size = x => x.input + x.read + x.write5m + x.write1h + x.output;
 const SAYS = 'Claude Code counted these, but its logs don’t show what they were for.';
 
 // Gives each main session what is unknown, on the day Claude Code saved the
 // total, and every session the time up to which it could be checked.
 function markUnknown(sessions) {
-  const helpers = new Map();
-  for (const s of sessions) if (s.helper) { const k = parentOf(s.file); if (!helpers.has(k)) helpers.set(k, []); helpers.get(k).push(s); }
+  const helpers = new Map(); for (const [h, s] of sendersOf(sessions)) { if (!helpers.has(s)) helpers.set(s, []); helpers.get(s).push(h); }
   for (const s of sessions) {
     if (s.helper) { s.unknown = s.unknown || []; s.checkedTo = s.checkedTo || 0; continue; }
-    const mine = [s, ...(helpers.get(nameOf(s.file)) || [])], steps = mine.flatMap(x => x.steps), saved = s.fresh ? s.totals || [] : [];
-    const gaps = saved.map(t => {
-      const till = steps.filter(x => x.at <= t.at), costs = till.map(x => stepCost(x, 0));
-      return { at: t.at, tokens: t.tokens - till.reduce((n, x) => n + size(x), 0), cost: t.cost === null || costs.includes(null) ? null : t.cost - costs.reduce((n, c) => n + c.total, 0) };
-    });
+    const mine = [s, ...(helpers.get(s) || [])], saved = s.fresh ? s.totals || [] : [];
+    // The steps in the order of time with what was used up to each, so a long session with many totals is read once.
+    const sums = []; if (saved.length) { let tokens = 0, cost = 0; for (const [at, x] of mine.flatMap(l => l.steps.map(x => [x.at, x])).sort((a, b) => a[0] - b[0])) { const c = cost === null ? null : stepCost(x, 0); tokens += size(x); cost = c ? cost + c.total : null; sums.push({ at, tokens, cost }); } }
+    const upTo = t => { let a = 0, b = sums.length; while (a < b) { const m = (a + b) >> 1; if (sums[m].at <= t) a = m + 1; else b = m; } return sums[a - 1] || { tokens: 0, cost: 0 }; };
+    const gaps = saved.map(t => { const had = upTo(t.at); return { at: t.at, tokens: t.tokens - had.tokens, cost: t.cost === null || had.cost === null ? null : t.cost - had.cost }; });
     // A total below what the log shows isn't this session's whole total, so it can't be used.
     const last = gaps[gaps.length - 1], ok = !!last && last.tokens >= 0, out = [];
     if (ok) {

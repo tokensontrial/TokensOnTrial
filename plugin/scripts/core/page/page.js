@@ -6,6 +6,13 @@ if (key) store.set('key', key);
 // A new link in the same tab only changes that last part, which doesn't load the page by itself.
 addEventListener('hashchange', () => { const k = location.hash.slice(1); if (k && k !== key) location.reload(); });
 let seen = Date.now(), stopped = null, pinged = 0;
+// Tells this tab from the others, so the program knows when the last one is closed.
+const newId = () => Math.random().toString(36).slice(2); let me = newId();
+const leave = (where, id = me) => { if (key) fetch(where, { method: 'POST', keepalive: true, headers: { 'X-Page-Key': key, 'X-Page-Open': id } }).catch(() => { /* it has ended */ }); };
+// A tab that the browser dropped to save memory couldn't say so, and nobody closed it.
+let dropped = document.wasDiscarded === true; try { const was = sessionStorage.getItem('pageId'); if (dropped && was) leave('/closed', was); sessionStorage.setItem('pageId', me); } catch { /* storage is off */ }
+addEventListener('pagehide', () => leave('/closed')); document.addEventListener('freeze', () => leave('/asleep'));
+addEventListener('pageshow', e => { if (e.persisted) { me = newId(); pinged = 0; ping(); } });
 // What the page shows. place: '' for the newest run anywhere, a project's code,
 // or 'online ' and the name of a project whose chats run online. picked: a
 // session in it, or one online chat. Both empty means it follows the newest run.
@@ -139,17 +146,26 @@ function drawShortcut(s) {
 }
 // The page notices a stop when it stops getting answers, so it says how sure it is.
 function stopText() {
+  if (stopped.paused) {
+    const { why, at } = stopped.paused, on = `on ${fullTime(at)}`;
+    return `${why === 'closed' ? `This page paused ${on}, when it was closed.` : why === 'lost' ? `This page paused ${on}, as no open page had answered for a few minutes.` : why === 'time' ? `The page turned itself off ${on}.` : `${byYou ? 'You stopped this page' : 'This page was stopped'} ${on}.`} Press Start to go on, with everything Claude Code did since then. Until you do, only a small part of the program stays on to listen for Start.`;
+  }
   const { from, to } = stopped, gap = to - from, s = data && data.session;
   const at = gap < 15e3 ? `on ${fullTime(to)}` : gap < 15e4 ? `around ${fullTime(to)}` : `between ${fullTime(from)} and ${fullTime(to)}`;
   return `${byYou ? 'You stopped this page' : 'This page stopped'} ${at}, so the numbers may be old. ${s ? `The session shown here started on ${fullTime(s.began)}. ` : ''}${data && data.shortcut && data.shortcut.on ? 'Open it again with your Tokens On Trial shortcut.' : 'Type /tokens-on-trial:stats-page in Claude Code to start it again.'}`;
 }
-const problem = t => { drawPower(); $('last').classList.toggle('stopped', !!(t && stopped)); $('problem').hidden = !t; $('problem').textContent = t || ''; };
+const problem = t => { drawPower(); const m = document.querySelector('main'); m.classList.toggle('bare', !data && !!t && (m.classList.contains('bare') || !!(stopped && stopped.paused))); $('last').classList.toggle('stopped', !!(t && stopped)); $('problem').hidden = !t; $('problem').textContent = t || ''; };
 async function ask(where, body) {
   if (!key) throw new Error('This address is missing its last part, the private code after the #. Open the page with the Tokens On Trial icon if you added one, or type /tokens-on-trial:stats-page in Claude Code.');
-  let r; try { r = await fetch(where, { method: body ? 'POST' : 'GET', headers: { 'X-Page-Key': key }, body: body && JSON.stringify(body) }); seen = Date.now(); stopped = null; byYou = false; }
-  catch { stopped = stopped || { from: seen, to: Date.now() }; throw new Error(stopText()); }
-  const j = await r.json(); if (!r.ok) throw new Error(j.error); return j;
+  let r; try { r = await fetch(where, { method: body ? 'POST' : 'GET', headers: { 'X-Page-Key': key, 'X-Page-Open': me }, body: body && JSON.stringify(body) }); seen = Date.now(); }
+  catch { if (stopped && stopped.paused) { stopped = null; byYou = false; } stopped = stopped || { from: seen, to: Date.now() }; throw new Error(stopText()); }
+  const j = await r.json(); if (j.paused) { stopped = { paused: j.paused }; noCheck(); throw new Error(stopText()); }
+  // Whatever finds out first that it's on again, the whole page comes back.
+  if (stopped && where !== '/start' && !where.startsWith('/data')) setTimeout(() => refresh(true));
+  stopped = null; byYou = false; if (!r.ok) throw new Error(j.error); return j;
 }
+// Stop ends a check by Claude too.
+const noCheck = () => { if (!data || !data.check || !data.check.running) return false; data.check = null; if (trims) checking(); return true; };
 let data = null, build = null;
 // now: read the logs again even if that was done a moment ago.
 async function refresh(force, now) {
@@ -166,14 +182,17 @@ async function refresh(force, now) {
     if (tab === 'use') load();
     drawLive(d.live); drawPlan(d.plan); if (force || text !== shown) { shown = text; const at = document.activeElement, n = at && at.closest && at.closest('.run') ? [...$('runs').children].indexOf(at.closest('.run')) : -1; draw(d); if (n >= 0 && $('runs').children[n]) $('runs').children[n].querySelector('summary').focus(); }
     ok = true;
-  } catch (e) { problem(e.message); }
-  busy = false; if (redo) { redo = false; refresh(true); }
+  } catch (e) {
+    if (dropped && stopped && stopped.paused && ['lost', 'closed'].includes(stopped.paused.why)) { try { await ask('/start', {}); redo = true; } catch { /* said below */ } }
+    problem(redo && !stopped ? '' : e.message);
+  }
+  dropped = false; busy = false; if (redo) { redo = false; refresh(true); }
   return ok;
 }
 async function flip(body) { try { await ask('/switch', body); } catch (e) { toast(e.message); } await refresh(true); stale(); }
 $('count').addEventListener('click', () => press($('count'), async () => {
   $('count').textContent = 'Counting…';
-  let c; try { c = await ask('/now', {}); } finally { $('count').textContent = 'Count current session'; }
+  let c; try { c = await ask('/now', {}); } finally { $('count').textContent = 'Count newest session'; }
   showTab('use'); await choose('', '');
   toast(`Counted. This session is at ${num(c.session)} tokens, and it’s in your total.`);
 }));
@@ -210,8 +229,10 @@ const RISKS = {
 };
 const riskOf = t => RISKS[t.kind] ? t.kind : 'unused';
 const byRisk = list => list.flatMap((t, i) => [...(!i || riskOf(t) !== riskOf(list[i - 1]) ? [make('div', 'risk', make('h3', '', RISKS[riskOf(t)][0]), make('p', 'soft', RISKS[riskOf(t)][1]))] : []), item(t)]);
+// Picks can overlap, such as a repeat inside a section, and that part counts once. trims.js adds them up in the same way.
+const fewer = picks => { const on = new Set(picks.map(x => x.id)); return picks.reduce((n, x) => n + Math.round(x.tokens - (x.parts || []).filter(a => a.in.some(i => on.has(i))).reduce((m, a) => m + a.tokens, 0)), 0); };
 function total() {
-  const t = trims.items.filter(x => wants.has(x.id)), sum = t.reduce((n, x) => n + x.tokens, 0), share = trims.startup ? 100 * sum / trims.startup : 0;
+  const t = trims.items.filter(x => wants.has(x.id)), sum = fewer(t), share = trims.startup ? 100 * sum / trims.startup : 0;
   $('bar').hidden = !t.length || tab !== 'trim' || !!onlineNow();
   $('total').textContent = !sum ? `${t.length} picked: little or no saving` : `${t.length} picked: about ${num(sum)} fewer tokens at each start${share ? `, or ${share < 0.1 ? 'under 0.1' : share.toFixed(1)}%` : ''}`;
 }
@@ -310,11 +331,11 @@ $('every').addEventListener('change', e => flip({ on: e.target.checked }));
 $('more').addEventListener('click', () => { limit += 15; draw(data); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (isLiveOn()) refresh(); else ping(); });
 // In the background it only asks if the page is still there. That doesn't keep it running.
-async function ping() { if (Date.now() - pinged < (stopped && !document.hidden ? 4e3 : 55e3)) return; pinged = Date.now(); const was = stopped; try {
+async function ping() { if (Date.now() - pinged < (document.hidden ? 55e3 : stopped ? 3e3 : 10e3)) return; pinged = Date.now(); try {
   // Another tab can have changed the settings.
-  const { live } = await ask('/ping'), had = data && data.live; if (was || (live.on && had && !had.on)) refresh(true); else if (had && JSON.stringify(live) !== JSON.stringify(had)) { data.live = live; drawLive(live); drawPower(); }
+  const { live } = await ask('/ping'), had = data && data.live; if (live.on && had && !had.on) refresh(true); else if (had && JSON.stringify(live) !== JSON.stringify(had)) { data.live = live; drawLive(live); drawPower(); }
 } catch (e) { problem(e.message); } }
 setInterval(() => { // While Claude looks for trims, which the person asked for, the page waits for its answer.
-  if (document.hidden || !(isLiveOn() || (data.check && data.check.running))) ping(); else refresh(); }, 4000);
+  if (document.hidden || stopped || !(isLiveOn() || (data.check && data.check.running))) ping(); else refresh(); }, 4000);
 showTab(tab);
 refresh();

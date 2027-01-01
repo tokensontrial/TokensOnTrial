@@ -4,7 +4,7 @@
 // of what changed instead, because it can hold passwords and keys.
 const fs = require('fs'), path = require('path');
 const { remove } = require('./remove');
-const { sha } = require('./trims');
+const { sha } = require('./trims'), md = require('./markdown');
 const COPY_DAYS = 90, DAY = 864e5;
 
 const readFile = f => {
@@ -89,7 +89,7 @@ class History {
     for (const c of changes) if (readFile(c.path) !== c.before) throw Object.assign(new Error(path.basename(c.path) + ' has changed since you reviewed it. Refresh, then pick again.'), { code: 'stale' });
     const at = new Date().toISOString();
     let id = at.replace(/[:.]/g, '-'); for (let n = 2; fs.existsSync(path.join(this.dir, id)); n++) id = at.replace(/[:.]/g, '-') + '-' + n;
-    const rec = { id, at, ...info, undone: null, files: changes.map((c, i) => ({ path: c.path, copy: c.before === null || c.keys ? null : i + '-' + path.basename(c.path), created: c.before === null, madeFolder: c.before === null ? toMake(c.path) : undefined, after: sha(c.after), keys: c.keys || null, layout: c.keys ? layoutOf(c.before) : undefined, restored: false })) };
+    const rec = { id, at, ...info, undone: null, files: changes.map((c, i) => ({ path: c.path, copy: c.before === null || c.keys ? null : i + '-' + path.basename(c.path), created: c.before === null, madeFolder: c.before === null ? toMake(c.path) : undefined, after: sha(c.after), cut: /\.md$/i.test(c.path) && c.before !== null ? Math.max(0, md.loadedTokens(c.before) - md.loadedTokens(c.after)) : undefined, keys: c.keys || null, layout: c.keys ? layoutOf(c.before) : undefined, restored: false })) };
     ownFolder(path.dirname(this.dir)); fs.mkdirSync(path.join(this.dir, id), { recursive: true });
     changes.forEach((c, i) => { if (rec.files[i].copy) fs.writeFileSync(path.join(this.dir, id, rec.files[i].copy), c.before, { mode: 0o600 }); });
     this.save(rec);
@@ -133,8 +133,8 @@ class History {
   }
 
   // Deletes the copies of one change. The record stays, as it holds no file text.
-  drop(id) {
-    const r = this.list().find(x => x.id === id); if (!r) return;
+  drop(id, r = this.list().find(x => x.id === id)) {
+    if (!r) return;
     for (const f of r.files) if (f.copy) remove(path.join(this.dir, id, path.basename(f.copy)), { force: true });
     this.save({ ...r, cleared: r.undone || !r.files.some(f => f.copy) ? r.cleared : new Date().toISOString(), files: r.files.map(f => ({ ...f, copy: null, created: isNew(f) })) });
   }
@@ -161,7 +161,7 @@ class History {
     return { changes: changes.map(r => r.id), trials, count: changes.length + trials.length, bytes };
   }
   clear(days = 0, now = Date.now()) {
-    const o = this.old(days, now); o.changes.forEach(i => this.drop(i));
+    const o = this.old(days, now), by = new Map(this.list().map(r => [r.id, r])); o.changes.forEach(i => this.drop(i, by.get(i)));
     for (const d of o.trials) if (fs.existsSync(path.join(d, 'outcome.json'))) for (const n of ['results', 'copies', 'tasks.json', 'run-settings.json', 'scores.json', 'proof.json']) remove(path.join(d, n), { recursive: true, force: true }); else remove(d, { recursive: true, force: true });
     return o;
   }

@@ -38,7 +38,7 @@ function stack(projects, list, { now = Date.now(), all = false, sent = [], off =
   for (const s of list) {
     const w = waitingIn(s.session, now); if (w) rows.push(row(s.id, s.project, s.byProject, { ...w, end: w.at, steps: 0, total: 0, state: 'waiting' }));
     if (!all && s.last <= since && older >= OLDER) continue;
-    const runs = runsOf(s.session, helpersOf(projects, s.id), now);
+    const runs = runsOf(s.session, helpersOf(projects, s), now);
     runs.forEach((r, i) => { r.state = stateOf(s.session, runs, i, now); if (r.end <= since) older++; rows.push(row(s.id, s.project, s.byProject, r)); });
   }
   // A new session has no steps yet, so it isn't in the list above.

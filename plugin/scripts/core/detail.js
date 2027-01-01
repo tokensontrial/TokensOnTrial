@@ -8,12 +8,13 @@ const { split } = require('./runs'), { loadedOf } = require('./prices'), md = re
 const GROUPS = ['startup', 'reread', 'newInput', 'output'];
 const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
 
-// How big each part of the opening was. What isn't in the log is what's left.
+// How big each part of the opening was. The files of today only stand in where
+// the log doesn't say which ones loaded. What isn't in the log is what's left.
 function openingOf(s, files) {
   const model = s.steps[0] ? s.steps[0].model : '', size = (n, kind) => md.estimate(n, kind, model);
   const chars = (k, kind) => size(s.opening.filter(o => o.kind === k).reduce((n, o) => n + (o.text || '').length, 0), kind);
   const listed = size(s.opening.flatMap(o => o.files || []).reduce((n, f) => n + f.chars, 0), 'prose');
-  const out = { files: s.helper ? listed : Math.max(listed, files), skills: chars('skills', 'list'), agents: chars('agents', 'list'), hooks: chars('hooks', 'prose'),
+  const out = { files: s.helper ? listed : listed || files, skills: chars('skills', 'list'), agents: chars('agents', 'list'), hooks: chars('hooks', 'prose'),
     connectors: size(s.opening.flatMap(o => Object.values(o.servers || {})).reduce((n, v) => n + v.chars, 0), 'connector') };
   const whole = loadedOf(s), all = sum(out), fit = all > whole && all ? whole / all : 1;
   for (const k in out) out[k] *= fit;

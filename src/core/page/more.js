@@ -31,16 +31,19 @@ document.querySelector('nav').addEventListener('keydown', e => {
   const move = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!move) return;
   showTab(TABS[(TABS.indexOf(tab) + move + TABS.length) % TABS.length]); $('tab-' + tab).focus();
 });
+// The days to show: a number of days up to today, which moves on at midnight, or two picked dates.
+function datesOf() { if (!range || !range.days) return range; const to = new Date(), from = new Date(to.getFullYear(), to.getMonth(), to.getDate() - range.days + 1); return { from: iso(from), to: iso(to) }; }
+let shownDay = iso(new Date()); setInterval(() => { const d = iso(new Date()); if (d !== shownDay && !document.hidden) { shownDay = d; load(); } }, 2e4);
 // A tab is read when it's opened, and again after a run or a change.
 function stale() { fresh = {}; for (const p of players) p.forget(); load(); }
 const load = () => Promise.all([...(tab === 'use' ? [drawStack(), loadPart('time')] : [loadPart(tab)])]);
 async function loadPart(tab) {
-  const id = sid(), mark = id + (tab === 'time' ? JSON.stringify(range) : tab === 'log' ? ` ${place} ${picked}` : ''); if (((!id || onlineNow()) && tab !== 'settings') || fresh[tab] === (mark || 'none')) return;
+  const id = sid(), span = datesOf(), mark = id + (tab === 'time' ? JSON.stringify(span) + iso(new Date()) : tab === 'log' ? ` ${place} ${picked} ${iso(new Date())}` : ''); if (((!id || onlineNow()) && tab !== 'settings') || fresh[tab] === (mark || 'none')) return;
   fresh[tab] = mark || 'none';
   try {
     if (tab === 'trim') await drawHabits();
     if (tab === 'log') { const d = await ask(logFrom()); if (fresh.log === mark) { logged = d; drawLog(); } }
-    if (tab === 'time') { const d = await ask('/time?' + inProject(range ? `&from=${range.from}&to=${range.to}` : '')); if (id === sid() && fresh.time === mark) { time = d; time.mark = mark; drawTime(); } }
+    if (tab === 'time') { const d = await ask('/time?' + inProject(span ? `&from=${span.from}&to=${span.to}` : '')); if (id === sid() && fresh.time === mark) { time = d; time.mark = mark; drawTime(); } }
     if (tab === 'tools') { const d = await ask('/tools?' + inProject()); if (id === sid()) { tools = d; drawTools(); } }
     if (tab === 'settings') { keeping = await ask('/keeping'); drawKeeping(); }
   } catch (e) { fresh[tab] = ''; problem(e.message); }
@@ -89,7 +92,7 @@ $('stops').replaceChildren(...SPANS.map((_, i) => { const o = make('option'); o.
 $('ticks').replaceChildren(...SPANS.map(n => make('span', '', NAMED[n] || '·')));
 const spanText = () => { const n = SPANS[$('span').value]; $('span').setAttribute('aria-valuetext', NAMED[n] || `${n} days`); return n; };
 $('span').addEventListener('input', spanText);
-$('span').addEventListener('change', () => { const n = spanText(), to = new Date(), from = new Date(to.getFullYear(), to.getMonth(), to.getDate() - n + 1); range = { from: iso(from), to: iso(to) }; load(); });
+$('span').addEventListener('change', () => { range = { days: spanText() }; load(); });
 for (const k of ['from', 'to']) $(k).addEventListener('change', () => { if (!$('from').value || !$('to').value) return; range = { from: $('from').value, to: $('to').value }; if (range.from > range.to) range[k === 'from' ? 'to' : 'from'] = range[k]; load(); });
 
 // The likely reasons for paying for a whole conversation again.
@@ -136,12 +139,12 @@ function drawSaving(t) {
   const u = t.used, used = u && (u.make || u.test || u.make === 0 && u.test === 0) ? (u.make || 0) + (u.test || 0) : null, times = `${many(t.startsSince, 'session')} and ${t.stepsMissing ? 'at least ' : ''}${many(t.stepsSince, 'step')}`;
   const p = s => make('p', 'soft', s), right = make('span', 'n', make('b', '', `${t.stepsMissing && t.savedAtEveryStep ? 'at least ' : ''}${num(t.savedAtEveryStep)} saved `, est()), make('small', '', used === null ? 'use not known' : u.shared && !u.trials ? 'counted with another trim' : `${u.complete ? '' : 'at least '}${num(used)} used`));
   return make('details', 'saving', make('summary', 'line', make('div', '', t.what.join('. '), make('small', '', `${dayName(t.date)}${t.undone ? ', undone' : ''}. ${verdictOf(t, used)}`)), right),
-    ...(t.savedPerStart > 0 ? [p(`About ${num(t.savedPerStart)} fewer tokens at every step${t.startsSince ? `, ${t.undone ? 'while it was in place for' : 'over'} ${times}${t.undone ? '' : ' since'}` : ''} (estimated).`)] : []),
+    ...(t.savedPerStart > 0 ? [p(`${t.someLess ? 'Up to' : 'About'} ${num(t.savedPerStart)} fewer tokens at every step${t.startsSince ? `, ${t.undone ? 'while it was in place for' : 'over'} ${times}${t.undone ? '' : ' since'}` : ''} (estimated).${t.someLess ? ' Part of it was in a subfolder’s file, which only sessions in that subfolder load, so the others saved less.' : ''}`)] : []),
     ...(u ? [p(costOf(u))] : []), ...(t.openingBefore && t.openingAfter ? [p(`Sessions started with ${num(t.openingBefore)} tokens before and ${num(t.openingAfter)} after (measured, middle value).`)] : []));
 }
 function drawTime() {
   const d = time, n = d.now, i = SPANS.indexOf(d.days), cost = d.spent, share = cost ? Math.min(100, 100 * d.startupSpent / cost) : 0, today = iso(new Date());
-  $('timeFor').textContent = `${d.project}, all its sessions on this computer`; $('from').value = d.from; $('to').value = d.to; $('from').max = $('to').max = today; $('from').min = d.first || '';
+  $('timeFor').textContent = d.sameName ? `${d.project}, every session in the folder of the session you picked. ${d.sameName === 1 ? 'Another folder has' : `${d.sameName} other folders have`} the same name and ${d.sameName === 1 ? 'isn’t' : 'aren’t'} in here` : `${d.project}, all its sessions on this computer`; $('from').value = d.from; $('to').value = d.to; $('from').max = $('to').max = today; $('from').min = d.first || '';
   if (d.to === today && i >= 0) $('span').value = i; spanText();
   $('covers').textContent = `${many(d.days, 'day')}, ${many(n.sessions, 'session')}`;
   drawSpan(d); const none = !n.tokens; $('running').hidden = !d.line.length;
@@ -184,7 +187,7 @@ function drawTime() {
   const gone = d.logsStart && d.byDay.some(x => x.day < d.logsStart);
   $('coveredList').replaceChildren(...[`Tokens are measured, from Claude Code’s own logs on this computer. Work done in Claude’s cloud or on another computer isn’t here.`, `About ${pct(n.startup + n.reread, n.tokens)} of these tokens are startup content and earlier messages, which go along with every step. After the first time, most of them are billed at a much lower rate.`,
     'Shares of cost are worked out from list prices. “est.” means worked out from the logs, not measured directly. The split by type is estimated from the length of the text.',
-    u.tokens ? 'The totals include the unknown part. The chart of your tokens adding up doesn’t, because there is no step to put it on.' : '', gone ? `Claude Code has deleted its logs from before ${dayName(d.logsStart)}. Those days count in the totals, but not in the charts, types, restarts or files.` : '', n.unpricedTokens ? `${big(n.unpricedTokens)} tokens came from a model without a known price, so they aren’t in the shares of cost.` : ''].filter(Boolean).map(t => make('p', 'soft', t)));
+    u.tokens ? 'The totals include the unknown part. The chart of your tokens adding up doesn’t, because there is no step to put it on.' : '', gone ? `Claude Code has deleted its logs from before ${dayName(d.logsStart)}. Those days count in the totals, but not in the charts, types, restarts or files.` : '', d.older ? `For ${many(d.older, 'of these days', 'of these days')}, part of the total was saved by version 0.9.48 or older, and its logs are gone. Those versions could count some work twice after a change of time zone or a run past midnight, so ${d.older === 1 ? 'that day' : 'those days'} may be too high.` : '', n.unpricedTokens ? `${big(n.unpricedTokens)} tokens came from a model without a known price, so they aren’t in the shares of cost.` : ''].filter(Boolean).map(t => make('p', 'soft', t)));
   charts();
 }
 // Failed helpers, and requests that were sent again

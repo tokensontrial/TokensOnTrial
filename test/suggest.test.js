@@ -92,3 +92,9 @@ test('the page can’t name a file, a folder or a setting of its own', async () 
     const run = (await ask('/data')).json.session.runs[0], { steps } = (await ask('/walk?at=' + run.at)).json; assert.equal(steps.length, run.steps); assert.equal(steps.reduce((n, s) => n + s.total, 0), run.total - run.helpers);
   } finally { server.close(); server.closeAllConnections(); }
 });
+test('a check with Claude that is stopped ends at once and saves nothing', { skip: process.platform === 'win32' }, async () => {
+  const x = await setup(), fake = path.join(x.base, 'slow-claude'); fs.writeFileSync(fake, `#!/bin/sh\nexec sleep 20\n`, { mode: 0o755 }); const was = process.env.TOT_CLAUDE; process.env.TOT_CLAUDE = fake;
+  try { const p = x.p, t = Date.now(); x.s.start(p); await new Promise(r => setTimeout(r, 200)); x.s.stop(); assert.equal(x.s.job, null);
+    const c = new AbortController(), q = x.s.askClaude(p, c.signal); setTimeout(() => c.abort(), 200); await assert.rejects(q, /stopped/); assert.ok(Date.now() - t < 5000); assert.equal(x.s.read(x.s.foundFile)[p.key], undefined);
+  } finally { if (was === undefined) delete process.env.TOT_CLAUDE; else process.env.TOT_CLAUDE = was; }
+});

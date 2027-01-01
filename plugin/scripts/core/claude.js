@@ -1,8 +1,8 @@
 'use strict';
 // Asks the person's own Claude Code one thing, without saving a session.
-const { spawn } = require('child_process'), { program, safeEnv } = require('./program');
+const { spawn } = require('child_process'), { program, safeEnv, system } = require('./program');
 
-function ask({ cwd, prompt, model, args = [], minutes }) {
+function ask({ cwd, prompt, model, args = [], minutes, signal }) {
   return new Promise(done => {
     let cmd; try { cmd = process.env.TOT_CLAUDE || program('claude'); } catch { return done({ ok: false, error: 'The claude command isn’t installed on this computer.' }); }
     // Windows starts the claude command through a shell, so each value is quoted.
@@ -11,7 +11,10 @@ function ask({ cwd, prompt, model, args = [], minutes }) {
     const env = safeEnv(); delete env.CLAUDECODE; delete env.CLAUDE_CODE_ENTRYPOINT;
     const c = spawn(win ? `"${cmd}"` : cmd, all, { cwd, env, shell: win, windowsHide: true });
     let out = '', err = '';
-    const timer = setTimeout(() => { err += `stopped after ${minutes} minutes`; c.kill(); }, minutes * 6e4);
+    // On Windows the shell is what would end, and not the Claude inside it.
+    const end = () => { if (!win) return c.kill(); spawn(system('taskkill'), ['/pid', String(c.pid), '/t', '/f'], { stdio: 'ignore', windowsHide: true }).on('error', () => c.kill()); };
+    const timer = setTimeout(() => { err += `stopped after ${minutes} minutes`; end(); }, minutes * 6e4);
+    if (signal) { if (signal.aborted) end(); else signal.addEventListener('abort', end, { once: true }); }
     c.stdout.on('data', d => out += d); c.stderr.on('data', d => err += d);
     c.on('error', e => { clearTimeout(timer); done({ ok: false, error: e.code === 'ENOENT' ? 'The claude command isn’t installed on this computer.' : e.message }); });
     c.on('close', () => {

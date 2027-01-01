@@ -39,10 +39,13 @@ function dropped(session) {
   return session.retries.filter(r => r.dropped).map(r => ({ at: r.at, step: by.get(r.next) })).filter(r => r.step).map(r => ({ at: r.at, ...weigh([{ ...r.step, output: 0 }]) }));
 }
 
+// The page asks for every run of a session by itself. What is the same for all of them is worked out once.
+const kept = new WeakMap(), once = (k, name, f) => { const m = kept.get(k) || {}; kept.set(k, m); return m[name] || (m[name] = f()); };
+
 function failures(chats, inside) {
   const list = [], retries = [], drops = [], ends = []; let sent = 0, resumed = 0;
   for (const { name, session, helpers } of chats) {
-    const all = sentIn(session, helpers);
+    const all = once(helpers, session.file || 'sent', () => sentIn(session, helpers));
     for (const s of all) {
       if (!inside(s.at)) continue; sent++; if (s.resumed) resumed++; if (!s.failed) continue;
       // The same job sent again after it failed. That one is the real work, so it's shown but not added to the loss.
@@ -50,7 +53,7 @@ function failures(chats, inside) {
       list.push({ at: s.at, name: s.what || 'A helper agent', chat: name, why: reasonOf(s.text, s.stopped), stopped: s.stopped, steps: s.steps.length, ...w,
         again: next.length ? { times: next.length, worked: next.some(x => !x.failed), tokens: next.reduce((n, x) => n + weigh(x.steps).tokens, 0), cost: next.reduce((n, x) => n + (weigh(x.steps).cost || 0), 0) } : null });
     }
-    retries.push(...session.retries.filter(r => inside(r.at))); drops.push(...dropped(session).filter(r => inside(r.at))); ends.push(...session.gaveUp.filter(g => inside(g.at)));
+    retries.push(...session.retries.filter(r => inside(r.at))); drops.push(...once(session, 'dropped', () => dropped(session)).filter(r => inside(r.at))); ends.push(...session.gaveUp.filter(g => inside(g.at)));
   }
   const cut = retries.filter(r => r.dropped).length, { kinds, ...upTo } = sum(drops);
   return { helpers: { sent, count: list.length, stopped: list.filter(x => x.stopped).length, again: list.filter(x => x.again).length, resumed, ...sum(list), list: list.sort((a, b) => b.tokens - a.tokens || b.at - a.at).slice(0, SHOWN) },

@@ -20,6 +20,18 @@ const isWorking = (s, now = Date.now()) => { const x = s.steps[s.steps.length - 
 const nameOf = f => f.split(/[\\/]/).pop().replace(/\.jsonl$/, '');
 const parentOf = f => { const m = /([^\\/]+)[\\/]subagents[\\/]/.exec(f); return m && m[1]; };
 
+// Which run sent a helper out, as its place in the list of runs. The log says so
+// by the id of the call. Without that it's the run that was going on when the
+// helper took its first step. A helper can send out helpers of its own.
+function placeOf(s, helpers, runs) {
+  const sent = new Map(); for (const l of [s, ...helpers]) for (const c of l.sent || []) if (!sent.has(c.id)) sent.set(c.id, { at: c.sentAt, by: l });
+  const during = t => { let i = 0; runs.forEach((r, n) => { if (r.at <= t) i = n; }); return i; };
+  return h => {
+    let from = h; for (let n = 0; n < 20; n++) { const c = from.callId && sent.get(from.callId); if (!c || c.by === from) break; if (c.by === s) return during(c.at); from = c.by; }
+    return from.steps.length ? during(from.steps[0].at) : 0;
+  };
+}
+
 // detail: the finer split of each step, as detail.js gives it. Only the page asks for it.
 function runsOf(s, helpers = [], now = Date.now(), detail = null) {
   const runs = new Map(), list = [];
@@ -35,15 +47,15 @@ function runsOf(s, helpers = [], now = Date.now(), detail = null) {
     if (detail) { r.more = r.more || {}; for (const g in detail[i]) { const to = r.more[g] = r.more[g] || {}; for (const c in detail[i][g]) to[c] = (to[c] || 0) + detail[i][g][c]; } }
     r.steps++; r.end = Math.max(r.end, x.at); if (c) r.cost += c.total; else r.priced = false;
   }
-  // A helper counts towards the run it was started in.
+  // A helper counts towards the run it was started in. One in the background can
+  // work on after that run, which still ended before the next one began.
+  const place = placeOf(s, helpers, list);
   for (const h of helpers) {
-    if (!h.steps.length) continue;
-    const r = list.filter(r => r.at <= h.steps[0].at).pop() || list[0];
-    if (!r) continue;
+    const i = place(h), r = list[i], next = list[i + 1]; if (!h.steps.length || !r) continue;
     r.helperCount++;
     for (const x of h.steps) {
       const c = stepCost(x, loadedOf(h));
-      r.helpers += x.input + x.read + x.write5m + x.write1h + x.output; r.end = Math.max(r.end, x.at);
+      r.helpers += x.input + x.read + x.write5m + x.write1h + x.output; if (!next || x.at < next.at) r.end = Math.max(r.end, x.at);
       if (c) r.cost += c.total; else r.priced = false;
     }
   }
@@ -73,6 +85,14 @@ function sessionsOf(projects) {
   }
   return out.sort((a, b) => b.last - a.last);
 }
-const helpersOf = (projects, id) => projects.flatMap(p => p.sessions).filter(s => s.helper && parentOf(s.file) === id);
+// The session that sent each helper out: the one whose file its folder belongs to,
+// or, where that isn't here, one with that name. A session that went on in another
+// folder has two files with one name.
+function sendersOf(sessions) {
+  const by = new Map(), out = new Map(); for (const s of sessions) if (!s.helper) { const n = nameOf(s.file), had = by.get(n); if (!had || !had.cwd) by.set(n, s); by.set(s.file.replace(/\.jsonl$/, ''), s); }
+  for (const h of sessions) if (h.helper) { const s = by.get(h.file.replace(/[\\/]subagents[\\/].*$/, '')) || by.get(parentOf(h.file)); if (s) out.set(h, s); } return out;
+}
+// of: a session as sessionsOf gives it, or only its name.
+const helpersOf = (projects, of) => projects.flatMap(p => p.sessions).filter(s => s.helper && (of.session && s.sender ? s.sender === of.session : parentOf(s.file) === (of.id || of)));
 
-module.exports = { label, split, runsOf, lead, latest, isReal, isWorking, sessionsOf, helpersOf, nameOf, parentOf, PARTS };
+module.exports = { label, split, runsOf, placeOf, lead, latest, isReal, isWorking, sessionsOf, helpersOf, sendersOf, nameOf, parentOf, PARTS };

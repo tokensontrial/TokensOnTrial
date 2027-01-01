@@ -1,7 +1,8 @@
 'use strict';
 // When the program behind the stats page is on. Live: it stays on until the
-// person presses Stop, or until the end of the hours they picked. Not live: the
-// page reads the numbers only when asked, and the program ends by itself after a while.
+// person closes the page or presses Stop, or until the end of the hours they picked. Not live: the
+// page reads the numbers only when asked, and the program ends by itself after a while. With
+// the page open in a browser it only pauses, so that Start there still works.
 const os = require('os'), path = require('path'), schedule = require('./schedule');
 const WAIT = 30, MOST = 7 * 24 * 60;
 const isWait = n => Number.isInteger(n) && n >= 1 && n <= MOST;
@@ -20,7 +21,8 @@ function inHours(h, now = Date.now()) {
 // The next time the hours end.
 function endOf(h, now = Date.now()) {
   const d = new Date(now), t = schedule.parse(h.to); d.setHours(t.h, t.m, 0, 0);
-  if (d.getTime() <= now) d.setDate(d.getDate() + 1);
+  // Set again after the change of day, as a time that the clock skips moves by an hour.
+  if (d.getTime() <= now) { d.setDate(d.getDate() + 1); d.setHours(t.h, t.m, 0, 0); }
   return d.getTime();
 }
 
@@ -63,7 +65,8 @@ function setHours({ home, daily, core, exec, machine }, h, sure) {
 // off, so it looks at the clock first.
 async function byClock({ home, daily, dir }, page = require('./page'), now = Date.now()) {
   const s = status(daily), l = raw(daily);
-  if (!s.on || !s.hours || !inHours(s.hours, now) || await page.running(home)) return false;
+  if (!s.on || !s.hours || !inHours(s.hours, now)) return false;
+  if (await page.awake(home)) { await page.keep(home); return false; }
   if (typeof l.path === 'string' && process.platform !== 'win32') process.env.PATH = [process.env.PATH, l.path].filter(Boolean).join(':');
   await page.start({ home, dir: dir || (typeof l.dir === 'string' ? l.dir : undefined), open: false });
   return true;
@@ -71,6 +74,6 @@ async function byClock({ home, daily, dir }, page = require('./page'), now = Dat
 
 // How it stops, in words that follow "It stops".
 const span = n => n % 60 ? `${n} minute${n === 1 ? '' : 's'}` : n === 60 ? 'an hour' : `${n / 60} hours`;
-const stops = s => !s.on ? `by itself, ${span(s.wait)} after it was last used` : s.hours ? `when you stop it, or at ${s.hours.to}` : 'when you stop it';
+const stops = s => !s.on ? `by itself, ${span(s.wait)} after it was last used` : s.hours ? `when you close the page or stop it, or at ${s.hours.to}` : 'when you close the page or stop it';
 
 module.exports = { status, set, isWait, inHours, endOf, watch, setHours, byClock, stops };

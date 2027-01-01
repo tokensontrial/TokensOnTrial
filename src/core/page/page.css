@@ -141,6 +141,8 @@ header, main { padding-left: max(20px, env(safe-area-inset-left)); padding-right
 @media (max-width: 600px) { .pod-body { padding: 10px 14px 6px; } .pod-text b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } .pod-go { padding: 5px 10px; } }
 /* Whether the program is on, beside the tabs, and its settings. */
 #power { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; } #power .sign { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; } #power .sign i { width: 11px; height: 11px; border-radius: 50%; background: var(--slate); } #power.on .sign i { background: var(--s8); }
+/* Opened while it's stopped: there are no numbers or settings to show yet. */
+main.bare > :not(#problem) { display: none; } #p-settings[inert] { opacity: .5; }
 #liveSet .waits { width: 260px; max-width: 100%; } #liveSet .waits input { width: 100%; } #liveSet .waits .ticks { margin-bottom: 0; } #waitMinutes { width: 7em; } #liveSet .set { align-items: center; }
 .coming { display: flex; align-items: center; gap: 10px; font-weight: 600; } .coming .pod-sign { flex: none; }
 .limit { padding-bottom: 14px; } .limit .line { border-top: 0; padding: 8px 0 6px; } .meter { height: 10px; border-radius: 5px; background: var(--panel); overflow: hidden; margin-bottom: 6px; } .meter i { display: block; height: 100%; background: var(--slate); } #plan { border-bottom: 1px solid var(--line); margin-bottom: 24px; }

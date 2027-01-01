@@ -3,7 +3,7 @@
 // All of it is counted by Claude Code, nothing is estimated. Claude Code deletes
 // its logs, so what was found is kept in a small file: numbers, dates and ids.
 const fs = require('fs'), path = require('path');
-const { sessionsOf } = require('./runs'), { runsWith } = require('./log'), { writeFile, isTrim } = require('./history'), { edgesOf } = require('./report');
+const { sessionsOf } = require('./runs'), { runsWith } = require('./log'), { writeFile, isTrim } = require('./history'), { lessIn } = require('./report'), { codeOf } = require('./daily');
 const OWN = /^\/tokens-on-trial:/, MAKE = { starts: /^\/tokens-on-trial:(?:trim-suggester|duplicate-finder|hide-or-cut|description-tuner|connector-check)\b/, does: ['apply', 'cuts'] }, TEST = { starts: /^\/tokens-on-trial:trial-runner\b/, does: ['trial'] };
 const json = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } }, time = f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
 const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v), entries = v => isMap(v) ? Object.entries(v).filter(([, x]) => isMap(x)) : [], cost = v => isMap(v) && Number.isFinite(v.tokens) ? v : null, saidBy = v => isMap(v) && v.unclear ? { unclear: true } : cost(v);
@@ -55,17 +55,17 @@ const fileOf = home => path.join(home, 'trim-costs.json');
 // Null when the file is there but can't be read, so it's never written over then.
 function readSaved(home) {
   let t; try { t = fs.readFileSync(fileOf(home), 'utf8'); } catch (e) { return e.code === 'ENOENT' ? { trims: {} } : null; }
-  try { return { trims: Object.fromEntries(entries(JSON.parse(t).trims).map(([k, v]) => [k, { make: saidBy(v.make), tests: Object.fromEntries(entries(v.tests).map(([n, x]) => [n, { ...x, tokens: Number.isFinite(x.tokens) ? x.tokens : null, chat: cost(x.chat) }])), edges: isMap(v.edges) ? v.edges : {} }])) }; } catch { return { trims: {}, broken: true }; }
+  try { return { trims: Object.fromEntries(entries(JSON.parse(t).trims).map(([k, v]) => [k, { make: saidBy(v.make), tests: Object.fromEntries(entries(v.tests).map(([n, x]) => [n, { ...x, tokens: Number.isFinite(x.tokens) ? x.tokens : null, chat: cost(x.chat) }])), edges: isMap(v.edges) ? Object.fromEntries(Object.entries(v.edges).filter(([, e]) => Array.isArray(e) && e.length === 2 && e.every(Number.isFinite))) : {}, less: isMap(v.less) ? Object.fromEntries(Object.entries(v.less).filter(([, n]) => Number.isFinite(n))) : {} }])) }; } catch { return { trims: {}, broken: true }; }
 }
-// Logs only ever go away, so the fuller count of a day is the right one.
-const fuller = (now, was) => Object.fromEntries(Object.entries(now).map(([d, e]) => { const w = was[d]; return [d, Array.isArray(w) && w.every(Number.isFinite) && w[1] > e[1] ? [w[0], w[1]] : e]; }));
+// less: the sessions that didn't load what a trim changed. One whose log is gone keeps what was found.
+function lessOf(p, r, was) { const here = new Set(p.sessions.map(codeOf)); return { ...Object.fromEntries(Object.entries(was).filter(([c]) => !here.has(c))), ...lessIn(p, r) }; }
 // Once the right chat's log is gone, another one can seem to fit, so the chat that was found first stays.
 const most = (now, was) => !was ? now || null : !now || was.unclear || now.chat !== was.chat ? was : now.unclear || was.tokens > now.tokens || was.tokens === now.tokens && now.partial ? was : now;
 
 function look(core, p) {
   const home = path.dirname(core.history.dir), list = core.history.list().filter(r => isTrim(r) && (r.project === p.key || r.project === p.root)), saved = (readSaved(home) || { trims: {} }).trims, chat = finder(p), found = {}, checks = new Set(), events = [], trials = [];
   for (const r of list) {
-    const was = saved[r.id] || { make: null, tests: {}, edges: {} }, f = found[r.id] = { make: null, tests: {}, edges: fuller(edgesOf(p, r), was.edges) };
+    const was = saved[r.id] || { make: null, tests: {}, edges: {}, less: {} }, f = found[r.id] = { make: null, tests: {}, edges: was.edges, less: lessOf(p, r, was.less) };
     events.push({ at: Date.parse(r.at), go: () => {
       // The page itself uses no tokens. A check with Claude does, and the first trim from it carries that.
       if (r.via === 'page') { const c = r.check; f.make = !c ? { tokens: 0, page: true } : checks.has(c.at) ? { tokens: 0, shared: true } : cost(c) ? { tokens: c.tokens } : null; if (c) checks.add(c.at); }
@@ -84,11 +84,11 @@ function look(core, p) {
 // { [change id]: { make, test, ... } } for one project. make and test are tokens, or null when
 // nothing says how many. makeWhole and testWhole are false when there may be more.
 function spent(core, p) {
-  return Object.fromEntries(Object.entries(look(core, p)).map(([id, { make: m, tests, edges }]) => {
+  return Object.fromEntries(Object.entries(look(core, p)).map(([id, { make: m, tests, edges, less }]) => {
     const make = cost(m);
     const l = Object.values(tests), known = l.filter(t => t.tokens !== null || t.chat), makeWhole = !!make && !make.partial, testWhole = l.every(t => t.done && !t.missing && t.chat && !t.chat.partial);
     const test = !l.length ? 0 : known.length ? known.reduce((n, t) => n + (t.tokens || 0) + (t.chat ? t.chat.tokens : 0), 0) : null;
-    return [id, { make: make ? make.tokens : null, test, trials: l.length, running: l.some(t => !t.done), makeWhole, testWhole, complete: makeWhole && testWhole, shared: !!(make && make.shared), page: !!(make && make.page), how: 'measured', edges }];
+    return [id, { make: make ? make.tokens : null, test, trials: l.length, running: l.some(t => !t.done), makeWhole, testWhole, complete: makeWhole && testWhole, shared: !!(make && make.shared), page: !!(make && make.page), how: 'measured', edges, less }];
   }));
 }
 

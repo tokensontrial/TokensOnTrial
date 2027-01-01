@@ -5,14 +5,20 @@ const sha = data => crypto.createHash('sha256').update(data).digest('hex');
 const short = s => sha(s).slice(0, 12);
 const MIN_SESSIONS = 5;
 
-const place = h => h ? `“${h}”` : 'no heading';
+// What the two places are called. The last heading is enough to tell them apart,
+// unless both have the same one. Then it starts at the first that differs.
+function namesOf(a, b) {
+  const last = x => x.place[x.place.length - 1]; let from = 0;
+  while (a.place[from] !== undefined && a.place[from] === b.place[from]) from++;
+  return [a, b].map(x => !x.place.length ? 'no heading' : `“${last(a) === last(b) ? x.place.slice(Math.min(from, x.place.length - 1)).join(' > ') : last(x)}”`);
+}
 // Why a second copy of the same words may not be spare. Words introduced by
 // different lines, such as “Never:” and “Ask first:”, are different rules, so
 // both stay. Under different headings they may be, so a person has to look.
 function placeOf(was, b) {
   const lead = l => l ? `“${l.charAt(0).toUpperCase() + l.slice(1)}”` : 'nothing';
   if (!md.sameLead(was, b)) return { keepBoth: `One copy comes under ${lead(was.lead)} and the other under ${lead(b.lead)}, so they are two different rules.` };
-  if (!md.sameHeading(was, b)) return { check: `One copy is under ${place(was.heading)} and the other under ${place(b.heading)}. It may mean something else there, so read both before cutting one.` };
+  if (!md.sameHeading(was, b)) { const [one, two] = namesOf(was, b); return { check: `One copy is under ${one} and the other under ${two}. It may mean something else there, so read both before cutting one.` }; }
   return {};
 }
 // The earlier copy that a later one repeats: one in the same place if there is
@@ -26,12 +32,12 @@ function twin(earlier, b) {
 // Turns what a project loads into a list of trims a person can tick.
 // used: Map of skill name to times used. sessions: how many sessions that covers.
 function findTrims(setup, usage = () => ({})) {
-  const out = [];
+  const out = [], names = md.projectNames(setup.files);
   for (const scope of ['project', 'personal']) {
     const first = new Map();
     for (const f of setup.files.filter(x => x.scope === scope && x.editable)) {
       const sure = [], unsure = [], lines = md.splitLines(f.text);
-      for (const b of md.blocks(f.text)) {
+      for (const b of md.blocks(f.text, names)) {
         const earlier = first.get(b.key) || [], was = twin(earlier, b);
         first.set(b.key, [...earlier, { ...b, path: f.path }]);
         if (!was) continue;
@@ -55,10 +61,19 @@ function findTrims(setup, usage = () => ({})) {
   for (const f of setup.files.filter(x => x.editable))
     for (const s of md.sections(f.text))
       out.push({ id: short('sec' + f.path + s.start + s.title), kind: 'section', group: 'yours', scope: f.scope, path: f.path, sha: sha(f.text), title: s.title, cuts: [{ start: s.start, end: s.end }], tokens: s.tokens });
+  // A repeat can sit in a section that can be cut too, and so can the copy it
+  // repeats. With such a section picked, this much of it isn't saved on top.
+  for (const t of out.filter(x => x.kind === 'repeat')) {
+    const size = c => md.splitLines(setup.files.find(f => f.path === t.path).text).slice(c.start, c.end).join('').length, all = t.cuts.reduce((n, c) => n + size(c), 0), holds = (path, c) => out.filter(s => s.kind === 'section' && s.path === path && s.cuts.some(x => overlaps(x, c))).map(s => s.id);
+    t.parts = t.cuts.map(c => ({ tokens: t.tokens * size(c) / all, in: [...holds(t.path, c), ...holds(c.keep.path, c.keep)] })).filter(x => x.in.length);
+  }
   return out.sort((a, b) => b.tokens - a.tokens);
 }
 
 const overlaps = (a, b) => a.start < b.end && b.start < a.end;
+
+// What the picks save together. The page's bar adds them up in the same way.
+function saving(picks) { const on = new Set(picks.map(x => x.id)); return picks.reduce((n, x) => n + Math.round(x.tokens - (x.parts || []).filter(a => a.in.some(i => on.has(i))).reduce((m, a) => m + a.tokens, 0)), 0); }
 
 // Works out the exact new content of every file for the ticked trims.
 // readFile returns a string, or null when the file does not exist.
@@ -113,4 +128,4 @@ function hunks(lines, drop) {
   return out;
 }
 
-module.exports = { findTrims, plan, sha, placeOf, twin };
+module.exports = { saving, namesOf, findTrims, plan, sha, placeOf, twin };

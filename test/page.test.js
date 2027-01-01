@@ -140,9 +140,8 @@ test('the page gets when the session started and the time zone, and keeps only a
     await ask('/zone', { zone: 'UTC' }); assert.equal((await ask('/zone', { zone: null }))[0], 200); assert.equal(await zone(), null);
   } finally { server.close(); server.closeAllConnections(); }
 });
-test('asking if the page is still there doesn’t keep it running', async () => {
+test('asking if the page is still there doesn’t keep it on: it only pauses', async () => {
   const s = build(); s.daily.set({ live: { on: false } }); const server = await page.serve({ ...s, idle: 400 }), port = server.address().port, key = JSON.parse(fs.readFileSync(path.join(s.home, 'page.json'), 'utf8')).key; let up = true;
-  server.on('close', () => { up = false; });
-  for (let i = 0; i < 30 && up; i++) { await fetch(`http://127.0.0.1:${port}/ping`, { headers: { 'X-Page-Key': key } }).catch(() => {}); await new Promise(r => setTimeout(r, 100)); }
-  assert.equal(up, false);
+  for (let i = 0; i < 30 && up; i++) { up = !(await (await fetch(`http://127.0.0.1:${port}/ping`, { headers: { 'X-Page-Key': key, 'X-Page-Open': '1' } })).json()).paused; await new Promise(r => setTimeout(r, 100)); }
+  await page.stop(s.home); assert.equal(up, false);
 });

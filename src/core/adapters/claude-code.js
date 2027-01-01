@@ -219,7 +219,7 @@ function printOf(use, c) {
   return crypto.createHash('sha1').update([use.file, use.part, all].join('\n')).digest('hex').slice(0, 16);
 }
 
-const cache = new Map();
+const cache = new Map(), forget = () => cache.clear();
 async function readLog(file) {
   const st = fs.statSync(file), tag = st.mtimeMs + ':' + st.size, hit = cache.get(file);
   if (hit && hit.tag === tag) return hit.log;
@@ -378,16 +378,16 @@ async function readSessions(dir) {
   const files = logFiles(path.join(dir, 'projects')).map(f => ({ f, t: fs.statSync(f).birthtimeMs })).sort((a, b) => a.t - b.t);
   let unreadable = 0; const logs = [];
   for (const { f } of files) try { logs.push(await readLog(f)); } catch { unreadable++; }
-  const shared = sharedIds(logs), begun = begunIn(logs, shared), again = repeats(shared);
+  const shared = sharedIds(logs), begun = begunIn(logs, shared), again = repeats(shared), owner = new Map();
   for (const read of logs) {
     const log = withoutBegun(read, begun);
-    const steps = log.steps.filter(s => !again(s));
+    const steps = [], copied = []; for (const s of log.steps) if (again(s)) { const from = owner.get(s.message); if (from && from !== log.file) copied.push({ step: s, from }); } else { steps.push(s); if (!owner.has(s.message)) owner.set(s.message, log.file); }
     // Nothing but a message so far. It has no tokens yet, so it's kept apart from the sessions.
     if (!log.steps.length) { if (!log.helper && log.runs.length) sent.push(log); continue; }
     const s0 = log.steps[0];
     const opened = s0.input + s0.read + s0.write5m + s0.write1h;
     const once = (l, k) => l.filter(x => !seen.has(k + x.id) && seen.add(k + x.id));
-    out.push({ ...log, steps, sent: once(log.sent, 'sent '), retries: once(log.retries, 'retry '), gaveUp: once(log.gaveUp, 'end '), startup: opened, loaded: Math.max(0, opened - log.opener), fresh: steps[0] === s0, lastRun: log.steps[log.steps.length - 1].run });
+    out.push({ ...log, steps, copied, began: s0.at, held: read.steps.length, lastAt: log.steps[log.steps.length - 1].at, sent: once(log.sent, 'sent '), retries: once(log.retries, 'retry '), gaveUp: once(log.gaveUp, 'end '), startup: opened, loaded: Math.max(0, opened - log.opener), fresh: steps[0] === s0, lastRun: log.steps[log.steps.length - 1].run });
   }
   return { sessions: out, sent, unreadable };
 }
@@ -451,14 +451,22 @@ function rules(dir) {
 
 // A glob from claudeMdExcludes as a test on a whole path with forward slashes.
 function glob(pattern) {
-  const p = String(pattern).replace(/\\/g, '/'); let re = '', depth = 0;
+  const p = String(pattern).replace(/\\/g, '/'); let re = '', depth = 0, end = 0; const ends = [];
+  // Where a brace is closed, and whether what is in it has a comma of its own.
+  const close = i => { for (let n = 0; i < p.length; i++) { if (p[i] === '{') n++; else if (p[i] === '}' && !--n) return i; } return -1; };
+  const parts = t => { let n = 0; for (const c of t) { if (c === '{') n++; else if (c === '}') n--; else if (c === ',' && !n) return true; } return false; };
   for (let i = 0; i < p.length; i++) {
     const c = p[i];
     if (c === '*' && p[i + 1] === '*') { if (p[i + 2] === '/') { re += '(?:.*/)?'; i += 2; } else { re += '.*'; i++; } }
     else if (c === '*') re += '[^/]*';
     else if (c === '?') re += '[^/]';
-    else if (c === '{') { re += '(?:'; depth++; }
-    else if (c === '}' && depth) { re += ')'; depth--; }
+    else if (c === '{' && (end = close(i)) > 0) {
+      // Braces hold a choice only with a comma or a range in them. Without, they're part of the name, as Claude Code reads them.
+      const inside = p.slice(i + 1, end), r = /^(\d{1,4})\.\.(\d{1,4})$|^([a-z])\.\.([a-z])$/i.exec(inside);
+      if (r) { const [a, b] = r[1] ? [+r[1], +r[2]] : [r[3].charCodeAt(0), r[4].charCodeAt(0)], l = []; for (let n = Math.min(a, b); n <= Math.max(a, b); n++) l.push(r[1] ? n : String.fromCharCode(n)); re += `(?:${l.join('|')})`; i = end; }
+      else if (parts(inside)) { re += '(?:'; depth++; ends.push(end); } else { re += '\\{'; }
+    }
+    else if (c === '}' && ends[ends.length - 1] === i) { re += ')'; depth--; ends.pop(); }
     else if (c === ',' && depth) re += '|';
     else if (c === '[' && p.indexOf(']', i + 2) > 0) { const j = p.indexOf(']', i + 2); re += '[' + p.slice(i + 1, j).replace(/^!/, '^').replace(/[\\\]]/g, '\\$&') + ']'; i = j; }
     else re += c.replace(/[.+^$()|[\]{}\\]/g, '\\$&');
@@ -612,4 +620,4 @@ function startupTokens(file, text, setup, set) {
 
 const readSetup = (dir, root, start) => ({ files: instructionFiles(dir, root, start), ...skills(dir, root) });
 
-module.exports = { id, name, wordsOf, PICTURE, defaultDir, readLog, readSessions, projectRoot, readSetup, regroup, knownServers, glob, overrides, startupTokens, settingsFiles, projectServers, serverOff, serverDeny, outsideServers, nameOf, serversOff, serverKey };
+module.exports = { id, name, forget, wordsOf, PICTURE, defaultDir, readLog, readSessions, projectRoot, readSetup, regroup, knownServers, glob, overrides, startupTokens, settingsFiles, projectServers, serverOff, serverDeny, outsideServers, nameOf, serversOff, serverKey };

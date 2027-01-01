@@ -28,7 +28,7 @@ const at = (min, s = 15) => min + s / 60; // while the message sent at that minu
 
 test('making a trim counts from its command to the change, and leaves out other talk in between', async () => {
   const x = await setup({ a: [[0, 'before', [5000]], [1, TRIM, [1000, 1100], true], [2, 'what about lunch?', [9000]], [3, 'yes, do it', [1200, 1300], true], [4, 'thanks', [7000]]] }, [{ id: 't1', min: at(3) }]);
-  assert.deepEqual(x.get().t1, { make: 4600, test: 0, trials: 0, running: false, makeWhole: true, testWhole: true, complete: true, shared: false, page: false, how: 'measured', edges: x.get().t1.edges });
+  assert.deepEqual(x.get().t1, { make: 4600, test: 0, trials: 0, running: false, makeWhole: true, testWhole: true, complete: true, shared: false, page: false, how: 'measured', edges: {}, less: {} });
 });
 
 test('two trims from one command never pay for the same message twice', async () => {
@@ -103,7 +103,7 @@ test('what was saved still adds up once the logs are gone, on the day of the tri
 test('later days keep their steps, and a day saved by an older version says it may be more', async () => {
   const x = await setup({ a: [[0, 'x', [10]]], b: [[1, 'work', [3000, 3000, 3000]]] }, [{ id: 't1', min: -5 * 1440 }]), t = () => overview(x, x.p).trims[0], file = x.daily.file;
   x.daily.save(x.core.projects); fs.rmSync(path.join(x.dir, 'projects', 'shop', 'b.jsonl')); await x.core.load(); x.p = x.core.projects[0]; assert.equal(t().stepsSince, 4); assert.equal(t().stepsMissing, undefined);
-  const j = JSON.parse(fs.readFileSync(file)); for (const p of Object.values(j.projects)) for (const d in p.days) p.days[d] = p.days[d].slice(0, 15); fs.writeFileSync(file, JSON.stringify(j)); assert.equal(t().stepsSince, 2); assert.equal(t().stepsMissing, true);
+  const j = JSON.parse(fs.readFileSync(file)); for (const p of Object.values(j.projects)) { delete p.logs; for (const d in p.days) p.days[d] = p.days[d].slice(0, 15); } fs.writeFileSync(file, JSON.stringify(j)); assert.equal(t().stepsSince, 2); assert.equal(t().stepsMissing, true);
 });
 
 test('a damaged file never breaks the page, and a check without a count is not known', async () => {

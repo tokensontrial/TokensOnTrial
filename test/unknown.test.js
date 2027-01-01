@@ -49,7 +49,7 @@ test('unknown: without a known price the tokens still count, and are marked as u
 });
 test('unknown: the daily history keeps it after the logs are gone, and old days count as not checked', async () => {
   const x = await setup(r => ({ a: [step('a1', NOON, r), saved('a', STEP * 4, COST * 4)] })), old = dayBefore(day(NOON), 2); x.daily.save(x.core.projects);
-  const file = path.join(x.home, 'daily-usage.json'), j = JSON.parse(fs.readFileSync(file, 'utf8')), key = Object.keys(j.projects)[0]; j.projects[key].days[old] = [1, 0, 100, 200, 300, 400, 0.5, 0.1, 0, 100]; fs.writeFileSync(file, JSON.stringify(j));
+  const file = path.join(x.home, 'daily-usage.json'), j = JSON.parse(fs.readFileSync(file, 'utf8')), key = Object.keys(j.projects)[0]; delete j.projects[key].logs; j.projects[key].days[old] = [1, 0, 100, 200, 300, 400, 0.5, 0.1, 0, 100]; fs.writeFileSync(file, JSON.stringify(j));
   const u = report.usage({ ...x.p, sessions: [] }, 7, [], x.daily.days({ ...x.p, sessions: [] })).now;
   assert.equal(u.unknown.tokens, STEP * 3); assert.equal(u.unknown.percent, 75); assert.deepEqual(u.unknown.notChecked, { sessions: 1, tokens: 1000 }); assert.equal(j.fields.length, FIELDS.length);
 });

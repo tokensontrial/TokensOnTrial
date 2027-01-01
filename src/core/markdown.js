@@ -64,31 +64,82 @@ function sections(text) {
 }
 
 const BULLET = /^(\s*)([-*+]|\d+[.)])\s+/;
-const normalize = s => s.replace(BULLET, '').replace(/\s+/g, ' ').trim().toLowerCase();
+// A capital that only starts the sentence doesn't count. Any other one can be
+// part of a name, and DataRoot and DATAROOT are two names.
+const fold = s => s.replace(/^\p{Lu}(?=[\p{Ll}'’]*(?![\p{L}\p{N}_./-]))/u, c => c.toLowerCase());
+const normalize = s => fold(s.replace(BULLET, '').replace(/\s+/g, ' ').trim());
+// The headings that a line sits under, from the top one down.
+const under = (path, h) => [...path.filter(x => x.level < h.level), h];
+
+// The one title at the top of a main instruction file is the name of the whole
+// project, so it says nothing about where a line is, there or in another file with
+// that title. Any other title does, such as “Windows” on a file with rules for Windows.
+const isMain = f => !!f && !f.from && !f.rule && /(?:^|[\\/])(?:CLAUDE|AGENTS|CLAUDE\.local)\.md$/.test(f.path);
+// A heading with a row of = or - under it.
+const alone = (lines, kinds, i) => !i || !lines[i - 1].trim() || kinds[i - 1] !== 'text' || !!headingOf(lines[i - 1], 'text');
+function underlined(lines, kinds, i, line = lines[i]) {
+  const t = line.trim(), next = lines[i + 1] || ''; if (!t || kinds[i] !== 'text' || kinds[i + 1] !== 'text' || !/^ {0,3}(?:=+|-+)\s*$/.test(next) || BULLET.test(line) || /^[>|<]/.test(t) || !alone(lines, kinds, i)) return null;
+  return { level: next.includes('=') ? 1 : 2, title: t };
+}
+function titleOf(lines, kinds) { const all = lines.map((l, i) => headingOf(l, kinds[i]) || underlined(lines, kinds, i)).filter(Boolean); return all.length && all[0].level === 1 && all.filter(h => h.level === 1).length === 1 ? normalize(all[0].title) : null; }
+const projectNames = files => new Set(files.filter(isMain).map(f => { const l = splitLines(f.text); return titleOf(l, annotate(l)); }).filter(Boolean));
+
+// What a line that introduces others says, without its marks. One that comes right
+// after a list item, such as “Never:” with more items under it, begins something new.
+const leadName = s => s.replace(/\*\*|__/g, '').replace(BULLET, '').replace(/\s+/g, ' ').trim().replace(/[*_\s]*[:—–][*_\s]*$/, ''), leadText = s => fold(leadName(s));
+const introOf = (lines, kinds, i) => { if (/^\s/.test(lines[i]) || !INTRO.test(lines[i])) return false; let j = i + 1; while (j < lines.length && !lines[j].trim()) j++; return j < lines.length && kinds[j] === 'text' && BULLET.test(lines[j]); };
 
 // Paragraphs and list items that can be removed whole. A list item with items
 // nested under it, a table row and a line that introduces a list are left out.
-// Each one comes with its heading and with the lines that introduce it, such as
-// “Never:” above a list, because the same words can mean something else there.
-function blocks(text) {
-  const lines = splitLines(text), kinds = annotate(lines), out = [];
-  let heading = '', i = 0, leads = [];
+// Each one comes with the headings over it and with the lines that introduce it,
+// such as “Never:” above a list, because the same words can mean something else there.
+// Keeps the headings over each line. Besides lines with #, these part a file as
+// well: a line with a row of = or - under it, a short line in bold or italics by itself, and
+// a tag such as <windows> on its own line, up to where it's closed.
+const INTRO = /[:—–][*_]*\s*$/, HTML = /^(?:br|hr|img|p|div|details|summary|center|a|span|ul|ol|li|table|pre|code|sub|sup|b|i|em|strong)$/i;
+function headsOf(lines, kinds, names = new Set()) {
+  const named = names.has(titleOf(lines, kinds)), blank = i => !(lines[i] || '').trim(); let over = [], tags = [];
+  return {
+    // A heading or a tag at this line, or null. lines: how many lines it takes.
+    // before: runs first when there is one, while the place is still the old one.
+    at(i, line = lines[i], before = () => {}) {
+      if (kinds[i] !== 'text') return null;
+      let h = headingOf(line, 'text'), n = 1; const t = line.trim();
+      if (!h) { h = underlined(lines, kinds, i, line); if (h) n = 2; }
+      const bold = !h && alone(lines, kinds, i) && /^(\*{1,3}|_{1,3})([^*_]+)\1$/.exec(t); if (bold && !/[.!?:—–]$/.test(bold[2].trim()) && bold[2].trim().split(/\s+/).length <= 6 && (blank(i + 1) || BULLET.test(lines[i + 1]) || kinds[i + 1] !== 'text')) h = { level: 7, title: bold[2].trim() };
+      if (h) { before(); over = under(over, h); return { title: h.title, level: h.level, lines: n }; }
+      const tag = /^<(\/?)([a-z][\w-]*)(?:\s[^<>]*)?>$/i.exec(t); if (!tag || HTML.test(tag[2])) return null;
+      before(); const k = tags.map(x => x.name).lastIndexOf(tag[2]); if (k >= 0) tags = tags.slice(0, k); if (!tag[1]) tags = [...tags.slice(-20), { name: tag[2], title: t.slice(1, -1) }];
+      over = over.filter(x => x.level < 7); return { tag: true, title: t, lines: 1 };
+    },
+    place: () => [...tags.map(x => x.title), ...over.filter(x => !named || x.level > 1).map(x => x.title)],
+  };
+}
+
+// names: the titles that are the name of the project.
+function blocks(text, names = new Set()) {
+  const lines = splitLines(text), kinds = annotate(lines), out = [], heads = headsOf(lines, kinds, names);
+  let heading = '', i = 0, leads = [], after = false;
   const indent = s => /^\s*/.exec(s)[0].replace(/\t/g, '    ').length;
   while (i < lines.length) {
-    const h = headingOf(lines[i], kinds[i]);
-    if (h) { heading = h.title; leads = []; i++; continue; }
+    const h = heads.at(i);
+    if (h) { if (!h.tag) heading = h.title; leads = []; i += h.lines; continue; }
+    // A list that comes after a piece of code stands by itself.
+    if (kinds[i] === 'code' && /^\S/.test(lines[i])) leads = [];
     if (kinds[i] !== 'text' || !lines[i].trim()) { i++; continue; }
     const start = i, item = BULLET.test(lines[i]);
     i++;
-    while (i < lines.length && kinds[i] === 'text' && lines[i].trim() && !headingOf(lines[i], 'text') && !BULLET.test(lines[i])) i++;
+    while (i < lines.length && kinds[i] === 'text' && lines[i].trim() && !headingOf(lines[i], 'text') && !BULLET.test(lines[i]) && !(item && introOf(lines, kinds, i))) i++;
     const body = lines.slice(start, i).join('');
     let j = i; while (j < lines.length && !lines[j].trim()) j++;
-    const at = indent(lines[start]), deeper = j < lines.length && kinds[j] === 'text' && indent(lines[j]) > at, intro = /:\s*$/.test(body);
-    if (item) leads = leads.filter(l => l.indent < at); else if (!at) leads = [];
-    if (deeper || intro) leads.push({ indent: item ? at : -1, text: normalize(body).replace(/\s*:$/, '') });
-    if (deeper || /^\s*\|/.test(body) || intro) continue;
+    const at = indent(lines[start]), deeper = j < lines.length && kinds[j] === 'text' && indent(lines[j]) > at, intro = INTRO.test(body), code = j < lines.length && kinds[j] === 'code';
+    if (item) leads = leads.filter(l => l.indent < at); else if (!at) { leads = after ? leads : []; }
+    after = false;
+    if (deeper || intro) leads.push({ indent: item ? at : -1, text: leadText(body) }); if (intro && !item) { leads = leads.slice(-1); after = true; }
+    // Words above a piece of code can be about that code.
+    if (deeper || /^\s*\|/.test(body) || intro || code) continue;
     const key = normalize(body);
-    if (key.length >= 40) out.push({ key, start, end: i, heading, item, lead: leads.map(l => l.text).join(' > ') });
+    if (key.length >= 40) out.push({ key, start, end: i, heading, place: heads.place(), item, lead: leads.map(l => l.text).join(' > ') });
   }
   return out;
 }
@@ -137,8 +188,8 @@ function frontmatter(text) {
 }
 
 // Whether two copies of the same words sit in the same place: under the same
-// heading and the same introducing lines.
+// headings, up to the top one, and the same introducing lines.
 const sameLead = (a, b) => (a.lead || '') === (b.lead || '');
-const sameHeading = (a, b) => (a.heading || '').trim().toLowerCase() === (b.heading || '').trim().toLowerCase();
+const sameHeading = (a, b) => JSON.stringify(a.place.map(normalize)) === JSON.stringify(b.place.map(normalize));
 
-module.exports = { RATE, estimate, forModel, olderTokenizer, sameLead, sameHeading, splitLines, estimateTokens, loadedTokens, sections, blocks, passages, frontmatter, annotate };
+module.exports = { headsOf, introOf, leadName, INTRO, projectNames, titleOf, headingOf, under, fold, RATE, estimate, forModel, olderTokenizer, sameLead, sameHeading, splitLines, estimateTokens, loadedTokens, sections, blocks, passages, frontmatter, annotate };

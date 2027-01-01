@@ -22,14 +22,14 @@ function numbers(core, daily, now = Date.now()) {
   // Runs that were switched off must not go online because the list can't be read.
   const known = daily.known(); if (!known) fail('Your settings can’t be read right now, so nothing was sent.');
   const b = known.breakdown || {}, off = new Set(Array.isArray(b.off) ? b.off : []), runs = [];
-  if (b.on !== false) for (const s of sessionsOf(core.projects).filter(s => !off.has(s.id)).slice(0, RUNS)) runs.push(...runsOf(s.session, helpersOf(core.projects, s.id)).filter(r => !r.working));
+  if (b.on !== false) for (const s of sessionsOf(core.projects).filter(s => !off.has(s.id)).slice(0, RUNS)) runs.push(...runsOf(s.session, helpersOf(core.projects, s)).filter(r => !r.working));
   const pick = r => ({ end: r.end, steps: r.steps, helperCount: r.helperCount, ...Object.fromEntries(PARTS.map(p => [p, r[p]])), total: r.total });
   const days = {};
-  for (const p of core.projects) for (const [d, v] of Object.entries(daily.days(p))) {
+  for (const l of [...core.projects.map(p => daily.days(p, now)), ...daily.gone(core.projects, now).map(p => p.days)]) for (const [d, v] of Object.entries(l)) {
     const t = days[d] = days[d] || { day: d, sessions: 0, startup: 0, reread: 0, total: 0 };
     t.sessions += v.sessions; t.startup += v.startup; t.reread += v.reread; t.total += v.startup + v.reread + v.newInput + v.output + v.unknown;
   }
-  return { made: MARK, version: 1, runs: lead(runs.sort((a, b) => b.end - a.end)).slice(0, RUNS).map(pick), days: Object.keys(days).filter(d => d > dayBefore(day(now), DAYS)).sort().reverse().map(d => days[d]) };
+  return { made: MARK, version: 1, runs: lead(runs.sort((a, b) => b.end - a.end)).slice(0, RUNS).map(pick), days: Object.keys(days).filter(d => d > dayBefore(day(now), DAYS) && d <= day(now)).sort().reverse().map(d => days[d]) };
 }
 
 function checkRepo(v) {
