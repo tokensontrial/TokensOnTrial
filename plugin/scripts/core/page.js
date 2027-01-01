@@ -2,6 +2,7 @@
 // The stats page. A small server that answers only this computer, and only
 // someone who has the key from the link. It stops by itself when unused.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
+const { remove: wipe } = require('./remove');
 const { writeFile } = require('./history'), { runsOf, sessionsOf, helpersOf, lead, latest, isReal } = require('./runs'), { Daily, total } = require('./daily'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview } = require('./overview'), { Tools } = require('./tools'), { log } = require('./log'), { recent } = require('./recent'), { stack } = require('./stack'), { walk } = require('./walk'), { detailOf, filesOf } = require('./detail'), online = require('./online'), live = require('./live'), plan = require('./plan'), { HABITS } = require('./habits'), { failedRun } = require('./fails');
 const { PLACES } = require('./tickets'), { system } = require('./program');
 const PORT = 47821, HOST = '127.0.0.1', ASSETS = __dirname;
@@ -191,9 +192,9 @@ function openLink(url) {
 function lock(home) {
   const f = path.join(home, 'page.lock'), take = () => { try { fs.writeFileSync(f, String(process.pid), { flag: 'wx' }); return true; } catch { return false; } };
   const alive = () => { try { const n = Number(fs.readFileSync(f, 'utf8')); if (n === process.pid) return true; if (n > 0) process.kill(n, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
-  fs.mkdirSync(home, { recursive: true }); if (take()) return () => fs.rmSync(f, { force: true });
+  fs.mkdirSync(home, { recursive: true }); if (take()) return () => wipe(f, { force: true });
   let old = false; try { old = Date.now() - fs.statSync(f).mtimeMs > 25e3 || !alive(); } catch { /* just released */ }
-  if (old) { fs.rmSync(f, { force: true }); if (take()) return () => fs.rmSync(f, { force: true }); }
+  if (old) { wipe(f, { force: true }); if (take()) return () => wipe(f, { force: true }); }
   return null;
 }
 

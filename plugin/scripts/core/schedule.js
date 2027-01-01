@@ -3,6 +3,7 @@
 // page, with the computer's own scheduler and no Claude. A copy of the script is kept beside the history, because the
 // plugin's own folder moves when the plugin is updated.
 const fs = require('fs'), path = require('path'), os = require('os'), { spawnSync } = require('child_process');
+const { remove: wipe } = require('./remove');
 const { writeFile, copyFolder } = require('./history'), { system } = require('./program');
 const KINDS = {
   daily: { NAME: 'TokensOnTrial daily summary', LABEL: 'com.tokensontrial.daily', UNIT: 'tokens-on-trial-daily', TASK: 'task.xml', ABOUT: 'Saves a small daily summary of Claude Code token use on this computer.', args: ['record'] },
@@ -78,8 +79,8 @@ function turnOn(time, opts, exec = run) {
   return j;
 }
 // The other job uses the same copy of the script, and so does a page it started.
-const clear = (j, { home, keep }) => { for (const f of j.files) fs.rmSync(f.file, { force: true }); if (!keep) tidy(home); };
-function tidy(home) { const to = path.join(home, 'collector'), r = path.relative(to, __dirname); if (r.startsWith('..') || path.isAbsolute(r)) fs.rmSync(to, { recursive: true, force: true }); }
+const clear = (j, { home, keep }) => { for (const f of j.files) wipe(f.file, { force: true }); if (!keep) tidy(home); };
+function tidy(home) { const to = path.join(home, 'collector'), r = path.relative(to, __dirname); if (r.startsWith('..') || path.isAbsolute(r)) wipe(to, { recursive: true, force: true }); }
 
 function turnOff(opts, exec = run) {
   const j = job('00:00', opts), there = exec(j.look[0], j.look.slice(1));

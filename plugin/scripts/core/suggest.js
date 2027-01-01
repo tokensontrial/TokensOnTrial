@@ -3,6 +3,7 @@
 // and the checks that find more. Nothing is written until a pick is applied
 // with the code of the exact change that was shown.
 const fs = require('fs'), os = require('os'), path = require('path');
+const { remove: wipe } = require('./remove');
 const { plan, sha } = require('./trims'), limits = require('./limits'), { replay } = require('./replay'), { readFile, writeFile, isTickets } = require('./history');
 const edits = require('./edits'), report = require('./report'), { ask } = require('./claude'), rules = require('./rules'), habits = require('./habits'), md = require('./markdown');
 const WHEN = ['run', 'daily', 'button'], LEAST = 10, MOST_TEXT = 200000;
@@ -149,7 +150,7 @@ class Suggest {
     if (!q.files.length) return { found: 0, dropped: 0, tokens: 0 };
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'tot-check-'));
     let r; try { r = await ask({ cwd, prompt: q.prompt, minutes: 5, args: ['--safe-mode', '--strict-mcp-config', '--tools', '', '--system-prompt', 'You shorten instruction files and answer in JSON.'] }); }
-    finally { fs.rmSync(cwd, { recursive: true, force: true }); }
+    finally { wipe(cwd, { recursive: true, force: true }); }
     if (!r.ok) fail(`Claude couldn’t do the check: ${r.error}`);
     let list; try { list = JSON.parse(r.reply.slice(r.reply.indexOf('{'), r.reply.lastIndexOf('}') + 1)).suggestions; } catch { /* checked next */ }
     if (!Array.isArray(list)) fail('Claude’s answer wasn’t in the right form, so nothing was added. Try again.');

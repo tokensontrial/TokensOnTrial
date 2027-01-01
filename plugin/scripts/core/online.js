@@ -3,6 +3,7 @@
 // this computer, so a Claude in the project looks the totals up and hands them
 // over in a file. They're kept apart from everything this plugin counts itself.
 const fs = require('fs'), path = require('path');
+const { remove } = require('./remove');
 const { writeFile } = require('./history');
 const MOST = 1000, KINDS = ['chat', 'task'], GOING = ['chat', 'task', 'call'], LONGEST = 2 * 36e5;
 const fail = m => { throw new Error(m); };
@@ -61,5 +62,5 @@ function show(home, now = Date.now()) {
       messages: (p.messages || []).slice(0, 200).map(({ item, ...m }) => { const x = p.items.find(i => i.id === item) || {}; return { ...m, task: x.kind === 'task' ? item : null, where: x.kind === 'task' ? x.name : 'Project chat' }; }) };
   }).filter(p => p.at || p.working).sort((a, b) => b.at - a.at);
 }
-const clear = home => { const had = fs.existsSync(fileOf(home)); fs.rmSync(fileOf(home), { force: true }); return had; };
+const clear = home => { const had = fs.existsSync(fileOf(home)); remove(fileOf(home), { force: true }); return had; };
 module.exports = { add, show, clear };

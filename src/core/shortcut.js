@@ -4,6 +4,7 @@
 // Nothing runs until it's opened. It starts a copy of the script kept beside the
 // history, because the plugin's own folder moves when the plugin is updated.
 const fs = require('fs'), path = require('path'), os = require('os'), { spawnSync } = require('child_process'), { pathToFileURL } = require('url');
+const { remove: wipe } = require('./remove');
 const { writeFile, ownFolder, copyFolder } = require('./history'), { system } = require('./program'), page = require('./page');
 const NAME = 'Tokens On Trial', ABOUT = 'Opens the Tokens On Trial stats page';
 const WHERE = { win32: 'on your desktop', darwin: 'in the Applications folder inside your home folder', linux: 'in your apps menu' };
@@ -62,7 +63,7 @@ function place(home, { platform = process.platform, node = process.execPath, use
     const go = (cmd, ...a) => { const r = exec(cmd, a); if (r.error || r.status) throw new Error('This Mac didn’t make the app: ' + ((r.error && r.error.message) || String(r.stderr || '').trim().split('\n')[0] || 'no reason given')); };
     const text = `do shell script "${`${sh(node)} ${sh(script)}`.replace(/[\\"]/g, '\\$&')}"`, inApp = path.join(at, 'Contents', 'Resources');
     fs.mkdirSync(path.dirname(at), { recursive: true }); go('/usr/bin/osacompile', '-o', at, '-e', text);
-    fs.rmSync(path.join(inApp, 'Assets.car'), { force: true }); fs.copyFileSync(icon + '.icns', path.join(inApp, 'applet.icns')); fs.writeFileSync(path.join(inApp, 'opens.txt'), script);
+    wipe(path.join(inApp, 'Assets.car'), { force: true }); fs.copyFileSync(icon + '.icns', path.join(inApp, 'applet.icns')); fs.writeFileSync(path.join(inApp, 'opens.txt'), script);
     go('/usr/bin/codesign', '--force', '--sign', '-', at);
   } else writeFile(at, `[Desktop Entry]\nType=Application\nVersion=1.0\nName=${NAME}\nComment=${ABOUT}\nExec=${quote(node)} ${quote(script)}\nIcon=${icon.replace(/\\/g, '\\\\')}.svg\nTerminal=false\nStartupNotify=false\nCategories=Development;\n`);
   return at;
@@ -73,11 +74,11 @@ function place(home, { platform = process.platform, node = process.execPath, use
 function copy(home, { dir, platform = process.platform }) {
   const to = folder(home), core = here(home) ? path.basename(__dirname) : 'core-' + page.codeNow(), at = path.join(to, core); ownFolder(home); fs.mkdirSync(to, { recursive: true });
   let before; try { before = /"\.\/(core-[0-9a-f]+)\/shortcut"/.exec(fs.readFileSync(opener(home), 'utf8'))[1]; } catch { /* the first one */ }
-  if (!fs.existsSync(at)) { const tmp = `${at}.${process.pid}.tmp`; copyFolder(__dirname, tmp); try { fs.renameSync(tmp, at); } catch (e) { fs.rmSync(tmp, { recursive: true, force: true }); if (!fs.existsSync(at)) throw e; } }
+  if (!fs.existsSync(at)) { const tmp = `${at}.${process.pid}.tmp`; copyFolder(__dirname, tmp); try { fs.renameSync(tmp, at); } catch (e) { wipe(tmp, { recursive: true, force: true }); if (!fs.existsSync(at)) throw e; } }
   // An app opened from the desktop on a Mac or Linux doesn't get the person's own PATH, which Git and Claude Code are found with.
   const keep = platform === 'win32' ? '' : process.env.PATH || '';
   writeFile(opener(home), `'use strict';\n// Opens the stats page. Made by the Tokens On Trial plugin, and replaced when it's updated.\n${keep ? `process.env.PATH = [process.env.PATH, ${JSON.stringify(keep)}].filter(Boolean).join(':');\n` : ''}require("./${core}/shortcut").open(${JSON.stringify({ home, dir })});\n`);
-  if (before !== core) for (const n of fs.readdirSync(to)) if (/^core-[0-9a-f]+$/.test(n) && n !== core && n !== before) fs.rmSync(path.join(to, n), { recursive: true, force: true });
+  if (before !== core) for (const n of fs.readdirSync(to)) if (/^core-[0-9a-f]+$/.test(n) && n !== core && n !== before) wipe(path.join(to, n), { recursive: true, force: true });
   return path.join(at, 'look', 'tot-icon');
 }
 
@@ -90,7 +91,7 @@ function status(daily, { platform = process.platform } = {}) {
 async function add({ home, core, daily, exec, machine = {} }) {
   const dir = process.env.CLAUDE_CONFIG_DIR || (kept(daily) || {}).dir ? core.dir : undefined, o = { ...machine, exec }, was = kept(daily), node = o.node || process.execPath;
   const icon = copy(home, { dir, ...o });
-  let file; try { file = place(home, { ...o, icon, file: was && fs.existsSync(was.file) && ours(was.file, home) ? was.file : undefined }); } catch (e) { if (!was && !here(home)) fs.rmSync(folder(home), { recursive: true, force: true }); throw e; }
+  let file; try { file = place(home, { ...o, icon, file: was && fs.existsSync(was.file) && ours(was.file, home) ? was.file : undefined }); } catch (e) { if (!was && !here(home)) wipe(folder(home), { recursive: true, force: true }); throw e; }
   daily.set({ shortcut: { file, node, dir, icon } });
   return { ...status(daily, o), file };
 }
@@ -109,18 +110,18 @@ function refresh({ home, daily, exec, machine = {} }) {
 
 async function remove({ home, daily, machine }) {
   const s = kept(daily);
-  if (s && ours(s.file, home)) fs.rmSync(s.file, { recursive: true, force: true });
+  if (s && ours(s.file, home)) wipe(s.file, { recursive: true, force: true });
   daily.set({ shortcut: undefined });
   // A page that was opened with the shortcut still needs the copy, so that waits.
   if (!here(home)) await tidy({ home, daily });
   return status(daily, machine);
 }
-async function tidy({ home, daily }) { if (!kept(daily) && fs.existsSync(folder(home)) && !inside(__dirname, folder(home)) && !await page.running(home)) fs.rmSync(folder(home), { recursive: true, force: true }); }
+async function tidy({ home, daily }) { if (!kept(daily) && fs.existsSync(folder(home)) && !inside(__dirname, folder(home)) && !await page.running(home)) wipe(folder(home), { recursive: true, force: true }); }
 
 // What the shortcut starts. There's no window to print to, so a problem gets a page of its own.
 async function open({ home, dir }, { start = page.start, show = page.openLink } = {}) {
   const f = path.join(folder(home), 'problem.html');
-  try { await start({ home, dir, open: true }); fs.rmSync(f, { force: true }); } catch (e) {
+  try { await start({ home, dir, open: true }); wipe(f, { force: true }); } catch (e) {
     writeFile(f, `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${NAME}</title><body style="font:18px/1.5 system-ui;max-width:34em;margin:15vh auto;padding:0 1em"><h1>The stats page didn’t open</h1><p>${xml(e.message)}</p><p>You can also type <code>/tokens-on-trial:stats-page</code> in Claude Code.</p></body></html>`);
     show(pathToFileURL(f).href);
   }

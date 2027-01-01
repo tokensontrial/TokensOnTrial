@@ -3,6 +3,7 @@
 // only its status line, so this adds one, shown first and only with a yes.
 // From https://code.claude.com/docs/en/statusline (read 2026-12-31).
 const fs = require('fs'), path = require('path');
+const { remove: wipe } = require('./remove');
 const { readFile, writeFile, ownFolder } = require('./history'), edits = require('./edits'), line = require('./plan-line');
 const fail = m => { throw new Error(m); };
 const folder = home => path.join(home, 'plan'), script = home => path.join(folder(home), 'line.js'), made = home => path.join(folder(home), 'made-settings');
@@ -36,8 +37,8 @@ function apply(at, on, code) {
   if (c.code !== code) fail('Your settings file changed since you looked. Nothing was saved. Try again.');
   if (on) { copy(at.home); if (c.list[0].before === null) writeFile(made(at.home), ''); }
   const ours = !on && fs.existsSync(made(at.home));
-  for (const x of c.list) { fs.mkdirSync(path.dirname(x.path), { recursive: true }); writeFile(x.path, x.after); if (ours && x.after.trim() === '{}') fs.rmSync(x.path); }
-  if (!on) fs.rmSync(folder(at.home), { recursive: true, force: true });
+  for (const x of c.list) { fs.mkdirSync(path.dirname(x.path), { recursive: true }); writeFile(x.path, x.after); if (ours && x.after.trim() === '{}') wipe(x.path); }
+  if (!on) wipe(folder(at.home), { recursive: true, force: true });
   return status(at);
 }
 function copy(home) { ownFolder(home); fs.mkdirSync(folder(home), { recursive: true }); writeFile(script(home), fs.readFileSync(path.join(__dirname, 'plan-line.js'), 'utf8')); }

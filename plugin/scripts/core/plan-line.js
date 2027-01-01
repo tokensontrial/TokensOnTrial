@@ -25,7 +25,7 @@ function main(file, text, now = Date.now()) {
   const was = read(file), limits = v && v.rate_limits; let all = was;
   if (limits) {
     all = merge(was, limits, now);
-    if (JSON.stringify(all) !== JSON.stringify(was)) { const tmp = `${file}.${process.pid}.tmp`; try { fs.writeFileSync(tmp, JSON.stringify(all)); fs.renameSync(tmp, file); } catch { fs.rmSync(tmp, { force: true }); } }
+    if (JSON.stringify(all) !== JSON.stringify(was)) { const tmp = `${file}.${process.pid}.tmp`; try { fs.writeFileSync(tmp, JSON.stringify(all)); fs.renameSync(tmp, file); } catch { try { fs.unlinkSync(tmp); } catch { /* never made */ } } }
   }
   const say = Object.entries(NAMES).filter(([k]) => all[k] && all[k].resets * 1000 > now).map(([k, n]) => `${n} ${Math.round(all[k].used)}%`);
   return say.length ? `Plan used: ${say.join(', ')}` : '';
