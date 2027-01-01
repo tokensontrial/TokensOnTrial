@@ -5,7 +5,7 @@
 // history, because the plugin's own folder moves when the plugin is updated.
 const fs = require('fs'), path = require('path'), os = require('os'), { spawnSync } = require('child_process'), { pathToFileURL } = require('url');
 const { remove: wipe } = require('./remove');
-const { writeFile, ownFolder, copyFolder } = require('./history'), { system } = require('./program'), page = require('./page');
+const { writeFile, ownFolder, copyFolder } = require('./history'), { system } = require('./program'), page = require('./page'), { later, versionIn } = require('./version'), { lockCopies } = require('./lock');
 const NAME = 'Tokens On Trial', ABOUT = 'Opens the Tokens On Trial stats page';
 const WHERE = { win32: 'on your desktop', darwin: 'in the Applications folder inside your home folder', linux: 'in your apps menu' };
 const FIND = { win32: 'Double-click it.', darwin: 'Press Command and Space, type “Tokens On Trial” and press Return. You can also drag it to the Dock.', linux: 'Search for “Tokens On Trial”.' };
@@ -69,11 +69,16 @@ function place(home, { platform = process.platform, node = process.execPath, use
   return at;
 }
 
+// The copy that the shortcut starts now.
+const started = home => { try { return /"\.\/(core-[0-9a-f]+)\/shortcut"/.exec(fs.readFileSync(opener(home), 'utf8'))[1]; } catch { return undefined; } };
+
 // Each version gets a folder of its own, so a page that's open keeps its files
 // and a copy that was cut short is never used. The one before is kept for that page.
 function copy(home, { dir, platform = process.platform }) {
   const to = folder(home), core = here(home) ? path.basename(__dirname) : 'core-' + page.codeNow(), at = path.join(to, core); ownFolder(home); fs.mkdirSync(to, { recursive: true });
-  let before; try { before = /"\.\/(core-[0-9a-f]+)\/shortcut"/.exec(fs.readFileSync(opener(home), 'utf8'))[1]; } catch { /* the first one */ }
+  const before = started(home);
+  // One with files missing or changed is filled up again.
+  if (at !== __dirname && fs.existsSync(at) && page.codeNow(at) !== page.codeNow()) { wipe(at, { recursive: true, force: true }); }
   if (!fs.existsSync(at)) { const tmp = `${at}.${process.pid}.tmp`; copyFolder(__dirname, tmp); try { fs.renameSync(tmp, at); } catch (e) { wipe(tmp, { recursive: true, force: true }); if (!fs.existsSync(at)) throw e; } }
   // An app opened from the desktop on a Mac or Linux doesn't get the person's own PATH, which Git and Claude Code are found with.
   const keep = platform === 'win32' ? '' : process.env.PATH || '';
@@ -88,7 +93,8 @@ function status(daily, { platform = process.platform } = {}) {
   return { on: !!s && fs.existsSync(s.file), where: WHERE[p], find: FIND[p] };
 }
 
-async function add({ home, core, daily, exec, machine = {} }) {
+async function add(x) { const free = lockCopies(x.home); try { return await make(x); } finally { if (free) free(); } }
+async function make({ home, core, daily, exec, machine = {} }) {
   const dir = process.env.CLAUDE_CONFIG_DIR || (kept(daily) || {}).dir ? core.dir : undefined, o = { ...machine, exec }, was = kept(daily), node = o.node || process.execPath;
   const icon = copy(home, { dir, ...o });
   let file; try { file = place(home, { ...o, icon, file: was && fs.existsSync(was.file) && ours(was.file, home) ? was.file : undefined }); } catch (e) { if (!was && !here(home)) wipe(folder(home), { recursive: true, force: true }); throw e; }
@@ -98,17 +104,25 @@ async function add({ home, core, daily, exec, machine = {} }) {
 
 // Runs at each session start. After an update it renews the copy, and the icon
 // too if it has to point somewhere new. It never brings back a deleted icon.
+// Two copies of the plugin can be on one computer, such as Claude Code's and the
+// Claude app's. The older one then leaves the newer one's icon alone.
 function refresh({ home, daily, exec, machine = {} }) {
-  if (inside(__dirname, home)) return;
+  if (inside(__dirname, home) || !kept(daily)) return;
+  // Sessions can start at the same moment, each with a copy of its own. They take turns.
+  const free = lockCopies(home); if (!free) return;
+  try { renew({ home, daily, exec, machine }); } finally { free(); }
+}
+function renew({ home, daily, exec, machine }) {
   const s = kept(daily), o = { ...machine, exec }, node = o.node || process.execPath;
-  if (!s) return;
+  const now = started(home); if (!s || now && later(versionIn(path.join(folder(home), now))) && fs.existsSync(s.node) && fs.existsSync(s.icon + '.svg')) return;
   const icon = copy(home, { dir: s.dir, ...o });
   if (s.node === node && s.icon === icon) return;
   if (fs.existsSync(s.file) && ours(s.file, home)) place(home, { ...o, icon, file: s.file });
   daily.set({ shortcut: { ...s, node, icon } });
 }
 
-async function remove({ home, daily, machine }) {
+async function remove(x) { const free = lockCopies(x.home); try { return await unmake(x); } finally { if (free) free(); } }
+async function unmake({ home, daily, machine }) {
   const s = kept(daily);
   if (s && ours(s.file, home)) wipe(s.file, { recursive: true, force: true });
   daily.set({ shortcut: undefined });

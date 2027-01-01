@@ -17,17 +17,17 @@ function build(sessions) {
 const marked = { projectsSession: true };
 
 test('the last run is the person’s own, and a project’s newer work is mentioned and counted', async () => {
-  const s = build([['mine', 0, 'Fix the cart'], ['theirs', 100, WAKE, marked]]); await s.core.load(); const d = page.report(s, '');
+  const s = build([['mine', 0, 'Fix the cart'], ['theirs', 100, WAKE, marked]]); await s.core.load(); const d = page.report(s, ''), l = page.sessionList(s.core, '');
   assert.equal(d.session.id, 'mine'); assert.equal(d.session.byProject, false); assert.equal(d.session.sum.all, 2020); assert.equal(d.session.sum.byProject, true);
-  assert.equal(d.newer.working, false); assert.equal(d.newer.last, d.sessions[0].last);
-  assert.deepEqual(d.sessions.map(x => [x.id, x.byProject]), [['theirs', true], ['mine', false]]);
+  assert.equal(d.newer.working, false); assert.equal(d.newer.last, l[0].last);
+  assert.deepEqual(l.map(x => [x.id, x.byProject]), [['theirs', true], ['mine', false]]);
   assert.deepEqual(log(s, 9).list.map(r => [r.name, r.byProject]), [['Tidy up', true], ['Fix the cart', false]]);
   const picked = page.report(s, 'theirs'); assert.equal(picked.session.byProject, true); assert.equal(picked.newer, undefined);
 });
 
 test('either sign is enough, and words about a wake aren’t one', async () => {
   const s = build([['mark', 0, 'Plain words', marked], ['words', 10, WAKE], ['typed', 20, 'What does <wake> mean?'], ['no', 30, 'Hello', { projectsSession: false }]]); await s.core.load();
-  assert.deepEqual(page.report(s, '').sessions.map(x => [x.id, x.byProject]), [['no', false], ['typed', false], ['words', true], ['mark', true]]);
+  assert.deepEqual(page.sessionList(s.core, '').map(x => [x.id, x.byProject]), [['no', false], ['typed', false], ['words', true], ['mark', true]]);
 });
 
 test('project work is shown when there is nothing else, and older project work isn’t mentioned', async () => {
@@ -38,8 +38,8 @@ test('project work is shown when there is nothing else, and older project work i
 
 test('a session of the person’s own from over a day before doesn’t hide newer project work', async () => {
   const s = build([['mine', -90000, 'Long ago'], ['theirs', 100, WAKE, marked]]); await s.core.load(); const d = page.report(s, '');
-  assert.equal(d.session.id, 'theirs'); assert.equal(d.newer, undefined); assert.equal(d.ownLast, d.sessions[1].last);
+  assert.equal(d.session.id, 'theirs'); assert.equal(d.newer, undefined); assert.equal(d.ownLast, page.sessionList(s.core, '')[1].last);
   const opened = build([['mine', -90000, 'Long ago'], ['opened', 50, '<command-name>/tokens-on-trial:stats-page</command-name>'], ['theirs', 100, WAKE, marked]]); await opened.core.load(); const o = page.report(opened, '');
-  assert.equal(o.ownLast, o.sessions.find(x => x.id === 'mine').last, 'only opening the stats page isn’t work of their own');
+  assert.equal(o.ownLast, page.sessionList(opened.core, '').find(x => x.id === 'mine').last, 'only opening the stats page isn’t work of their own');
   const near = build([['mine', -80000, 'Yesterday'], ['theirs', 100, WAKE, marked]]); await near.core.load(); assert.equal(page.report(near, '').session.id, 'mine');
 });

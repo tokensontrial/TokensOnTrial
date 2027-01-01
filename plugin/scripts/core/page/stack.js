@@ -16,13 +16,17 @@ const order = (keys, has, limit, isOpen, still) => still ? has : keys.filter((k,
 
 const sayState = { waiting: 'Claude is working', working: 'Claude is working', done: 'Finished', stopped: 'Stopped', quiet: 'Not finished' };
 function noteOf(r) {
-  const where = [picked ? '' : r.project, r.byProject ? 'Claude project' : ''].filter(Boolean), used = `${stepsOf(r.steps, r.helperCount)}, ${num(r.total)} tokens`;
-  return [r.state === 'waiting' ? 'Claude is working, numbers coming' : r.state === 'working' ? `Claude is working. So far ${used}` : r.state === 'stopped' ? `You stopped it ${when(r.end)}. ${used}` : r.state === 'quiet' ? `No news since ${when(r.end)}. ${used}` : `${used}, ${when(r.end)}`, ...where].join(' · ');
+  const used = `${stepsOf(r.steps, r.helperCount)}, ${num(r.total)} tokens`;
+  return [r.state === 'waiting' ? 'Claude is working, numbers coming' : r.state === 'working' ? `Claude is working. So far ${used}` : r.state === 'stopped' ? `You stopped it ${when(r.end)}. ${used}` : r.state === 'quiet' ? `No news since ${when(r.end)}. ${used}` : `${used}, ${when(r.end)}`].join('');
 }
+// Where a run belongs: its project, then the Claude project that started it, or the session's name.
+// A session that is only known by its first message says nothing new on that message.
+const tagsOf = r => [r.project, r.byProject ? r.from ? `Claude project: ${r.from}` : 'Claude project' : '', r.name && r.name !== r.text ? r.name : ''].filter(Boolean);
+function drawTags(p, r) { const l = tagsOf(r), now = JSON.stringify(l); if (p.tags.dataset.now === now) return; p.tags.dataset.now = now; p.tags.replaceChildren(...l.map(t => { const e = make('span', '', cut(t, 44)); e.title = t; return e; })); }
 const put = (e, t) => { if (e.textContent !== t) e.textContent = t; };
 function podOf(r) {
-  const k = keyOf(r), p = { row: r, player: null, sign: make('span', 'pod-sign'), name: make('b'), note: make('small'), go: make('span', 'pod-go'), said: make('span', 'vh'), body: make('div', 'pod-body') };
-  p.sign.setAttribute('aria-hidden', 'true'); p.head = make('button', 'pod-head', p.sign, make('span', 'pod-text', p.said, p.name, p.note), p.go); p.head.type = 'button';
+  const k = keyOf(r), p = { row: r, player: null, sign: make('span', 'pod-sign'), name: make('b'), note: make('small'), tags: make('span', 'pod-tags'), go: make('span', 'pod-go'), said: make('span', 'vh'), body: make('div', 'pod-body') };
+  p.sign.setAttribute('aria-hidden', 'true'); p.head = make('button', 'pod-head', p.sign, make('span', 'pod-text', p.said, p.name, p.note, p.tags), p.go); p.head.type = 'button';
   p.box = make('div', 'pod', p.head, p.body); p.body.hidden = true; p.body.id = `pod-${++podOf.n}`; p.head.setAttribute('aria-controls', p.body.id);
   p.head.addEventListener('click', () => { if (p.player) foldPod(k); else openPod(k, true); });
   pods.set(k, p); drawPod(p, r, true); return p;
@@ -31,7 +35,7 @@ podOf.n = 0;
 function drawPod(p, r, within) {
   p.row = r; const live = isLive(r), halt = r.state === 'stopped' || r.state === 'quiet';
   p.box.className = `pod${live ? ' live' : ''}${halt ? ' halt' : ''}${within ? ' within' : ''}${p.player ? ' open' : ''}`;
-  put(p.sign, live ? '' : halt ? '–' : '✓'); put(p.said, `${sayState[r.state]}: `); put(p.name, titleOf(r)); put(p.note, noteOf(r)); put(p.go, p.player ? 'Minimize' : 'Expand'); p.head.setAttribute('aria-expanded', String(!!p.player));
+  put(p.sign, live ? '' : halt ? '–' : '✓'); put(p.said, `${sayState[r.state]}: `); put(p.name, titleOf(r)); put(p.note, noteOf(r)); drawTags(p, r); put(p.go, p.player ? 'Minimize' : 'Expand'); p.head.setAttribute('aria-expanded', String(!!p.player));
 }
 // What's in an open bubble. Before the first step is done, there's only the message.
 async function fillPod(p) {

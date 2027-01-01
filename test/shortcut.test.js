@@ -47,6 +47,23 @@ test('shortcut: an update renews the copy at the next session, keeps the one bef
   assert.deepEqual(fs.readdirSync(x.folder).filter(n => n.startsWith('core-')).sort(), ['core-bbbbbbbbbbbb', now].sort()); assert.ok(fs.readFileSync(opener, 'utf8').includes(now)); assert.equal(x.kept().node, process.execPath);
   fs.rmSync(file); x.daily.set({ shortcut: { ...x.kept(), node: '/old/node' } }); await x.run('record'); assert.ok(!fs.existsSync(file)); assert.equal(shortcut.status(x.daily, x.machine).on, false);
 });
+test('shortcut: a copy with other line endings is the same version, and an older copy leaves a newer icon and page alone', async () => {
+  const x = setup(), other = path.join(x.base, 'other'), { VERSION, later, versionIn } = require('../src/core/version'), now = () => versionIn(path.join(x.folder, /core-[0-9a-f]+/.exec(fs.readFileSync(path.join(x.folder, 'open.js'), 'utf8'))[0])); assert.equal(VERSION, require('../package.json').version); assert.equal(VERSION, require('../plugin/.claude-plugin/plugin.json').version);
+  assert.deepEqual([later('0.9.100', '0.9.51'), later('1.0.0', '0.9.51'), later('0.9.51', '0.9.51'), later('0.9.50', '0.9.51'), later(undefined), later('x')], [true, true, false, false, false, false]);
+  fs.cpSync(path.join(__dirname, '..', 'src', 'core'), other, { recursive: true }); const ends = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) ends(f); else if (/\.(js|css|html|svg)$/.test(f)) fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/\r?\n/g, '\r\n')); } }; ends(other);
+  assert.equal(require(path.join(other, 'page')).codeNow(), page.codeNow());
+  await shortcut.add(x.at); const before = fs.readFileSync(path.join(x.folder, 'open.js'), 'utf8'), had = x.kept(); assert.equal(now(), VERSION); require(path.join(other, 'shortcut')).refresh(x.at); assert.equal(fs.readFileSync(path.join(x.folder, 'open.js'), 'utf8'), before); assert.deepEqual(x.kept(), had);
+  fs.appendFileSync(path.join(other, 'cli.js'), '// older\n'); fs.writeFileSync(path.join(other, 'version.js'), fs.readFileSync(path.join(other, 'version.js'), 'utf8').replace(`'${VERSION}'`, "'0.9.1'")); for (const k of Object.keys(require.cache)) if (k.startsWith(other)) delete require.cache[k];
+  const older = require(path.join(other, 'shortcut')); assert.notEqual(require(path.join(other, 'page')).codeNow(), page.codeNow()); older.refresh(x.at); assert.equal(fs.readFileSync(path.join(x.folder, 'open.js'), 'utf8'), before); assert.deepEqual(x.kept(), had);
+  const s = () => JSON.parse(fs.readFileSync(path.join(x.home, 'page.json'), 'utf8')); await page.start({ home: x.home, dir: x.claude, open: false }); try { const pid = s().pid; assert.equal(s().version, VERSION); await require(path.join(other, 'page')).start({ home: x.home, dir: x.claude, open: false }); assert.equal(s().pid, pid, 'the newer page keeps running'); } finally { await page.stop(x.home); }
+  // A newer copy that can't start any more is replaced, and the scheduler's copy follows the same rule.
+  fs.rmSync(path.join(x.folder, 'open.js')); older.refresh(x.at); assert.equal(now(), '0.9.1');
+  const sched = require('../src/core/schedule'), oldSched = require(path.join(other, 'schedule')), inJob = () => versionIn(path.join(x.home, 'collector', 'core')); oldSched.copyScript(x.home); assert.equal(inJob(), '0.9.1'); sched.copyScript(x.home); assert.equal(inJob(), VERSION); oldSched.copyScript(x.home); assert.equal(inJob(), VERSION);
+  // A copy with files missing is filled up, and a lock held by a program that has ended is ignored.
+  shortcut.refresh(x.at); const mine = path.join(x.folder, 'core-' + page.codeNow()); fs.rmSync(path.join(mine, 'page.js')); fs.writeFileSync(path.join(x.home, 'copies.lock'), String(spawnSync(process.execPath, ['-e', '']).pid)); shortcut.refresh(x.at); assert.ok(fs.existsSync(path.join(mine, 'page.js'))); assert.ok(!fs.existsSync(path.join(x.home, 'copies.lock')));
+  // The other way round, the newer copy takes over.
+  await older.add(x.at); assert.equal(now(), '0.9.1'); shortcut.refresh(x.at); assert.equal(now(), VERSION); assert.ok(fs.readFileSync(path.join(x.folder, 'open.js'), 'utf8').includes(page.codeNow()));
+});
 test('shortcut: without one, a session start makes nothing', async () => { const x = setup(); await x.run('record'); assert.ok(!fs.existsSync(x.folder)); });
 test('shortcut: a problem gets a page that says what went wrong', async () => {
   const x = setup(), shown = []; await shortcut.open({ home: x.home }, { start: async () => { throw new Error('No <room>'); }, show: u => shown.push(u) });
@@ -61,7 +78,7 @@ test('shortcut: starting it for real opens the page, and it can be removed from 
   for (let i = 0; i < 50 && !fs.existsSync(seen); i++) await new Promise(r => setTimeout(r, 100));
   try {
     const u = new URL(fs.readFileSync(seen, 'utf8')), ask = (p, body) => fetch(u.origin + p, { method: body ? 'POST' : 'GET', headers: { 'X-Page-Key': u.hash.slice(1) }, body: body && JSON.stringify(body) }).then(r => r.json());
-    const d = await ask('/data'); assert.ok(d.sessions.length); assert.equal(d.shortcut.on, true);
+    const d = await ask('/data'); assert.ok(d.count); assert.equal(d.shortcut.on, true);
     assert.equal((await ask('/shortcut', { on: 'yes' })).error, 'That request isn’t valid.'); assert.equal((await ask('/shortcut', { on: false })).on, false); assert.ok(!fs.existsSync(r.file));
     assert.equal((await fetch(u.origin + '/')).status, 200); await x.run('record'); assert.ok(fs.existsSync(x.folder), 'kept while the page is open');
   } finally { await page.stop(x.home); }

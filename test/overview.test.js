@@ -85,7 +85,7 @@ test('history settings: deleting days and adding a job are both asked first', as
 
 test('the page checks what the new tabs send', async () => {
   const x = await setup({ files: { 'tickets.md': TICKETS }, logs: busy }), server = page.create({ core: x.core, daily: x.daily, key: 'k' }), port = await page.listen(server, 0);
-  const ask = async (w, body, key = 'k') => (await fetch(`http://127.0.0.1:${port}${w}`, { method: body ? 'POST' : 'GET', headers: { 'X-Page-Key': key }, body: body && JSON.stringify(body) })).status;
+  const ask = async (w, body, key = 'k') => (await fetch(`http://127.0.0.1:${port}${w}`, { method: body ? 'POST' : 'GET', headers: { 'X-Page-Key': key }, body: body && JSON.stringify({ session: page.sessionList(x.core, '')[0].id, ...body }) })).status;
   try {
     const id = x.tools.list(x.p).tickets.files[0].id;
     for (const w of ['/time', '/tools', '/keeping', '/tickets?file=' + id]) { assert.equal(await ask(w), 200, w); assert.equal(await ask(w, null, 'bad'), 403); }

@@ -54,7 +54,7 @@ class Tools {
   }
 
   list(p) {
-    if (!p.root || !fs.existsSync(p.root)) return { project: p.name, missing: true };
+    if (!p.root || !fs.existsSync(p.root)) return { project: p.name, missing: true, noFolder: !p.root };
     const setup = this.core.setupOf(p), c = report.connectors(p, this.core.adapter, this.core.dir), d = report.duplicates(p, setup);
     // The Trim tab cuts a repeat only when the kept copy reaches the same people.
     const cuts = new Set(findTrims({ ...setup, skills: [] }).filter(t => t.kind === 'repeat').flatMap(t => t.cuts.map(c => `${report.shown(t.path, p.root)}:${c.start + 1}`)));

@@ -4,7 +4,7 @@
 // plugin's own folder moves when the plugin is updated.
 const fs = require('fs'), path = require('path'), os = require('os'), { spawnSync } = require('child_process');
 const { remove: wipe } = require('./remove');
-const { writeFile, copyFolder } = require('./history'), { system } = require('./program');
+const { writeFile, copyFolder } = require('./history'), { system } = require('./program'), { later, versionIn } = require('./version'), { lockCopies } = require('./lock');
 const KINDS = {
   daily: { NAME: 'TokensOnTrial daily summary', LABEL: 'com.tokensontrial.daily', UNIT: 'tokens-on-trial-daily', TASK: 'task.xml', ABOUT: 'Saves a small daily summary of Claude Code token use on this computer.', args: ['record'] },
   page: { NAME: 'TokensOnTrial stats page', LABEL: 'com.tokensontrial.page', UNIT: 'tokens-on-trial-page', TASK: 'page-task.xml', ABOUT: 'Turns on the program behind the Tokens On Trial stats page.', args: ['page', 'scheduled'] },
@@ -64,10 +64,14 @@ function go(cmds, exec) {
 }
 const run = (cmd, args) => spawnSync(cmd === 'schtasks' ? system(cmd) : cmd, args, { encoding: 'utf8', windowsHide: true });
 
-// Copies the script, and refreshes the copy when the plugin was updated.
+// Copies the script, and refreshes the copy when the plugin was updated. An older
+// copy of the plugin on the same computer leaves a newer one alone.
 function copyScript(home) {
-  const from = __dirname, to = path.join(home, 'collector');
-  if (path.resolve(from) === path.resolve(to, 'core')) return;
+  const from = __dirname, to = path.join(home, 'collector'); if (path.resolve(from) === path.resolve(to, 'core')) return;
+  const free = lockCopies(home); try { fill(from, to); } finally { if (free) free(); }
+}
+function fill(from, to) {
+  if (later(versionIn(path.join(to, 'core'))) && fs.existsSync(path.join(to, 'tot.js'))) return;
   copyFolder(from, path.join(to, 'core'));
   writeFile(path.join(to, 'tot.js'), "'use strict';\nrequire('./core/cli').main(process.argv.slice(2)).catch(() => { process.exitCode = 1; });\n");
 }

@@ -13,9 +13,9 @@ const leave = (where, id = me) => { if (key) fetch(where, { method: 'POST', keep
 let dropped = document.wasDiscarded === true; try { const was = sessionStorage.getItem('pageId'); if (dropped && was) leave('/closed', was); sessionStorage.setItem('pageId', me); } catch { /* storage is off */ }
 addEventListener('pagehide', () => leave('/closed')); document.addEventListener('freeze', () => leave('/asleep'));
 addEventListener('pageshow', e => { if (e.persisted) { me = newId(); pinged = 0; ping(); } });
-// What the page shows. place: '' for the newest run anywhere, a project's code,
+// What the page shows. place: '' for every project here, a project's code,
 // or 'online ' and the name of a project whose chats run online. picked: a
-// session in it, or one online chat. Both empty means it follows the newest run.
+// session in it, or one online chat. Without one it's every session of the place.
 let place = '', picked = '', shown = '', limit = 5, busy = false, redo = false;
 const open = new Set();
 
@@ -59,7 +59,7 @@ function draw(d) {
   }
   drawOnline(place || picked ? [] : d.online || []);
   drawRuns((runs || []).slice(1), limit, titleOf, x => s.id + x.at, open);
-  $('comeBack').checked = d.comeBack; $('openDone').checked = d.openDone; drawShare(d.share); drawShortcut(d.shortcut); drawZone(d.zone);
+  $('comeBack').checked = d.comeBack; $('openDone').checked = d.openDone; drawShare(d.share); drawShortcut(d.shortcut); drawZone(d.zone); drawApp(d.app);
   $('how').hidden = false; showTab(tab);
 }
 
@@ -71,7 +71,7 @@ function since(d) {
 // The run above as part of its session, and the session as part of the total.
 function sums(s, online) {
   const c = s.sum, row = (name, n, note) => make('div', 'line', make('div', '', make('div', '', name), ...(note ? [make('small', '', note)] : [])), make('span', '', num(n)));
-  return [make('h2', 'sum-head', 'Added to your total'), make('div', 'sum', row('This session so far', c.session, (c.runs === 1 ? s.unknown ? 'The run above' : 'The run above is all of it' : `The run above and ${many(c.runs - 1, 'other run')}`) + (s.unknown ? ', plus what the logs don’t explain' : '')), row(`Other sessions in ${s.project}`, c.others, `Since ${dayName(c.since)}${c.byProject ? ', with the work a Claude project did here' : ''}`), row('Total', c.all)), make('p', 'soft cost', `This counts Claude Code on this computer. Chats in the Claude app, project chats too, run online and aren’t in it.${online && online.length ? ' The next part shows those of your project.' : ''}`)];
+  return [make('h2', 'sum-head', 'Added to your total'), make('div', 'sum', row('This session so far', c.session, (c.runs === 1 ? s.unknown ? 'The run above' : 'The run above is all of it' : `The run above and ${many(c.runs - 1, 'other run')}`) + (s.unknown ? ', plus what the logs don’t explain' : '')), row(c.everywhere ? 'Every other session on this computer' : `Other sessions in ${s.project}`, c.others, `Since ${dayName(c.since)}${c.byProject ? ', with the work a Claude project did here' : ''}`), row('Total', c.all)), make('p', 'soft cost', `This counts Claude Code on this computer${data.app.cowork ? ', and Cowork' : ''}. Chats in the Claude app, project chats too, run online and aren’t in it.${online && online.length ? ' The next part shows those of your project.' : ''}`)];
 }
 // A project in the Claude app runs online, so its numbers are handed over now and
 // then. They have their own section and never go into the totals above.
@@ -97,13 +97,11 @@ function fill(list, opts, value) {
 }
 function drawPicks(d) {
   const on = d.online || []; if (place && !d.projects.some(p => p.id === place) && !onlineNow()) { place = ''; picked = ''; }
-  fill($('place'), [['', 'Newest run'], ...d.projects.map(p => [p.id, p.folders > 1 ? `${p.name} (${p.folders} folders)` : p.name]), ...on.map(p => [OFF + p.name, `Online: ${p.name}`])], place);
-  const o = onlineNow(), named = x => `${dateOf(x.began)}, ${clockOf(x.began)}: ${x.byProject ? 'Claude project, ' : ''}${place ? '' : x.project + ', '}${x.name}`;
-  const opts = o ? [['', 'Chat and tasks together'], ['chat', 'Project chat'], ...o.list.map(t => [t.id, `Task: ${t.name}`])] : [['', 'Newest session'], ...d.sessions.map(x => [x.id, named(x)])];
-  if (picked && !opts.some(x => x[0] === picked)) picked = '';
-  fill($('pick'), opts, picked); $('pickName').textContent = o ? 'Chat' : 'Session'; $('pick').disabled = !o && !d.session; $('place').disabled = !d.projects.length && !on.length;
+  fill($('place'), [['', 'All projects'], ...d.projects.map(p => [p.id, p.folders > 1 ? `${p.name} (${p.folders} folders)` : p.name]), ...on.map(p => [OFF + p.name, `Online: ${p.name}`])], place);
+  const o = onlineNow(), one = picked && (o ? onlineRows(o).find(x => x.id === picked) : d.session && d.session.id === picked && d.session); if (!one) picked = '';
+  const name = one ? one.name : o ? 'Chat and tasks together' : 'All sessions'; $('pickNow').textContent = name; $('pickName').textContent = o ? 'Chat' : 'Session'; $('pick').disabled = !o && !d.session; $('place').disabled = !d.projects.length && !on.length;
   $('showing').hidden = !place && !picked;
-  const x = opts.find(v => v[0] === picked)[1]; $('showingText').textContent = `Showing ${o ? `Online: ${o.name}, ${x}` : d.session ? `${d.session.project}, ${picked ? `“${d.session.name}”` : 'newest session'}` : ''}`;
+  $('showingText').textContent = `Showing ${o ? `Online: ${o.name}, ${name}` : d.session ? `${d.session.project}, ${picked ? `“${name}”` : 'all sessions'}` : ''}`;
 }
 // An online project, its chat, or one of its tasks. Only running totals exist.
 function drawChosen(p, d) {
@@ -175,7 +173,7 @@ async function refresh(force, now) {
     const d = await ask(`/data?session=${encodeURIComponent(onlineNow() ? '' : picked)}&project=${encodeURIComponent(onlineNow() ? '' : place)}${now ? '&now=1' : ''}`), text = JSON.stringify(d) + place + picked + Math.floor(Date.now() / 6e4);
     // An update puts a new server at the same address, so an open tab has to load the new page.
     // It waits while something is ticked, typed, sorted or being reviewed.
-    build = build || d.build; const at = document.activeElement, midway = wants.size || sorting || $('dialog').open || (at && at.matches('main select:not(#place, #pick), input:not([type=checkbox], #recentSpan)'));
+    build = build || d.build; const at = document.activeElement, midway = wants.size || sorting || $('dialog').open || (at && at.matches('main select:not(#place), input:not([type=checkbox], #recentSpan, #find)'));
     if (d.build !== build && !midway) { location.reload(); return; }
     data = d; checked = Date.now(); drawFresh(); problem(''); if ((d.zone || undefined) !== ZONE) { ZONE = d.zone || undefined; fresh = {}; for (const p of players) p.forget(); if (trims) drawTrims(); } follow();
     // Redrawing only on a change keeps the keyboard focus where it is.
@@ -197,7 +195,6 @@ $('count').addEventListener('click', () => press($('count'), async () => {
   toast(`Counted. This session is at ${num(c.session)} tokens, and it’s in your total.`);
 }));
 $('place').addEventListener('change', e => choose(e.target.value, ''));
-$('pick').addEventListener('change', e => choose(place, e.target.value));
 $('newest').addEventListener('click', () => { showTab('use'); choose('', '').then(() => $('place').focus()); });
 
 
@@ -206,6 +203,9 @@ let handSeen = false, trims = null, stuck = {}, wants = new Set(), whole = false
 const many = (n, one, more = one + 's') => `${num(n)} ${n === 1 ? one : more}`;
 function toast(t) { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(hide); hide = setTimeout(() => { $('toast').hidden = true; }, 7000); }
 const sid = () => data && data.session ? data.session.id : '';
+// The session whose project the Trim and Tools tabs work on, and the words that name it.
+const eid = () => data && data.edits ? data.edits.session : '', inFolder = l => `Project: ${l.project}. `;
+// A list keeps the session it was made for (by), so a button never acts on a project that came up later.
 function describe(t) {
   const everywhere = t.scope === 'personal' ? ' This applies to all your projects.' : '';
   if (t.kind === 'skill') return [`Hide the skill “${t.name}” from Claude`, `${t.sessions ? `Not used in the ${many(t.sessions, 'session')} ${t.scope === 'personal' ? 'on this computer' : 'in this project'} that had it.` : 'No session has had this skill yet, so there’s nothing to go by.'}${t.overLimit ? ' Your skill list is over Claude Code’s limit, so this makes room for the skills you do use but may save nothing.' : ''} You can still run it by typing /${t.name}.${everywhere}`];
@@ -245,7 +245,8 @@ function drawTrims() {
   $('byHand').hidden = !hand.length; if (hand.length) $('handHead').textContent = `${many(hand.length, 'connector')} to turn off yourself, about ${num(hand.reduce((n, x) => n + x.tokens, 0))} tokens`; const size = l => l.reduce((n, x) => n + x.tokens, 0); if (hand.length && !handSeen) { handSeen = true; $('byHand').open = size(hand) > size(good); }
   for (const [box, l] of [['handApp', hand.filter(x => x.via === 'app')], ['handMcp', hand.filter(x => x.via !== 'app')]]) { $(box).hidden = !l.length; $(box + 'List').replaceChildren(folded(l, 12, x => make('div', 'line', make('span', '', x.name), make('span', 'n', `about ${num(x.tokens)} tokens`)))); }
   const parts = t.appParts || { count: 0 }; $('appParts').hidden = !parts.count; if (parts.count) $('appParts').textContent = `${many(parts.count, 'more connector')}, about ${num(parts.tokens)} tokens, ${parts.count === 1 ? 'looks like part' : 'look like parts'} of the Claude app itself. We don’t know a way to turn ${parts.count === 1 ? 'it' : 'them'} off, so ${parts.count === 1 ? 'it isn’t' : 'they aren’t'} counted here.`;
-  $('trimNote').textContent = t.missing ? 'This project’s folder isn’t on this computer any more, so there’s nothing to trim.' : good.length ? 'Tick what you don’t need. The safest cuts come first, and the biggest first within each kind. Nothing changes until you’ve seen the exact edit.' : hand.length ? 'Nothing here can be ticked right now, but some connectors can be turned off by hand.' : 'Nothing found yet. Claude can look for wording to shorten.';
+  $('trimFor').textContent = `For ${t.project}${place || picked ? '' : '. Pick another project at the top to see its trims'}`; $('replay').hidden = t.noFolder;
+  $('trimNote').textContent = t.noFolder ? `${t.project} has no project folder, so there’s nothing to trim.` : t.missing ? 'This project’s folder isn’t on this computer any more, so there’s nothing to trim.' : good.length ? 'Tick what you don’t need. The safest cuts come first, and the biggest first within each kind. Nothing changes until you’ve seen the exact edit.' : hand.length ? 'Nothing here can be ticked right now, but some connectors can be turned off by hand.' : 'Nothing found yet. Claude can look for wording to shorten.';
   $('own').hidden = !own.length; $('loads').hidden = !t.loads;
   if (t.loads) $('loadList').replaceChildren(make('p', 'soft', t.loads.opening ? `The newest session started with ${num(t.loads.opening.tokens)} tokens. The parts are estimated.` : 'No session has been measured here yet, so these are estimates.'),
     ...t.loads.groups.map(g => make('div', 'line', make('span', '', g.name), make('span', 'n', num(g.tokens)))), make('h3', '', 'Size of everything that loads'),
@@ -276,18 +277,18 @@ async function toRepeats() {
   const e = $('suggested').querySelector('[data-kind=repeat]'); if (!e) return toast('Those repeats aren’t in the list yet. Press “Check again” to look for them.');
   e.scrollIntoView({ block: 'center' }); e.querySelector('input').focus();
 }
-async function suggestions() { const id = sid(); if (!id) { $('trims').hidden = true; return; } const t = await ask('/suggest?session=' + encodeURIComponent(id)); if (id === sid()) { trims = t; drawTrims(); } }
+async function suggestions() { const id = eid(); if (!id) { $('trims').hidden = true; return; } const t = await ask('/suggest?session=' + encodeURIComponent(id)); if (id === eid()) { trims = { ...t, by: id }; drawTrims(); } }
 // Looks again when a run has finished, the session changed, or Claude is done.
 function follow() {
-  const s = data.session, r = s && s.runs && s.runs[0], n = data.newer, now = s ? `${s.id} ${r && r.working ? 'working' : s.last} ${n ? n.working ? 'working' : n.last : ''}` : '', j = data.check ? `${data.check.at} ${data.check.running}` : '';
+  const s = data.session, r = s && s.runs && s.runs[0], n = data.newer, now = s ? `${s.id}/${eid()} ${r && r.working ? 'working' : s.last} ${n ? n.working ? 'working' : n.last : ''}` : '', j = data.check ? `${data.check.at} ${data.check.running}` : '';
   if ((now === stamp && j === job) || $('dialog').open) { if (trims) checking(); return; }
-  if (now.split(' ')[0] !== stamp.split(' ')[0]) { wants.clear(); whole = false; }
+  if (now.split(' ')[0] !== stamp.split(' ')[0]) { wants.clear(); whole = false; $('habits').hidden = true; $('replayList').replaceChildren(); }
   stamp = now; job = j; suggestions().catch(e => problem(e.message)); stale(); drawReplay();
 }
 async function press(button, fn) { button.disabled = true; try { await fn(); } catch (e) { toast(e.message); } button.disabled = false; if (trims) checking(); }
 $('allTrims').addEventListener('click', () => { whole = true; drawTrims(); });
-$('scan').addEventListener('click', () => press($('scan'), async () => { const n = trims.items.filter(x => x.group === 'suggested').length; await ask('/check', { session: sid(), claude: false }); if (data.check && data.check.error) data.check = null; await suggestions(); const m = trims.items.filter(x => x.group === 'suggested').length - n; toast(m > 0 ? `Found ${m} more.` : 'Checked. Nothing new.'); }));
-$('claude').addEventListener('click', () => press($('claude'), async () => { await ask('/check', { session: sid(), claude: true }); await refresh(true); }));
+$('scan').addEventListener('click', () => press($('scan'), async () => { const n = trims.items.filter(x => x.group === 'suggested').length; await ask('/check', { session: trims.by, claude: false }); if (data.check && data.check.error) data.check = null; await suggestions(); const m = trims.items.filter(x => x.group === 'suggested').length - n; toast(m > 0 ? `Found ${m} more.` : 'Checked. Nothing new.'); }));
+$('claude').addEventListener('click', () => press($('claude'), async () => { await ask('/check', { session: trims.by, claude: true }); await refresh(true); }));
 $('when').addEventListener('change', e => press(e.target, async () => { await ask('/checks', { when: e.target.value }); await suggestions(); }));
 $('autoClaude').addEventListener('change', e => press(e.target, async () => { await ask('/checks', { claude: e.target.checked }); await suggestions(); }));
 // Every change is shown here first. It's made only from this dialog's button.
@@ -310,9 +311,9 @@ function showEdit(title, note, files, button, rules) {
   $('dialog').showModal(); $('diff').scrollTop = 0;
 }
 $('review').addEventListener('click', () => press($('review'), async () => {
-  const session = sid(), ids = [...wants], p = await ask('/preview', { session, ids });
+  const from = trims, session = from.by, ids = [...wants], p = await ask('/preview', { session, ids });
   review = { session, ids, code: p.code };
-  showEdit('Check the changes', `This edits ${many(p.files.length, 'file')}. A copy of each one is kept, so you can undo it.`, p.files, 'Make these changes', p.rules);
+  showEdit('Check the changes', `${inFolder(from)}This edits ${many(p.files.length, 'file')}. A copy of each one is kept, so you can undo it.`, p.files, 'Make these changes', p.rules);
 }));
 $('cancel').addEventListener('click', () => $('dialog').close());
 // A choice that wasn't made doesn't stay in its box.
@@ -325,6 +326,11 @@ $('apply').addEventListener('click', () => press($('apply'), async () => {
 $('shortcut').addEventListener('click', () => press($('shortcut'), async () => { const on = !data.shortcut.on, s = await ask('/shortcut', { on }); toast(on ? `Added ${s.where}. ${s.find}` : 'The shortcut is gone.'); refresh(true); }));
 $('share').addEventListener('change', async e => { try { await ask('/share', { on: e.target.checked }); } catch (x) { toast(x.message); } refresh(true); });
 $('comeBack').addEventListener('change', async e => { try { await ask('/comeback', { on: e.target.checked }); } catch (x) { toast(x.message); } refresh(true); });
+function drawApp(a) {
+  $('appFiles').checked = a.on; $('appFiles').disabled = !a.on && !a.found;
+  $('appNote').textContent = `${a.found || a.on ? 'Reads two things from the Claude app’s own files on this computer: the names of your sessions, and the logs of Cowork. Nothing is changed or sent anywhere. Claude could change these files in an update, and then the page goes back to your first messages as names.' : 'The Claude app’s files weren’t found on this computer.'}${a.on && a.found ? ` Now: ${many(a.names, 'name')} and ${many(a.cowork, 'Cowork session')}.` : ''}`;
+}
+$('appFiles').addEventListener('change', async e => { try { await ask('/appfiles', { on: e.target.checked }); } catch (x) { toast(x.message); } await refresh(true, true); stale(); });
 $('openDone').addEventListener('change', async e => { try { await ask('/opendone', { on: e.target.checked }); } catch (x) { toast(x.message); } refresh(true); });
 $('here').addEventListener('change', e => flip({ session: data.session.id, on: e.target.checked }));
 $('every').addEventListener('change', e => flip({ on: e.target.checked }));

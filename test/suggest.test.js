@@ -81,7 +81,7 @@ test('checks run by themselves as often as the setting says, and use Claude only
 
 test('the page can’t name a file, a folder or a setting of its own', async () => {
   const x = await setup(), server = page.create({ core: x.core, daily: x.daily, key: 'k' }), port = await page.listen(server, 0);
-  const ask = async (w, body) => { const r = await fetch(`http://127.0.0.1:${port}${w}`, { method: body ? 'POST' : 'GET', headers: { 'X-Page-Key': 'k' }, body: body && JSON.stringify(body) }); return { code: r.status, json: await r.json() }; };
+  const ask = async (w, body) => { const r = await fetch(`http://127.0.0.1:${port}${w}`, { method: body ? 'POST' : 'GET', headers: { 'X-Page-Key': 'k' }, body: body && JSON.stringify({ session: page.sessionList(x.core, '')[0].id, ...body }) }); return { code: r.status, json: await r.json() }; };
   try {
     const l = (await ask('/suggest')).json, id = l.items.find(t => t.group === 'suggested').id; assert.ok(l.loads.groups.length); assert.ok(!JSON.stringify(l.items).includes(x.base));
     assert.equal((await ask('/preview', { ids: [id] })).code, 200);

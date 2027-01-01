@@ -279,6 +279,14 @@ class Daily {
   // p.all: every project that was read with it, as a log that counts in another one doesn't count here.
   days(p, now = Date.now()) { return settle(this.read(), p.key, logsOf(p.all || [p]), now).days; }
 
+  // Every day of several projects together, also of those with no log left here.
+  // wanted: says by its name whether a project belongs to them.
+  daysOfAll(projects, wanted = () => true, now = Date.now()) {
+    const was = this.read(), here = logsOf(projects), names = new Map([...Object.entries(was.projects).map(([k, v]) => [k, v.name]), ...projects.map(p => [p.key, p.name])]);
+    const out = together([...names].filter(([, n]) => wanted(n)).map(([k]) => settle(was, k, here, now).days));
+    for (const [k, value] of [['starts', []], ['older', {}]]) Object.defineProperty(out, k, { value }); return out;
+  }
+
   // The days of projects with no log left here. What one of their helpers used
   // may count in a project that is, and then it isn't in here.
   gone(projects, now = Date.now()) {

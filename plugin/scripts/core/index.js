@@ -3,9 +3,9 @@ const path = require('path'), os = require('os'), fs = require('fs');
 const { stepCost, loadedOf } = require('./prices');
 const { findTrims, plan, saving } = require('./trims');
 const { History, readFile } = require('./history');
-const md = require('./markdown'), { markUnknown } = require('./unknown'), { sendersOf } = require('./runs');
+const md = require('./markdown'), { markUnknown } = require('./unknown'), { sendersOf, nameOf } = require('./runs');
 const adapters = [require('./adapters/claude-code')];
-const DAY = 864e5;
+const DAY = 864e5, COWORK = 'cowork', IN_APP = 'Cowork (Claude app)';
 const same = p => process.platform === 'win32' ? p.toLowerCase() : p;
 
 class Core {
@@ -20,20 +20,23 @@ class Core {
   forget() { this.adapter.forget(); this.sessions = []; this.sent = []; this.projects = []; }
 
   async load() {
-    const { sessions, sent = [], unreadable } = await this.adapter.readSessions(this.dir); markUnknown(sessions);
-    const projects = new Map(), rootOf = s => s && s.cwd ? this.adapter.projectRoot(s.cwd) : null, sender = sendersOf(sessions);
+    // Set by the page, once the person lets it read the Claude app's own files too.
+    const app = this.app ? this.app() : null, { sessions, sent = [], unreadable } = await this.adapter.readSessions(this.dir, app ? app.dirs : []); markUnknown(sessions);
+    for (const s of [...sessions, ...sent]) s.title = s.helper ? null : app && app.titles.get(nameOf(s.file)) || s.named.own || s.named.ai || null;
+    this.seenInApp = app ? { names: sessions.filter(s => !s.helper && app.titles.has(nameOf(s.file))).length, cowork: sessions.filter(s => !s.helper && s.cowork).length } : null;
+    const projects = new Map(), rootOf = s => s && s.cwd && !s.cowork ? this.adapter.projectRoot(s.cwd) : null, sender = sendersOf(sessions);
     // A helper counts in the project of the session that sent it out, also when it
     // worked in a folder of its own, such as a worktree. home is that folder.
     for (const s of sessions) {
       if (sender.has(s)) Object.defineProperty(s, 'sender', { value: sender.get(s) });
-      const own = rootOf(s), root = rootOf(sender.get(s)) || own, key = root ? same(root) : ''; if (own && same(own) !== key) s.home = same(own);
-      if (!projects.has(key)) projects.set(key, { key, root, name: root ? path.basename(root) || root : 'Unknown folder', sessions: [], last: 0 });
+      const own = rootOf(s), root = rootOf(sender.get(s)) || own, key = root ? same(root) : s.cowork ? COWORK : ''; if (own && same(own) !== key) s.home = same(own);
+      if (!projects.has(key)) projects.set(key, { key, root, name: root ? path.basename(root) || root : s.cowork ? IN_APP : 'Unknown folder', sessions: [], last: 0 });
       const p = projects.get(key); p.sessions.push(s);
       for (const x of s.steps) if (x.at > p.last) p.last = x.at;
     }
     this.sessions = sessions; this.unreadable = unreadable;
     // Sessions whose first message was sent, with no finished step yet.
-    this.sent = sent.map(s => { const root = s.cwd ? this.adapter.projectRoot(s.cwd) : null; return { session: s, project: { key: root ? same(root) : '', name: root ? path.basename(root) || root : 'Unknown folder' } }; });
+    this.sent = sent.map(s => { const root = rootOf(s); return { session: s, project: { key: root ? same(root) : s.cowork ? COWORK : '', name: root ? path.basename(root) || root : s.cowork ? IN_APP : 'Unknown folder' } }; });
     this.projects = [...projects.values()].sort((a, b) => b.last - a.last);
     for (const p of this.projects) {
       Object.defineProperty(p, 'all', { value: this.projects });

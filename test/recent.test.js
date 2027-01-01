@@ -17,7 +17,7 @@ test('the slider counts each step at the time it happened, for the project and s
   assert.deepEqual(by(all.recent.windows), { 5: 6600, 10: 8700, 20: 14800, 30: 19900, 60: 19900, 120: 27000, 360: 27000, 1440: 27000 });
   const w = all.recent.windows[1]; assert.deepEqual([w.sessions, w.steps, w.helperCount, w.helpers], [1, 1, 1, 2100]); assert.equal(all.recent.windows[5].sessions, 2);
   for (const r of all.recent.windows) assert.equal(r.startup + r.reread + r.newInput + r.output + r.helpers, r.total);
-  assert.equal(all.recent.newest, all.sessions[0].last); assert.equal(all.recent.working, false);
+  assert.equal(all.recent.newest, page.sessionList(core, '')[0].last); assert.equal(all.recent.working, false);
   const id = n => all.projects.find(p => p.name === n).id;
   assert.equal(page.report({ core, daily }, '', id('other')).recent.windows[7].total, 7100); assert.equal(page.report({ core, daily }, '', id('shop')).recent.windows[7].total, 19900);
   assert.equal(page.report({ core, daily }, 'ancient', id('shop')).recent.windows[7].total, 0, 'a picked session counts alone');

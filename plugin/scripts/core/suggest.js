@@ -80,7 +80,7 @@ class Suggest {
     const now = check || s.when === 'run' || !was, seen = now ? { at: Date.now(), ids } : was;
     if (check || !was || (now && String(was.ids) !== String(ids))) this.note(this.seenFile, p.key, seen);
     const claude = this.read(this.foundFile)[p.key], asked = a.missing ? null : this.question(p, a.setup);
-    return { project: p.name, missing: !!a.missing, startup: a.stats.startupTokens, appParts: a.appParts, items: a.items.filter(t => t.group !== 'suggested' || t.kind === 'wording' || seen.ids.includes(t.id)),
+    return { project: p.name, missing: !!a.missing, noFolder: !p.root, startup: a.stats.startupTokens, appParts: a.appParts, items: a.items.filter(t => t.group !== 'suggested' || t.kind === 'wording' || seen.ids.includes(t.id)),
       checks: { ...s, at: seen.at, claudeAt: claude ? claude.at : null, claudeTokens: asked ? md.estimateTokens(asked.prompt) : 0, sameAsLast: !!(claude && asked && claude.sha === asked.sha) },
       loads: a.missing ? null : report.audit(p, a.setup) };
   }

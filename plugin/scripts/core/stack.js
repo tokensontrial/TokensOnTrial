@@ -34,16 +34,16 @@ function stateOf(s, runs, i, now) {
 
 // list: the sessions to show, as sessionsOf gives them. all: every run of them, for one picked session.
 function stack(projects, list, { now = Date.now(), all = false, sent = [], off = () => false } = {}) {
-  const rows = [], since = now - DAY, row = (id, project, byProject, r) => ({ session: id, project: project.name, byProject: !!byProject, own: isOwn(r.text), at: r.at, end: r.end, text: r.text, steps: r.steps, helperCount: r.helperCount || 0, total: r.total, state: r.state }); let older = 0;
+  const rows = [], since = now - DAY, row = (id, project, s, r) => ({ session: id, project: project.name, byProject: !!s.byProject, from: s.from || undefined, name: s.name, own: isOwn(r.text), at: r.at, end: r.end, text: r.text, steps: r.steps, helperCount: r.helperCount || 0, total: r.total, state: r.state }); let older = 0;
   for (const s of list) {
-    const w = waitingIn(s.session, now); if (w) rows.push(row(s.id, s.project, s.byProject, { ...w, end: w.at, steps: 0, total: 0, state: 'waiting' }));
+    const w = waitingIn(s.session, now); if (w) rows.push(row(s.id, s.project, s, { ...w, end: w.at, steps: 0, total: 0, state: 'waiting' }));
     if (!all && s.last <= since && older >= OLDER) continue;
     const runs = runsOf(s.session, helpersOf(projects, s), now);
-    runs.forEach((r, i) => { r.state = stateOf(s.session, runs, i, now); if (r.end <= since) older++; rows.push(row(s.id, s.project, s.byProject, r)); });
+    runs.forEach((r, i) => { r.state = stateOf(s.session, runs, i, now); if (r.end <= since) older++; rows.push(row(s.id, s.project, s, r)); });
   }
   // A new session has no steps yet, so it isn't in the list above.
   const begun = [...sent, ...projects.flatMap(p => p.sessions.filter(s => !s.helper && !s.steps.length).map(session => ({ session, project: p })))];
-  if (!all) for (const { session: s, project } of begun) { const id = nameOf(s.file), w = off(id) ? null : waitingIn(s, now); if (w) rows.push(row(id, project, s.byProject, { ...w, end: w.at, steps: 0, total: 0, state: 'waiting' })); }
+  if (!all) for (const { session: s, project } of begun) { const id = nameOf(s.file), w = off(id) ? null : waitingIn(s, now); if (w) rows.push(row(id, project, { byProject: s.byProject, from: s.from, name: s.title }, { ...w, end: w.at, steps: 0, total: 0, state: 'waiting' })); }
   const live = r => r.state === 'waiting' || r.state === 'working', a = rows.filter(live).sort((x, y) => y.at - x.at), b = rows.filter(r => !live(r)).sort((x, y) => y.end - x.end || y.at - x.at);
   const inDay = b.filter(r => r.end > since).length;
   return [...a, ...b.slice(0, all ? MOST : Math.min(MOST, inDay + OLDER))];

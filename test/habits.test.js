@@ -94,7 +94,7 @@ test('habits: nothing is saved when the file changed after it was shown', async 
 });
 test('habits on the page: only with the key and a known habit', async () => {
   const x = await setup(small()), server = page.create({ core: x.core, daily: x.daily, key: 'k' }), port = await page.listen(server, 0);
-  const ask = async (w, body, key = 'k') => { const r = await fetch(`http://127.0.0.1:${port}${w}`, { method: body ? 'POST' : 'GET', headers: { 'X-Page-Key': key }, body: body && JSON.stringify(body) }); return [r.status, await r.json()]; };
+  const ask = async (w, body, key = 'k') => { const r = await fetch(`http://127.0.0.1:${port}${w}`, { method: body ? 'POST' : 'GET', headers: { 'X-Page-Key': key }, body: body && JSON.stringify({ session: page.sessionList(x.core, '')[0].id, ...body }) }); return [r.status, await r.json()]; };
   try {
     assert.equal((await ask('/habits', null, 'no'))[0], 403); const [ok, r] = await ask('/habits'); assert.equal(ok, 200); assert.equal(r.list[0].id, 'small-chats');
     assert.equal((await ask('/habits/preview', { ids: ['../x'] }))[0], 400); const [, p] = await ask('/habits/preview', { ids: ['small-chats'] });

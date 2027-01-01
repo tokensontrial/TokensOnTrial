@@ -85,10 +85,10 @@ test('limits: a setting is a change, but not a trim that a trial can test', asyn
 });
 test('limits on the page: only with the key, a known value, and the code that was shown', async () => {
   const x = await setup(), server = page.create({ core: x.core, daily: x.daily, key: 'k' }), port = await page.listen(server, 0), at = `http://127.0.0.1:${port}`;
-  const ask = async (w, body, key = 'k') => { const r = await fetch(at + w, { method: body ? 'POST' : 'GET', headers: { 'X-Page-Key': key }, body: body && JSON.stringify(body) }); return [r.status, await r.json()]; };
+  const ask = async (w, body, key = 'k') => { const r = await fetch(at + w, { method: body ? 'POST' : 'GET', headers: { 'X-Page-Key': key }, body: body && JSON.stringify({ session: page.sessionList(x.core, '')[0].id, ...body }) }); return [r.status, await r.json()]; };
   try {
     assert.equal((await ask('/replay', null, 'no'))[0], 403); const [ok, r] = await ask('/replay'); assert.equal(ok, 200); assert.equal(r.limits.length, 3); assert.equal(r.days, 30);
-    const session = '', bad = await ask('/limits/preview', { session, id: 'long', value: 5 }); assert.notEqual(bad[0], 200);
+    const session = page.sessionList(x.core, '')[0].id, bad = await ask('/limits/preview', { session, id: 'long', value: 5 }); assert.notEqual(bad[0], 200);
     const [, p] = await ask('/limits/preview', { session, id: 'long', value: 150000 }); assert.equal(fs.existsSync(local(x)), false); assert.ok(p.files[0].rows.some(l => l && /autoCompactWindow/.test(l[1])));
     assert.notEqual((await ask('/limits/apply', { session, id: 'long', value: 150000, code: 'x' }))[0], 200); assert.equal((await ask('/limits/apply', { session, id: 'long', value: 150000, code: p.code }))[0], 200); assert.equal(json(local(x)).autoCompactWindow, 150000);
   } finally { server.close(); server.closeAllConnections(); }

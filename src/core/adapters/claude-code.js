@@ -3,7 +3,7 @@
 // files it loads at the start of a session, and how a skill is switched off.
 // Another tool gets its own file here with the same exports.
 const fs = require('fs'), path = require('path'), os = require('os'), readline = require('readline'), crypto = require('crypto');
-const md = require('../markdown');
+const md = require('../markdown'), { tidy } = require('../app');
 
 const id = 'claude-code', name = 'Claude Code';
 const defaultDir = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
@@ -219,6 +219,19 @@ function printOf(use, c) {
   return crypto.createHash('sha1').update([use.file, use.part, all].join('\n')).digest('hex').slice(0, 16);
 }
 
+// A session can get a name of its own. The newest one counts.
+const TITLE = /^\{[^{]{0,200}"type":"(?:ai|custom)-title"/;
+function nameFrom(line, log) {
+  let r; try { r = JSON.parse(line); } catch { return; }
+  const own = r.type === 'custom-title', name = tidy(own ? r.customTitle : r.aiTitle); if (name) log.named[own ? 'own' : 'ai'] = name;
+}
+// The name of the Claude project that started a session stands only in the
+// instructions it was given. With other words there, the page shows no name.
+function projectIn(a) {
+  if (!a || a.type !== 'prompt_snapshot' || !Array.isArray(a.systemPrompt)) return null;
+  for (const t of a.systemPrompt) { const m = typeof t === 'string' && /^Project: "(.+)" \(id: `chan_/m.exec(t); if (m) return tidy(m[1]) || null; } return null;
+}
+
 const cache = new Map(), forget = () => cache.clear();
 async function readLog(file) {
   const st = fs.statSync(file), tag = st.mtimeMs + ':' + st.size, hit = cache.get(file);
@@ -227,7 +240,9 @@ async function readLog(file) {
     // Helpers sent out and how they ended, requests sent again, and times it gave up.
     sent: [], ends: {}, retries: [], gaveUp: [], stops: [], agent: null, callId: null,
     // Whether a project in the Claude app started it on this computer, and not the person.
-    byProject: false };
+    byProject: false,
+    // What the session is called: by the person, or by Claude Code. from: the Claude project that started it.
+    named: { own: null, ai: null }, from: null };
   if (log.helper) try { log.callId = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, '.meta.json'), 'utf8')).toolUseId || null; } catch { /* older versions don't write one */ }
   const steps = new Map(), uses = new Set(), did = new Map(), wrote = new Map(), called = new Map(), counted = new Set(), bad = new Set();
   // What the conversation holds so far, by kind. Every step sends all of it again.
@@ -241,12 +256,14 @@ async function readLog(file) {
     const when = /"timestamp":"([^"]+)"/.exec(line); if (when) clock = Math.max(clock, Date.parse(when[1]) || 0);
     // Claude Code's own running total for the session. A copied log can hold another session's.
     if (line.startsWith('{"type":"cost-state"')) { const t = totalOf(line, own, clock); if (t) log.totals.push(t); continue; }
-    if (log.cwd && !line.includes('"usage"') && !line.includes('<command-name>') && !line.includes('"type":"user"') && !line.includes('"compact_boundary"') && !line.includes('"api_error"') && !(line.includes('"attachment"') && (!steps.size || LATER.test(line)))) continue;
+    if (TITLE.test(line)) { nameFrom(line, log); continue; }
+    if (log.cwd && (log.from || !line.includes('"prompt_snapshot"')) && !line.includes('"usage"') && !line.includes('<command-name>') && !line.includes('"type":"user"') && !line.includes('"compact_boundary"') && !line.includes('"api_error"') && !(line.includes('"attachment"') && (!steps.size || LATER.test(line)))) continue;
     let r; try { r = JSON.parse(line); } catch { continue; }
     if (!r || typeof r !== 'object') continue;
     if (!log.cwd && typeof r.cwd === 'string') log.cwd = r.cwd;
     // Claude Code marks these sessions itself. The markup of the message is the backup, as the mark isn't documented.
     if (r.projectsSession === true) log.byProject = true;
+    if (!log.from && r.attachment && !log.helper) log.from = projectIn(r.attachment);
     let later = null;
     // What Claude Code adds before the first reply is written out piece by piece.
     // Connectors that hadn't finished starting. The newest line says who's left.
@@ -373,11 +390,13 @@ function repeats(shared) {
   };
 }
 
-async function readSessions(dir) {
+// more: other folders that hold logs in the same form, which are Cowork's.
+async function readSessions(dir, more = []) {
   const out = [], sent = [], seen = new Set();
-  const files = logFiles(path.join(dir, 'projects')).map(f => ({ f, t: fs.statSync(f).birthtimeMs })).sort((a, b) => a.t - b.t);
-  let unreadable = 0; const logs = [];
-  for (const { f } of files) try { logs.push(await readLog(f)); } catch { unreadable++; }
+  // A log can go, or be locked, between the listing and the reading.
+  let unreadable = 0; const files = [dir, ...more].flatMap(d => logFiles(path.join(d, 'projects')).map(f => ({ f, cowork: d !== dir }))).map(x => { try { return { ...x, t: fs.statSync(x.f).birthtimeMs }; } catch { unreadable++; return null; } }).filter(Boolean).sort((a, b) => a.t - b.t);
+  const logs = [];
+  for (const { f, cowork } of files) try { const l = await readLog(f); logs.push(cowork ? { ...l, cowork } : l); } catch { unreadable++; }
   const shared = sharedIds(logs), begun = begunIn(logs, shared), again = repeats(shared), owner = new Map();
   for (const read of logs) {
     const log = withoutBegun(read, begun);

@@ -62,20 +62,35 @@ function longOf(results) {
   return { count: l.length, cost: l.reduce((n, r) => n + r.cost, 0), cheap: l.reduce((n, r) => n + r.cost * BIG / r.tokens, 0) };
 }
 
+// Several projects as one: all of them, or the folders that have the same name.
+// parts: those projects. wanted: picks the saved days that go with them by name.
+const wide = (core, name, parts, wanted) => ({ key: null, root: null, name, parts, wanted, model: parts.length ? parts[0].model : '', sessions: parts.flatMap(p => p.sessions) });
+// A trim belongs to one project, so its saving is worked out there.
+function trimsOf({ core, daily }, p, count, until) {
+  const list = core.history.list();
+  return p.parts.filter(x => list.some(h => h.project === x.key || h.project === x.root)).flatMap(x => usage(x, count, list, daily.days(x), until, trimUse(core, x)).trims);
+}
+// A file under its project's name, as more than one project can have a file with that name.
+function shortIn(parts) {
+  const roots = parts.filter(p => p.root).map(p => [p.root + (p.root.includes('\\') ? '\\' : '/'), p.name]).sort((a, b) => b[0].length - a[0].length);
+  return f => { const r = roots.find(([root]) => f.startsWith(root)); return r ? `${r[1]}: ${f.slice(r[0].length)}` : f; };
+}
+
 function overview({ core, daily }, p, { from, to } = {}, now = Date.now()) {
-  const today = day(now), days = daily.days(p), known = Object.keys(days).sort();
+  const chats0 = p.parts ? sessionsOf(p.parts) : sessionsOf([p]), today = day(now), days = p.parts ? daily.daysOfAll(core.projects, p.wanted, now) : daily.days(p), known = Object.keys(days).sort();
   to = to && to < today ? to : today; from = from && from <= to ? from : dayBefore(to, 6);
   const count = Math.round((new Date(to + 'T12:00') - new Date(from + 'T12:00')) / 864e5) + 1, inside = t => { const d = day(t); return d >= from && d <= to; };
-  const u = usage(p, count, core.history.list(), days, new Date(to + 'T12:00').getTime(), trimUse(core, p));
-  const files = filesOf(core, p, now);
+  const until = new Date(to + 'T12:00').getTime(), u = p.parts ? { ...usage(p, count, [], days, until), trims: trimsOf({ core, daily }, p, count, until) } : usage(p, count, core.history.list(), days, until, trimUse(core, p));
+  // In more than one project, a session's name alone doesn't say where it was.
+  const many = p.parts && new Set(p.parts.map(x => x.name)).size > 1, nameIn = m => many ? `${m.project.name}: ${m.name}` : m.name;
   const cost = { before: {}, during: {} }, results = [], stops = { resent: { times: 0, tokens: 0, cost: 0, list: [] }, shortened: 0, blank: 0 }, reads = new Map(), shots = new Map(), chats = [], sessions = [], points = [], carry = [];
   const add = (side, k, i, n) => { if (n > 0) { const r = cost[side][k] = cost[side][k] || []; r[i] = (r[i] || 0) + n; } };
   // The tokens of these days in the same parts as a run, with their smaller pieces.
   const whole = { steps: 0, helperCount: 0, total: 0, ...Object.fromEntries(PARTS.map(k => [k, 0])), more: none() };
   let sum = 0; const unknown = [];
-  for (const m of sessionsOf([p]).reverse()) {
-    const logs = [m.session, ...helpersOf(core.projects, m)]; if (!logs.some(s => s.steps.some(x => inside(x.at)))) continue;
-    const i = sessions.length, row = { name: m.name, at: m.session.steps[0].at, cost: 0, tokens: 0, helpers: logs.length - 1 }; sessions.push(row); chats.push({ name: m.name, session: m.session, helpers: logs.slice(1) });
+  for (const m of [...chats0].reverse()) {
+    const files = filesOf(core, m.project, now), logs = [m.session, ...helpersOf(core.projects, m)]; if (!logs.some(s => s.steps.some(x => inside(x.at)))) continue;
+    const i = sessions.length, row = { name: nameIn(m), at: m.session.steps[0].at, cost: 0, tokens: 0, helpers: logs.length - 1 }; sessions.push(row); chats.push({ name: nameIn(m), session: m.session, helpers: logs.slice(1) });
     // In the order it happened, so the work of helpers is in the line where it was done.
     const parts = new Map(logs.map(s => [s, openingOf(s, files)])); whole.helperCount += logs.slice(1).filter(s => s.steps.some(x => inside(x.at))).length;
     for (const { s, x, n } of logs.flatMap(s => s.steps.map((x, n) => ({ s, x, n }))).filter(v => inside(v.x.at)).sort((a, b) => a.x.at - b.x.at)) {
@@ -83,7 +98,7 @@ function overview({ core, daily }, p, { from, to } = {}, now = Date.now()) {
       if (s.helper) whole.helpers += all + x.output; else { const k = partsOf(x, front); whole.steps++; for (const p in k) whole[p] += k[p]; addTo(whole.more, detailOf(s, files)[n]); }
       for (const g of x.got) if (g.pictures) { const k = label(g.tool) || 'Another tool'; shots.set(k, (shots.get(k) || 0) + g.pictures); }
       const again = s.helper ? null : resent(x);
-      if (again) { stops.resent.times++; stops.resent.tokens += again.tokens; stops.resent.cost += again.cost; stops.resent.list.push({ at: x.at, name: m.name, ...reasonOf(x), ...again }); }
+      if (again) { stops.resent.times++; stops.resent.tokens += again.tokens; stops.resent.cost += again.cost; stops.resent.list.push({ at: x.at, name: nameIn(m), ...reasonOf(x), ...again }); }
       if (x.shortened && !s.helper) stops.shortened++;
       if (!s.helper && !x.said && x.stop === 'end_turn' && s.steps[n + 1]) stops.blank++;
       if (c) {
@@ -109,23 +124,23 @@ function overview({ core, daily }, p, { from, to } = {}, now = Date.now()) {
   if (rest.length) names.push({ others: rest.length, cost: rest.reduce((n, s) => n + s.cost, 0), tokens: rest.reduce((n, s) => n + s.tokens, 0) });
   const place = i => seat[i] < 0 ? big.length : seat[i], split = r => { const o = names.map(() => 0); r.forEach((n, i) => { o[place(i)] += n; }); return o; };
   const rows = (side, list) => list.filter(([k]) => cost[side][k]).map(([k, name]) => ({ name, by: split(cost[side][k]) })).sort((a, b) => total(b.by) - total(a.by));
-  const total = a => a.reduce((x, y) => x + y, 0), step = Math.max(1, Math.ceil(points.length / POINTS)), last = latest(sessionsOf([p])), runs = last ? lead(runsOf(last.session, helpersOf(core.projects, last)).reverse()) : [];
+  const total = a => a.reduce((x, y) => x + y, 0), step = Math.max(1, Math.ceil(points.length / POINTS)), last = latest(chats0), runs = last ? lead(runsOf(last.session, helpersOf(core.projects, last)).reverse()) : [];
   const line = points.filter((x, i) => i % step === 0 || x[3] || i === points.length - 1 || points[i + 1][0] !== x[0]).map(([i, ...x]) => [place(i), ...x]);
   for (const r of carry) if (r.tokens >= BIG && r.cost > 0) results.push(r); results.sort((a, b) => b.cost - a.cost);
   // Not rounded to cents, because the page takes shares of these and a small total would become 0.
   const fine = n => +n.toFixed(6), logged = fine(sum + unknown.reduce((a, b) => a + (b || 0), 0)), spent = k => fine(known.filter(d => d >= from && d <= to).reduce((n, d) => n + days[d][k], 0));
   const root = p.root ? p.root + (p.root.includes('\\') ? '\\' : '/') : null;
-  const short = f => root && f.startsWith(root) ? f.slice(root.length) : f, reasons = {};
+  const short = p.parts ? shortIn(p.parts) : f => root && f.startsWith(root) ? f.slice(root.length) : f, reasons = {};
   for (const r of stops.resent.list) { const v = reasons[r.why] = reasons[r.why] || { why: r.why, times: 0, tokens: 0, cost: 0 }; v.times++; v.tokens += r.tokens; v.cost += r.cost; }
-  return { project: p.name, sameName: [...core.projects.filter(x => x !== p), ...daily.gone(core.projects, now).filter(x => Object.keys(x.days).length)].filter(x => x.name === p.name).length, older: known.filter(d => d >= from && d <= to && days.older && days.older[d] && usedOn(days.older[d])).length, from, to, days: count, first: known[0] || null, logsStart: u.logsStart, now: u.now, split: whole, lastRun: runs.length ? runs[0].total : null, sessions: names, steps: points.length, line,
+  return { project: p.name, folders: p.parts && p.parts.length, sameName: p.parts ? 0 : [...core.projects.filter(x => x !== p), ...daily.gone(core.projects, now).filter(x => Object.keys(x.days).length)].filter(x => x.name === p.name).length, older: known.filter(d => d >= from && d <= to && days.older && days.older[d] && usedOn(days.older[d])).length, from, to, days: count, first: known[0] || null, logsStart: u.logsStart, now: u.now, split: whole, lastRun: runs.length ? runs[0].total : null, sessions: names, steps: points.length, line,
     // The days whose logs Claude Code has deleted still count in the totals.
     logged, spent: Math.max(logged, spent('cost')), startupSpent: spent('startupCost'), unknown: unknown.some(Boolean) ? [{ name: 'Counted, but not in the logs', by: split(unknown) }] : [], before: rows('before', BEFORE), during: rows('during', DURING), stops: { ...stops, resent: { ...stops.resent, cost: +stops.resent.cost.toFixed(2), reasons: Object.values(reasons).sort((a, b) => b.cost - a.cost || b.times - a.times), list: stops.resent.list.sort((a, b) => b.at - a.at).slice(0, RELOADS) } },
     results: { cost: results.reduce((n, r) => n + r.cost, 0), count: results.length, list: results.slice(0, RESULTS).map(({ tool, what, at, repeat, file, counted, ...r }) => ({ ...r, name: what ? `${label(tool)}: ${short(what)}` : r.name })) }, small: smallJobs(chats, inside), fails: failures(chats, inside), long: longOf(results),
-    looks: { pictures: [...shots.values()].reduce((a, b) => a + b, 0), tokens: [...shots.values()].reduce((a, b) => a + b, 0) * core.adapter.PICTURE, cost: (cost.during.browser || []).reduce((a, b) => a + (b || 0), 0), tools: [...shots].map(([name, pictures]) => ({ name, pictures })).sort((a, b) => b.pictures - a.pictures) }, back: comeBack(sessionsOf([p]), now),
+    looks: { pictures: [...shots.values()].reduce((a, b) => a + b, 0), tokens: [...shots.values()].reduce((a, b) => a + b, 0) * core.adapter.PICTURE, cost: (cost.during.browser || []).reduce((a, b) => a + (b || 0), 0), tools: [...shots].map(([name, pictures]) => ({ name, pictures })).sort((a, b) => b.pictures - a.pictures) }, back: comeBack(many ? chats0.map(m => ({ ...m, name: nameIn(m) })) : chats0, now),
     repeats: repeatsOf(carry, short),
     files: [...reads.values()].sort((a, b) => b.tokens - a.tokens).slice(0, FILES).map(f => ({ ...f, path: short(f.path) })),
     byDay: known.filter(d => d >= from && d <= to).reverse().map(d => ({ day: d, sessions: days[d].sessions, startup: days[d].startup, reread: days[d].reread, total: days[d].startup + days[d].reread + days[d].newInput + days[d].output + days[d].unknown, cost: +days[d].cost.toFixed(2) })),
     trims: u.trims.filter(t => !t.other) };
 }
 
-module.exports = { overview, resent };
+module.exports = { overview, resent, wide };

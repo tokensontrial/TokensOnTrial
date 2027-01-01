@@ -10,7 +10,7 @@ const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')
 const button = (text, fn, cls = 'quiet') => { const b = make('button', cls, text); b.type = 'button'; b.addEventListener('click', () => press(b, () => fn(b))); return b; };
 const est = () => { const e = make('span', 'est', 'est.'); e.title = 'Estimated: worked out from the logs, not measured directly'; return e; };
 const line = (name, value, note) => make('div', 'line', make('div', '', make('div', '', name), ...(note ? [make('small', '', note)] : [])), make('span', '', value));
-const inProject = x => `session=${encodeURIComponent(sid())}${x || ''}`;
+const inProject = x => `session=${encodeURIComponent(sid())}${x || ''}`, inEdits = x => `session=${encodeURIComponent(eid())}${x || ''}`;
 
 function showTab(t) {
   const opened = t !== tab; tab = t; store.set('tab', t);
@@ -38,13 +38,13 @@ let shownDay = iso(new Date()); setInterval(() => { const d = iso(new Date()); i
 function stale() { fresh = {}; for (const p of players) p.forget(); load(); }
 const load = () => Promise.all([...(tab === 'use' ? [drawStack(), loadPart('time')] : [loadPart(tab)])]);
 async function loadPart(tab) {
-  const id = sid(), span = datesOf(), mark = id + (tab === 'time' ? JSON.stringify(span) + iso(new Date()) : tab === 'log' ? ` ${place} ${picked} ${iso(new Date())}` : ''); if (((!id || onlineNow()) && tab !== 'settings') || fresh[tab] === (mark || 'none')) return;
+  const id = sid(), span = datesOf(), mark = id + (tab === 'time' ? JSON.stringify(span) + iso(new Date()) + place + (picked ? 1 : 0) : tab === 'log' ? ` ${place} ${picked} ${iso(new Date())}` : ''); if (((!id || onlineNow()) && tab !== 'settings') || fresh[tab] === (mark || 'none')) return;
   fresh[tab] = mark || 'none';
   try {
     if (tab === 'trim') await drawHabits();
     if (tab === 'log') { const d = await ask(logFrom()); if (fresh.log === mark) { logged = d; drawLog(); } }
-    if (tab === 'time') { const d = await ask('/time?' + inProject(span ? `&from=${span.from}&to=${span.to}` : '')); if (id === sid() && fresh.time === mark) { time = d; time.mark = mark; drawTime(); } }
-    if (tab === 'tools') { const d = await ask('/tools?' + inProject()); if (id === sid()) { tools = d; drawTools(); } }
+    if (tab === 'time') { const d = await ask('/time?' + inProject((picked ? '' : `&wide=1&project=${encodeURIComponent(place)}`) + (span ? `&from=${span.from}&to=${span.to}` : ''))); if (id === sid() && fresh.time === mark) { time = d; time.mark = mark; drawTime(); } }
+    if (tab === 'tools') { const by = eid(), d = await ask('/tools?' + inEdits()); if (id === sid() && by === eid()) { tools = { ...d, by }; drawTools(); } }
     if (tab === 'settings') { keeping = await ask('/keeping'); drawKeeping(); }
   } catch (e) { fresh[tab] = ''; problem(e.message); }
 }
@@ -144,7 +144,7 @@ function drawSaving(t) {
 }
 function drawTime() {
   const d = time, n = d.now, i = SPANS.indexOf(d.days), cost = d.spent, share = cost ? Math.min(100, 100 * d.startupSpent / cost) : 0, today = iso(new Date());
-  $('timeFor').textContent = d.sameName ? `${d.project}, every session in the folder of the session you picked. ${d.sameName === 1 ? 'Another folder has' : `${d.sameName} other folders have`} the same name and ${d.sameName === 1 ? 'isn’t' : 'aren’t'} in here` : `${d.project}, all its sessions on this computer`; $('from').value = d.from; $('to').value = d.to; $('from').max = $('to').max = today; $('from').min = d.first || '';
+  $('timeFor').textContent = d.sameName ? `${d.project}, every session in the folder of the session you picked. ${d.sameName === 1 ? 'Another folder has' : `${d.sameName} other folders have`} the same name and ${d.sameName === 1 ? 'isn’t' : 'aren’t'} in here` : !d.folders ? `${d.project}, all its sessions on this computer` : !place ? 'Every project on this computer together' : `${d.project}, all its sessions on this computer${d.folders > 1 ? `, in ${d.folders} folders with that name` : ''}`; $('from').value = d.from; $('to').value = d.to; $('from').max = $('to').max = today; $('from').min = d.first || '';
   if (d.to === today && i >= 0) $('span').value = i; spanText();
   $('covers').textContent = `${many(d.days, 'day')}, ${many(n.sessions, 'session')}`;
   drawSpan(d); const none = !n.tokens; $('running').hidden = !d.line.length;
@@ -249,7 +249,7 @@ function trialCost({ per, costNote }) {
   return [line('Cost of the runs with the new text', per.new === per.old ? 'the same' : `${pct(Math.abs(per.new - per.old), per.old)} ${per.new < per.old ? 'less' : 'more'}`, 'Runs vary a lot, so a gap isn’t proof of a saving or of a loss.')];
 }
 function drawTools() {
-  const t = tools; $('toolsFor').textContent = t.missing ? `The folder of ${t.project} isn’t on this computer any more.` : `For ${t.project}`;
+  const t = tools; $('toolsFor').textContent = t.noFolder ? `${t.project} has no project folder, so there’s nothing to show here.` : t.missing ? `The folder of ${t.project} isn’t on this computer any more.` : `For ${t.project}${place || picked ? '' : '. Pick another project at the top to see its tools'}`;
   for (const s of document.querySelectorAll('#p-tools section')) s.hidden = !!t.missing; if (t.missing) return;
   $('connectors').replaceChildren(t.connectors.length ? folded(t.connectors, 6, c => line(c.name, `about ${num(c.tokens)} tokens`, `${c.calls ? `Used ${c.calls === 1 ? 'once' : `${num(c.calls)} times`}, last on ${dayName(c.lastUsed)}` : 'Never used'}${c.loaded ? `. Loaded in ${many(c.loaded, 'session')}` : ''}${c.starting ? `, and was still starting when ${many(c.starting, 'short session')} ended` : ''}.${c.off ? ' Switched off, so new sessions won’t load it.' : c.calls ? '' : !c.now ? ' It didn’t load in the newest session.' : c.here ? (!c.enough ? ' It’s suggested as a trim after 5 sessions.' : ' You can switch it off in the Trim tab.') : c.app ? ' Looks like part of the Claude app itself.' : c.viaApp ? ' It comes through the Claude app, so it can only be disconnected there, for every project.' : ' To switch it off, type /mcp in Claude Code in a terminal and pick it.'}${c.late ? ' It joins after the first reply, so it isn’t part of the startup size.' : ''}${c.about ? ` Its own words: “${c.about}”` : ''}`)) : make('p', 'soft', 'No connectors load in this project.'));
   const r = t.repeats;
@@ -265,9 +265,9 @@ function drawTools() {
 const PLACE = { current: 'Current', backlog: 'Backlog', finished: 'Finished' };
 const chooser = (value, label, fn) => { const s = make('select'); s.setAttribute('aria-label', label); for (const k in PLACE) { const o = make('option', '', PLACE[k]); o.value = k; s.append(o); } s.value = value; s.addEventListener('change', () => fn(s)); return s; };
 function drawTickets() {
-  const t = tools.tickets, box = $('tickets');
+  const t = tools.tickets, by = tools.by, box = $('tickets');
   if (t.sorted) {
-    const f = t.sorted.files, move = x => make('div', 'line pickable', make('span', '', x.title), chooser(x.place, `Where ${x.id} goes`, s => press(s, async () => { try { await ask('/tickets/move', { session: sid(), ticket: x.id, to: s.value }); toast(`Moved to ${PLACE[s.value].toLowerCase()}. You can undo it in the Trim tab.`); } finally { stale(); suggestions().catch(() => {}); } })));
+    const f = t.sorted.files, move = x => make('div', 'line pickable', make('span', '', x.title), chooser(x.place, `Where ${x.id} goes`, s => press(s, async () => { try { await ask('/tickets/move', { session: by, ticket: x.id, to: s.value }); toast(`Moved to ${PLACE[s.value].toLowerCase()}. You can undo it in the Trim tab.`); } finally { stale(); suggestions().catch(() => {}); } })));
     box.replaceChildren(make('p', 'soft', `Claude reads only the current file, about ${num(f.current.tokens)} tokens. The rest is opened when it’s needed.`), ...(t.sorted.problems.length ? [make('p', '', `Something is off: ${t.sorted.problems.join('; ')}.`)] : []),
       ...Object.keys(PLACE).map(k => { const list = t.sorted.list.filter(x => x.place === k), e = make('details', '', make('summary', 'line', make('span', '', PLACE[k]), make('span', '', `${many(f[k].tickets, 'ticket')}, about ${num(f[k].tokens)} tokens`)), folded(list, 30, move)); e.open = k === 'current'; return e; }));
     return;
@@ -275,7 +275,7 @@ function drawTickets() {
   if (!t.files.length) { sorting = null; return box.replaceChildren(make('p', 'soft', 'No long ticket file was found in this project. Tickets in an online tracker or a sheet stay where they are.')); }
   if (sorting && !t.files.some(f => f.id === sorting.id)) sorting = null;
   box.replaceChildren(make('p', 'soft', 'Split a long ticket file into current, backlog and finished, so Claude reads only what you’re working on.'),
-    ...t.files.map(f => make('div', 'line', make('div', '', make('div', '', f.file), make('small', '', `${many(f.tickets, 'ticket')}, about ${num(f.tokens)} tokens if read in full`)), sorting && sorting.id === f.id ? make('span', '', '') : button('Sort it', async () => { sorting = { ...await ask('/tickets?' + inProject('&file=' + f.id)), states: {} }; drawTickets(); }))), ...(sorting ? sorter() : []));
+    ...t.files.map(f => make('div', 'line', make('div', '', make('div', '', f.file), make('small', '', `${many(f.tickets, 'ticket')}, about ${num(f.tokens)} tokens if read in full`)), sorting && sorting.id === f.id ? make('span', '', '') : button('Sort it', async () => { const { project } = tools; sorting = { ...await ask(`/tickets?session=${encodeURIComponent(by)}&file=${f.id}`), states: {}, by, project }; drawTickets(); }))), ...(sorting ? sorter() : []));
 }
 function sorter() {
   const s = sorting, at = x => s.states[x.id] || x.state, count = k => s.list.filter(x => at(x) === k).length, sum = make('p', '', ''), say = () => { sum.textContent = `${count('current')} current, ${count('backlog')} backlog, ${count('finished')} finished`; }; say();
@@ -283,9 +283,9 @@ function sorter() {
   return [make('div', 'sorter', make('h3', '', `Where each ticket in ${s.file} goes`), make('p', 'soft', `These are guesses from each ticket’s status and tick boxes, so check them.${unclear ? ` ${many(unclear, 'ticket')} had no clear status and would go to the backlog.` : ''}`), sum,
     folded(s.list, 12, x => make('div', 'line pickable', make('div', '', make('div', '', x.title), make('small', '', x.why)), chooser(at(x), `Where ${x.id} goes`, e => { s.states[x.id] = e.value; say(); }))),
     make('div', 'row', button('Review the split', async () => {
-      const session = sid(), body = { session, file: s.id, states: { ...s.states } }, p = await ask('/tickets/preview', body);
+      const body = { session: s.by, file: s.id, states: { ...s.states } }, p = await ask('/tickets/preview', body);
       review = { done: async () => { await ask('/tickets/apply', { ...body, code: p.code }); sorting = null; return 'Done. The tickets are sorted. You can undo it in the Trim tab.'; } };
-      showEdit('Check the split', `Every ticket is copied word for word. Claude would read about ${num(p.size.current)} tokens of current tickets instead of ${num(p.was)}.${p.readers.length ? ` The old file stays too, because ${p.readers.slice(0, 3).join(', ')} reads it.` : ''}`, p.files, 'Split the file');
+      showEdit('Check the split', `${inFolder(s)}Every ticket is copied word for word. Claude would read about ${num(p.size.current)} tokens of current tickets instead of ${num(p.was)}.${p.readers.length ? ` The old file stays too, because ${p.readers.slice(0, 3).join(', ')} reads it.` : ''}`, p.files, 'Split the file');
     }, ''), button('Cancel', () => { sorting = null; drawTickets(); })))];
 }
 
@@ -313,11 +313,11 @@ const LIMIT = {
   helpers: ['Run fewer helper agents at once', 'Above this number Claude can’t start another helper until one finishes, so work takes longer. Nobody has measured what this saves, so there’s no figure.', v => `At most ${num(v)}`],
 };
 async function drawReplay() {
-  const id = sid(); if (!id || !$('replay').open) return; let r; try { r = await ask('/replay?' + inProject()); } catch (e) { return problem(e.message); }
-  if (id !== sid()) return;
+  const id = eid(); if (!id || !$('replay').open) return; let r; try { r = await ask('/replay?' + inEdits()); } catch (e) { return problem(e.message); }
+  if (id !== eid() || r.none) return;
   const change = (l, value, name) => async () => {
-    const body = { session: sid(), id: l.id, value }, p = await ask('/limits/preview', body); review = { done: async () => { await ask('/limits/apply', { ...body, code: p.code }); drawReplay(); return 'Done. New sessions in this project use it. You can undo this under “Changes you made”.'; } };
-    showEdit(name, 'This changes one of Claude Code’s own settings, for this project only and just for you.', p.files, 'Use this setting');
+    const body = { session: id, id: l.id, value }, p = await ask('/limits/preview', body); review = { done: async () => { await ask('/limits/apply', { ...body, code: p.code }); drawReplay(); return 'Done. New sessions in this project use it. You can undo this under “Changes you made”.'; } };
+    showEdit(name, inFolder(r) + 'This changes one of Claude Code’s own settings, for this project only and just for you.', p.files, 'Use this setting');
   };
   const say = o => o.saves === undefined ? '' : !o.times ? 'No difference in these days.' : o.saves > 0.005 ? `At most ${pct(o.saves, r.cost)} less, with ${many(o.times, 'more summary').replace(/summarys$/, 'summaries')}.` : `No saving. The ${o.times === 1 ? 'summary' : 'summaries'} would have cost as much or more.`;
   $('replayList').replaceChildren(make('p', '', `Worked out from ${many(r.sessions, 'session')} here in the last ${r.days} days. Each figure is a share of what they cost.`), ...r.limits.map(l => {
@@ -332,11 +332,11 @@ $('replay').addEventListener('toggle', drawReplay);
 
 // Habits, and a rule for the ones a rule can help
 async function drawHabits() {
-  const id = sid(); if (!id || tab !== 'trim') return; let r; try { r = await ask('/habits?' + inProject()); } catch (e) { return problem(e.message); }
-  if (id !== sid()) return;
+  const id = eid(); if (!id || tab !== 'trim') return; let r; try { r = await ask('/habits?' + inEdits()); } catch (e) { return problem(e.message); }
+  if (id !== eid()) return;
   const add = h => async () => {
-    const body = { session: sid(), ids: [h.id] }, p = await ask('/habits/preview', body); review = { done: async () => { await ask('/habits/apply', { ...body, code: p.code }); drawHabits(); return 'Rule added. New sessions in this project read it. You can undo this under “Changes you made”.'; } };
-    showEdit('Add this rule?', `Claude reads this file in every session here, and so does anyone else who works on the project. The rule adds about ${num(p.adds)} tokens to each session.`, p.files, 'Add the rule');
+    const body = { session: id, ids: [h.id] }, p = await ask('/habits/preview', body); review = { done: async () => { await ask('/habits/apply', { ...body, code: p.code }); drawHabits(); return 'Rule added. New sessions in this project read it. You can undo this under “Changes you made”.'; } };
+    showEdit('Add this rule?', `${inFolder(r)}Claude reads this file in every session here, and so does anyone else who works on the project. The rule adds about ${num(p.adds)} tokens to each session.`, p.files, 'Add the rule');
   };
   $('habits').hidden = false;
   $('habitList').replaceChildren(...(r.list.length ? r.list.map(h => make('div', 'habit', make('div', 'line', make('b', '', h.title), make('span', 'n', `${pct(h.cost, r.spent)} of your cost`)), make('p', '', `${h.found}${h.saves !== null ? ` At most ${pct(h.saves, r.spent)} of your cost could have been saved.` : ''}`), make('p', 'soft', h.tip),
