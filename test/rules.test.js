@@ -1,6 +1,6 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
-const { compare } = require('../src/core/rules');
+const { compare, summary } = require('../src/core/rules');
 const { main } = require('../src/core/cli'), { Core } = require('../src/core/index'), { Daily } = require('../src/core/daily'), { Suggest } = require('../src/core/suggest'), { build } = require('./fixture');
 
 // Marks of one trim to one file, as "kept", "changed" and "missing" lists.
@@ -96,6 +96,73 @@ test('other sentences that go are listed apart, so an instruction in plain words
 test('a ban whose new wording bans nothing is marked weaker', () => {
   const [a, b] = [check('Never send the weekly report to customers.\n', 'Send the weekly report to customers.\n'), check('Never send the weekly report to customers.\n', 'Don’t send the weekly report to customers.\n')];
   assert.equal(a.changed[0].weaker, true); assert.equal(b.changed[0].weaker, undefined);
+});
+
+test('a rule in several files that change is counted once, however it ends', () => {
+  const two = '# X\n\n- Never push to main.\n- Always run the tests.\n', files = (a, b, c) => [['a', a], ['b', b], ['c', c]].map(([n, after]) => ({ path: `/p/${n}.md`, before: two, after }));
+  const n = r => [r.kept, r.changed, r.missing].map(x => x.length), s = (...a) => summary(compare(files(...a)), p => p);
+  assert.deepEqual(n(compare(files(two + 'More.\n', two + 'More.\n', two + 'More.\n'))), [2, 0, 0]);
+  assert.deepEqual(n(compare(files('# X\n', '# X\n', '# X\n'))), [0, 0, 2]);
+  assert.deepEqual(n(compare(files('# X\n\n- Never push to main.\n', '# X\n', '# X\n\n- Run the tests, always.\n'))), [1, 1, 0]);
+  const r = s(two + 'More.\n', '# X\n', '# X\n'); assert.equal(r.kept, 2); assert.deepEqual(r.keptIn.map(x => [x.rule, x.nowIn]), [['Never push to main.', '/p/a.md'], ['Always run the tests.', '/p/a.md']], 'the cut copies are still shown');
+  const o = compare([{ path: '/p/a.md', before: 'Use tabs in code.\n', after: '' }, { path: '/p/b.md', before: 'Use tabs in code.\n', after: '' }]); assert.equal(o.alsoGone.length, 1);
+});
+
+test('the same item under two different “Never” lines is two rules', () => {
+  const r = check('Never on a Friday:\n\n- deploy the shop\n\nNever without a review:\n\n- deploy the shop\n- change prices\n', 'Never on a Friday:\n\n- deploy the shop\n\nNever without a review:\n\n- change prices\n');
+  assert.deepEqual(r.missing.map(x => [x.under, x.was]), [['Never without a review:', 'deploy the shop']]); assert.equal(r.kept.length, 2);
+  const w = check('Never on a Friday:\n\n- deploy the shop\n', 'Never:\n\n- deploy the shop\n'); assert.deepEqual([w.kept.length, w.changed.length + w.missing.length], [1, 1], 'the “Never” line that changed is shown');
+});
+
+test('a “Never” line or heading over a list isn’t counted as one more rule', () => {
+  assert.equal(check('Never:\n\n- commit to main\n- delete a backup\n\nBye.\n', 'Never:\n\n- commit to main\n- delete a backup\n').kept.length, 2);
+  assert.equal(check('## Never\n\n- commit to main\n\nBye.\n', '**Never:**\n\n- commit to main\n').kept.length, 1, 'a heading and a line that say the same');
+  assert.equal(check('## Never push to main\n\nBye.\n', '## Never push to main\n').kept.length, 1, 'a heading that is a rule itself');
+  assert.equal(check('## Never push to main\n\n- It breaks the shop\n', '- It breaks the shop\n').missing.filter(x => x.was === 'Never push to main').length, 1);
+  const r = check('Never:\n\n- commit to main\n', '- commit to main\n'); assert.equal(r.kept.length, 0); assert.equal(r.changed[0].weaker, true);
+});
+
+test('a “Never” line that changed or went is always shown, and its items aren’t called gone', () => {
+  const n = r => [r.kept, r.changed, r.missing].map(x => x.length);
+  const nest = check('Required before every release:\n\n- Always check these pages:\n  - the checkout page\n  - the home page\n', '- Always check these pages:\n  - the checkout page\n  - the home page\n'); assert.ok(nest.missing.some(x => /before every release/.test(x.was)));
+  assert.equal(check('Never without a review:\n\n- Do not change these:\n  - the price list\n', 'Never on a Friday:\n\n- Do not change these:\n  - the price list\n').kept.length, 1);
+  assert.ok(check('Never without a review:\n\n- Do not change these:\n  - the price list\n', 'Never on a Friday:\n\n- Do not change these:\n  - the price list\n').missing.some(x => /without a review/.test(x.was)));
+  assert.equal(n(check('Never edit data_dir files:\n\n- by hand\n', 'Never edit datadir files:\n\n- by hand\n'))[1], 1);
+  assert.deepEqual(n(check('Never do any of these:\n\n- deploy\n- rebase\n', 'Never:\n\n- deploy\n- rebase\n')), [2, 0, 1], 'only the line is reported');
+  const s = check('Main is live. Never do these:\n\n- push to main\n- rebase\n', 'Never do these:\n\n- push to main\n- rebase\n'); assert.deepEqual([n(s), s.alsoGone.map(x => x.was)], [[2, 0, 0], ['Main is live.']]);
+  assert.deepEqual(check('Never:\n\n- deploy\n- rebase\n\nBye.\n', 'Bye.\n').missing.map(x => [x.under, x.was]), [['Never:', 'deploy'], ['Never:', 'rebase']], 'a list of two that goes is two rules');
+  assert.equal(check('Never commit secrets:\n\n- \n', '\n').missing.length, 1);
+  assert.equal(check('- Always run npm test first:\n- Never use tabs\n', '\n').missing.length, 2, 'two items beside each other are two rules');
+  const moved = check('Never without a review:\n\n- deploy\n- rebase\n', 'Never without a review:\n\n- rebase\n\nNever on a Friday:\n\n- deploy\n'); assert.equal(moved.kept.length, 1, 'an item moved under another line isn’t kept');
+});
+
+test('items that moved with a reworded line stand in for nothing else', () => {
+  const a = check('Delete a backup weekly.\n\nNever do these:\n\n- delete a backup\n', 'Never:\n\n- delete a backup\n'); assert.deepEqual(a.alsoGone.map(x => x.was), ['Delete a backup weekly.']);
+  const b = check('Always delete a backup weekly.\n\nNever do these:\n\n- delete a backup\n', 'Never:\n\n- delete a backup\n'); assert.ok(b.missing.some(x => x.was === 'Always delete a backup weekly.')); assert.equal(b.changed.length, 0);
+  const nest = check('Required before every release:\n\n- Always check these pages:\n  - the checkout page\n  - the home page\n', '\n'); assert.ok(nest.missing.some(x => /before every release/.test(x.was)));
+  const c = check('Never on a Friday:\n\n- deploy the shop\n\nNever without a review:\n\n- deploy the shop\n', 'Never on any Friday:\n\n- deploy the shop\n');
+  assert.equal(c.kept.length, 1); assert.ok(c.missing.some(x => x.under === 'Never without a review:'), 'one new list can’t stand in for two');
+});
+
+test('lists that differ only in looks, or are merged or split, keep their items', () => {
+  const pair = [{ path: '/p/a.md', before: '*Never do these:*\n\n- deploy the shop\n', after: 'Never:\n\n- deploy the shop\n' }, { path: '/p/b.md', before: 'NEVER do these:\n\n- deploy the shop\n', after: '' }];
+  for (const c of [pair, [...pair].reverse()]) assert.equal(compare(c).kept.length, 1);
+  const two = 'Never on a Friday:\n\n- deploy the shop\n- push to main\n\nNever without a review:\n\n- rebase\n- edit price lists\n', one = 'Never do these:\n\n- deploy the shop\n- push to main\n- rebase\n- edit price lists\n';
+  const a = check(two, one), b = check(one, two); assert.equal(a.kept.length, 4); assert.equal(a.changed.length + a.missing.length, 2, 'both old lines are shown'); assert.equal(b.kept.length, 4); assert.equal(b.changed.length + b.missing.length, 1);
+  const c = check('Never do these:\n\n- deploy\n', 'Never do these:\n\nNever:\n\n- deploy\n'); assert.equal(c.kept.length, 0, 'the old line is still there, so the item left its list');
+});
+
+test('an item that moves under a line that was already there is shown as reworded, and hides nothing', () => {
+  const r = check('Delete a backup weekly.\n\nNever on a Friday:\n\n- delete a backup\n\nNever without a review:\n\n- rebase\n', 'Never without a review:\n\n- rebase\n- delete a backup\n');
+  assert.deepEqual(r.alsoGone.map(x => x.was), ['Delete a backup weekly.']); assert.ok(r.missing.some(x => x.was === 'Never on a Friday:')); assert.equal(r.kept.length, 2);
+  const copy = 'Never on a Friday:\n\n- delete a backup\n'; assert.equal(check('Delete a backup weekly.\n\n' + copy, copy + '\nNever without a review:\n\n- delete a backup\n').alsoGone.length, 1);
+  const o = check('Never:\n\n- rebase\n- squash\n', 'Never do these:\n\n- rebase\n- squash\n', [{ path: '/p/o.md', text: 'Never:\n\n- delete backups\n' }]); assert.deepEqual([o.kept.length, o.changed.map(x => [x.under, x.nowUnder]), o.missing.length], [0, [['Never:', 'Never do these:'], ['Never:', 'Never do these:']], 0], 'the old line still stands elsewhere, so the items show the change');
+});
+
+test('lines and examples in several files are listed whatever the order', () => {
+  const two = (a, b) => compare([{ path: '/p/a.md', before: a, after: '' }, { path: '/p/b.md', before: b, after: '' }]);
+  for (const r of [two('## Use tabs in code\n', 'Use tabs in code.\n'), two('Use tabs in code.\n', '## Use tabs in code\n')]) assert.deepEqual(r.alsoGone.map(x => x.was), ['Use tabs in code.']);
+  const r = compare([{ path: '/p/a.md', before: '```\n- Never skip the tests.\n```\n', after: '' }, { path: '/p/b.md', before: '- Never skip the tests.\n\nBye.\n', after: '- Never skip the tests.\n' }]); assert.deepEqual([r.kept.map(x => x.in), r.missing.length], [['/p/b.md'], 0]);
 });
 
 const RULES = '\n## Shipping\n\nNever deploy on a Friday afternoon. Always tell Priya before a release goes out.\n';
