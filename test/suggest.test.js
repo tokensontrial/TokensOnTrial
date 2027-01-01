@@ -16,21 +16,20 @@ async function setup(reply) {
 }
 const win = process.platform === 'win32';
 
-test('picks are shown first, made together with one code, and undone byte for byte', async () => {
+// Its stand-in for Claude doesn't run on Windows, and without that no instruction file changes.
+test('picks are shown first, made together with one code, and undone byte for byte', { skip: process.platform === 'win32' }, async () => {
   const x = await setup({ suggestions: [{ file: 1, old: LONG, new: 'Run all tests before a deploy.', why: 'Drops the story' }] });
   if (!win) await x.withFake(() => x.s.askClaude(x.p));
   fs.writeFileSync(path.join(x.root, '.mcp.json'), '{"mcpServers":{"docs":{"command":"x"}}}');
   const before = x.read(x.md), list = x.s.list(x.p), ids = list.items.filter(t => t.group === 'suggested' && t.scope === 'project').map(t => t.id);
   assert.ok(list.items.some(t => t.kind === 'repeat')); assert.ok(list.items.some(t => t.kind === 'skill')); if (!win) assert.ok(list.items.some(t => t.kind === 'wording'));
   const shown = x.s.preview(x.p, ids); assert.equal(x.read(x.md), before);
-  const cut = win || shown.files.find(f => f.file === 'CLAUDE.md').rows.filter(Boolean); if (!win) assert.ok(cut.some(r => r[0] === '-' && r[1] === LONG) && cut.some(r => r[0] === '+' && r[1] === 'Run all tests before a deploy.'));
-  // Without the wording from Claude, which isn't asked on Windows here, another file is the one that changes.
-  const md = path.join(x.root, shown.files.find(f => /\.md$/.test(f.file)).file), was = x.read(md);
-  assert.throws(() => x.s.apply(x.p, ids, 'wrong'), /Review the changes again/); assert.equal(x.read(md), was);
-  fs.appendFileSync(md, 'edited meanwhile\n'); assert.throws(() => x.s.apply(x.p, ids, shown.code)); fs.writeFileSync(md, was);
-  const id = x.s.apply(x.p, ids, x.s.preview(x.p, ids).code); assert.notEqual(x.read(md), was);
+  const cut = shown.files.find(f => f.file === 'CLAUDE.md').rows.filter(Boolean); if (!win) assert.ok(cut.some(r => r[0] === '-' && r[1] === LONG) && cut.some(r => r[0] === '+' && r[1] === 'Run all tests before a deploy.'));
+  assert.throws(() => x.s.apply(x.p, ids, 'wrong'), /Review the changes again/); assert.equal(x.read(x.md), before);
+  fs.appendFileSync(x.md, 'edited meanwhile\n'); assert.throws(() => x.s.apply(x.p, ids, shown.code)); fs.writeFileSync(x.md, before);
+  const id = x.s.apply(x.p, ids, x.s.preview(x.p, ids).code); assert.notEqual(x.read(x.md), before);
   assert.equal(x.s.list(x.p).items.filter(t => ids.includes(t.id)).length, 0); assert.equal(x.s.history()[0].id, id);
-  assert.deepEqual(x.s.undo(id).leftAlone, []); assert.equal(x.read(md), was);
+  assert.deepEqual(x.s.undo(id).leftAlone, []); assert.equal(x.read(x.md), before);
 });
 
 test('the safest suggestions come first, and the largest first within each kind', async () => {
