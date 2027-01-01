@@ -32,6 +32,8 @@ Type `/plugin marketplace update tokensontrial` in Claude Code.
 
 To have new versions arrive by themselves, type `/plugin`, open **Marketplaces**, pick **tokensontrial** and choose **Turn on auto-update**. Then close Claude Code and open it again. It's off unless you turn it on.
 
+A copy you added in the Claude app is separate. It updates from the app, not with these commands.
+
 ## Start here
 
 Type `/tokens-on-trial:stats-page`. A page opens on your computer with your runs stacked up, the newest on top. The last one is open and goes step by step: what each step did, what came back, and the tokens it added. Beside it is your use over time, from the last 5 minutes to a year. Other tabs show a log of every run, and what you could trim.
