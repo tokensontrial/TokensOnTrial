@@ -23,12 +23,17 @@ const open = new Set();
 // redrawn, so it can be dragged while the numbers change.
 const BACK = [['5 minutes', '5 min'], ['10 minutes', '10 min'], ['20 minutes', '20 min'], ['30 minutes', '30 min'], ['hour', '1 hr'], ['2 hours', '2 hr'], ['6 hours', '6 hr'], ['day', '1 day']];
 let checked = 0;
+// Online chats send a count for each run and not for each step, so a run counts when it ended.
+function onlineIn(minutes) {
+  if (place || picked || !data.mailbox) return ''; const l = onlineRuns().filter(r => r.end > Date.now() - minutes * 6e4);
+  return l.length ? ` Online chats used ${num(l.reduce((n, r) => n + r.total, 0))} more, in ${many(l.length, 'run')} that ended or went on in that time.` : '';
+}
 function drawRecent() {
   const d = data && !onlineNow() && data.recent; $('recent').hidden = !d; if (!d) return;
   const i = Number($('recentSpan').value), r = d.windows[i], where = picked ? 'in this session' : place ? `in ${data.session.project}` : 'by Claude Code on this computer', off = data.recentHidden;
   $('recentSpan').setAttribute('aria-valuetext', `Last ${BACK[i][0]}`);
   $('recentHead').textContent = `${num(r.total)} tokens in the last ${BACK[i][0]}`;
-  $('recentNote').textContent = (r.total ? `Used ${where}${picked ? '' : `, in ${many(r.sessions, 'session')}`}.` : `Nothing was used ${where} in that time.`) + (off ? ` ${many(off, 'session')} with the breakdown off ${off === 1 ? 'isn’t' : 'aren’t'} counted.` : '');
+  $('recentNote').textContent = (r.total ? `Used ${where}${picked ? '' : `, in ${many(r.sessions, 'session')}`}.` : `Nothing was used ${where} in that time.`) + onlineIn([5, 10, 20, 30, 60, 120, 360, 1440][i]) + (off ? ` ${many(off, 'session')} with the breakdown off ${off === 1 ? 'isn’t' : 'aren’t'} counted.` : '');
   $('recentBar').replaceChildren(...(r.total ? bars(r) : [])); $('recentParts').replaceChildren(...(r.total ? [parts(r)] : []));
   drawFresh();
 }
@@ -47,8 +52,8 @@ function draw(d) {
   const s = d.session, runs = s && s.runs, r = runs && runs[0], last = $('last');
   drawPicks(d); drawRecent(); $('count').hidden = !s;
   const online = onlineNow(); if (online) return drawChosen(online, d);
-  if (!s && rowsNow().length) last.replaceChildren(make('h1', '', 'Your first run is on its way'), make('p', 'soft', 'Claude is working on it. The numbers show up here when its first step finishes.'));
-  else if (!s) last.replaceChildren(make('h1', '', 'No runs yet'), make('p', 'soft', 'Send Claude Code a message on this computer. The breakdown shows up here when it finishes.'));
+  if (!s && rowsNow().some(r => !r.online)) last.replaceChildren(make('h1', '', 'Your first run is on its way'), make('p', 'soft', 'Claude is working on it. The numbers show up here when its first step finishes.'));
+  else if (!s) last.replaceChildren(make('h1', '', rowsNow().length ? 'No Claude Code runs yet' : 'No runs yet'), make('p', 'soft', 'Send Claude Code a message on this computer. The breakdown shows up here when it finishes.'));
   else if (!runs) last.replaceChildren(make('h1', '', 'The breakdown is off'), make('p', 'soft', d.every ? 'It’s off for this session. Turn it on in Settings, or pick another session above.' : 'It’s off for every session. Turn it on in Settings.'), button('Turn it on in Settings', () => { showTab('settings'); $(d.every ? 'here' : 'every').focus(); }));
   else if (!r) last.replaceChildren(make('h1', '', 'No runs in this session yet'));
   else last.replaceChildren(...headline(r, r.working ? `${num(r.total)} tokens so far` : `${picked ? 'The last run in this session' : place ? `The last run in ${s.project}` : s.byProject ? 'The last run' : 'Your last run'} used ${num(r.total)} tokens`, `${titleOf(r)}, ${s.byProject ? 'started by a Claude project, ' : ''}${r.working ? 'still working' : when(r.end)}`).flatMap((e, i) => i === 1 ? [e, make('p', 'soft began', `This session started on ${fullTime(s.began)}. Only Claude Code on this computer is counted.${since(d)}`)] : [e]), ...trouble(r.failed), ...(s.unknown ? [make('p', 'soft cost', `Claude Code counted ${num(s.unknown)} more tokens in this session, but its logs don’t show what they were for. They aren’t part of the numbers above.`)] : []), ...sums(s, place || picked ? null : d.online));
@@ -59,7 +64,7 @@ function draw(d) {
   }
   drawOnline(place || picked ? [] : d.online || []);
   drawRuns((runs || []).slice(1), limit, titleOf, x => s.id + x.at, open);
-  $('comeBack').checked = d.comeBack; $('openDone').checked = d.openDone; drawShare(d.share); drawShortcut(d.shortcut); drawZone(d.zone); drawApp(d.app);
+  $('comeBack').checked = d.comeBack; $('openDone').checked = d.openDone; drawShare(d.share); drawShortcut(d.shortcut); drawZone(d.zone); drawApp(d.app); drawMailbox(d.mailbox);
   $('how').hidden = false; showTab(tab);
 }
 
@@ -80,13 +85,15 @@ let tasksOpen = false;
 // Shown from when a chat or call says it's going on until its numbers are handed over.
 const COMING = { chat: 'Chat detected', call: 'Call detected', task: 'Task detected' };
 const coming = w => { const e = make('p', 'pod live coming', make('i', 'pod-sign'), make('span', '', `${COMING[w.kind]}, loading. It started ${when(w.at)}, and its numbers aren’t in yet.`)); e.setAttribute('role', 'status'); return e; };
+// How new the totals are: looked up by Claude, or sent by the chats themselves.
+const asOf = p => [p.at ? `looked up ${when(p.at)}` : '', p.runCount ? `newest run ${when(p.newest)}` : ''].filter(Boolean).join(', ');
 function drawOnline(all) {
   const row = (name, n, note) => make('div', 'line', make('div', '', make('div', '', name), ...(note ? [make('small', '', note)] : [])), make('span', '', num(n)));
   $('online').hidden = !all.length;
   $('online').replaceChildren(...all.flatMap(p => {
     const each = make('details', '', make('summary', '', 'Each task'), make('div', 'inner', ...p.list.map(t => row(t.name, t.tokens)))); each.open = tasksOpen; each.addEventListener('toggle', () => { tasksOpen = each.open; });
-    if (!p.at) return [make('h2', '', `Online: ${p.name}`), coming(p.working)];
-    return [make('h2', '', `Online: ${p.name}`), ...(p.working ? [coming(p.working)] : []), make('p', 'soft', `Tokens this project’s chats used in the Claude app, looked up ${when(p.at)}. These aren’t live: they change only when Claude looks them up again, and they aren’t in the total above.`),
+    if (!p.at && !p.runCount) return [make('h2', '', `Online: ${p.name}`), coming(p.working)];
+    return [make('h2', '', `Online: ${p.name}`), ...(p.working ? [coming(p.working)] : []), make('p', 'soft', `Tokens this project’s chats used in the Claude app, ${asOf(p)}. They aren’t in the total above.`),
       make('div', 'sum', row('Project chat', p.chat), row('Tasks', p.tasks, many(p.list.length, 'task')), row('Online total', p.total)), ...(p.list.length ? [each] : [])];
   }));
 }
@@ -108,9 +115,9 @@ function drawChosen(p, d) {
   const row = (name, n, note) => make('div', 'line', make('div', '', make('div', '', name), ...(note ? [make('small', '', note)] : [])), make('span', '', num(n)));
   const t = p.list.find(x => x.id === picked), n = !picked ? p.total : t ? t.tokens : p.chat, each = make('details', '', make('summary', '', 'Each task'), make('div', 'inner', ...p.list.map(x => row(x.name, x.tokens))));
   each.open = tasksOpen; each.addEventListener('toggle', () => { tasksOpen = each.open; });
-  if (!p.at) $('last').replaceChildren(make('h1', '', `Online: ${p.name}`), coming(p.working));
-  else $('last').replaceChildren(...(p.working ? [coming(p.working)] : []), make('h1', '', `${!picked ? 'This online project' : t ? 'This task' : 'The project chat'} used ${num(n)} tokens`), make('p', 'soft asked', `${t ? `“${t.name}”` : p.name}, looked up ${when(p.at)}`),
-    make('p', 'soft', 'This is the total since it started, up to when it was looked up. It isn’t live: it changes only when Claude looks it up again. The slider and the step-by-step view read this computer’s logs, so they can’t show online chats.'),
+  if (!p.at && !p.runCount) $('last').replaceChildren(make('h1', '', `Online: ${p.name}`), coming(p.working));
+  else $('last').replaceChildren(...(p.working ? [coming(p.working)] : []), make('h1', '', `${!picked ? 'This online project' : t ? 'This task' : 'The project chat'} used ${num(n)} tokens`), make('p', 'soft asked', `${t ? `“${t.name}”` : p.name}, ${asOf(p)}`),
+    make('p', 'soft', p.runCount ? 'Online chats send the counts of each run a few minutes after it ends. What ran before that started is in here only if Claude looked it up. The slider reads this computer’s logs, so it can’t show online chats.' : 'This is the total since it started, up to when it was looked up. It isn’t live: it changes only when Claude looks it up again. The slider and the step-by-step view read this computer’s logs, so they can’t show online chats.'),
     make('div', 'sum', ...(picked ? [row(t ? 'This task' : 'Project chat', n), row(`Everything else in ${p.name}`, p.total - n)] : [row('Project chat', p.chat), row('Tasks', p.tasks, many(p.list.length, 'task'))]), row('Online total', p.total)), ...(!picked && p.list.length ? [each] : []), ...wrote(p));
   for (const id of ['online', 'earlier', 'how']) $(id).hidden = true;
   $('switches').hidden = !d.session; showTab(tab);
@@ -330,6 +337,10 @@ $('comeBack').addEventListener('change', async e => { try { await ask('/comeback
 function drawNewer(d) {
   const t = d.update ? `Version ${d.update.version} is installed, and this page still runs ${d.version}. To switch, ${d.update.icon ? 'open it with the Tokens On Trial icon' : 'type /tokens-on-trial:stats-page in a new Claude Code session'}.` : '';
   $('newer').hidden = !t; if ($('newer').textContent !== t) $('newer').textContent = t;
+}
+function drawMailbox(m) {
+  $('flowNow').textContent = m ? 'Your storage is connected.' : 'No storage is connected yet, so only the way on the left is in use. Settings says how to connect one.';
+  $('mailboxNote').textContent = m ? `Connected to ${m.repo}. ${m.error ? `The last try didn’t go through: ${m.error}` : m.fetched ? `Last checked ${when(m.fetched)}.` : 'Not checked yet.'} Each chat leaves its token counts, times and names there, never messages.` : 'Not connected. Chats of a project in the Claude app run online and leave nothing on this computer. They can leave their token counts in a private GitHub repository of yours, and this page fetches them from there. Type /tokens-on-trial:stats-page online in Claude Code to set it up.';
 }
 function drawApp(a) {
   $('appFiles').checked = a.on; $('appFiles').disabled = !a.on && !a.found;

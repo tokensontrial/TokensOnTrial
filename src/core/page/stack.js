@@ -1,7 +1,7 @@
 'use strict';
 // The stack on the left side of Your tokens: a long bubble for each run, the current one on top.
 // Each opens to its steps, and the time slider's marker shows which runs it takes in.
-const pods = new Map(), keyOf = r => `${r.session} ${r.at}`, isLive = r => r.state === 'waiting' || r.state === 'working';
+const pods = new Map(), keyOf = r => r.online ? r.session : `${r.session} ${r.at}`, isLive = r => r.state === 'waiting' || r.state === 'working';
 const MORE = 10; let shownRuns = MORE, newestDone = null, newestEnd = 0, started = false, unseen = null, current = null, wanted = null, added = [];
 // wereLive: runs that were seen going on. kept: runs the person opened, which stay in the list when they're folded.
 const wereLive = new Set(), kept = new Set();
@@ -23,8 +23,10 @@ function noteOf(r) {
 }
 // Where a run belongs: its project, then the Claude project that started it, or the session's name.
 // A session that is only known by its first message says nothing new on that message.
-const tagsOf = r => [r.project, r.byProject ? r.from ? `Claude project: ${r.from}` : 'Claude project' : '', r.name && r.name !== r.text ? r.name : ''].filter(Boolean);
-function drawTags(p, r) { const l = tagsOf(r), now = JSON.stringify(l); if (p.tags.dataset.now === now) return; p.tags.dataset.now = now; p.tags.replaceChildren(...l.map(t => { const e = make('span', '', cut(t, 44)); e.title = t; return e; })); }
+// App: it ran online, or in the Claude app's Cowork. Code: Claude Code on this computer.
+const sourceOf = r => r.online || r.app ? 'App' : 'Code', SOURCES = { App: 'From the Claude app', Code: 'From Claude Code on this computer' };
+const tagsOf = r => [r.project, r.online ? '' : r.byProject ? r.from ? `Claude project: ${r.from}` : 'Claude project' : '', r.name && r.name !== r.text ? r.name : ''].filter(Boolean);
+function drawTags(p, r) { const l = tagsOf(r), from = sourceOf(r), now = JSON.stringify([from, l]); if (p.tags.dataset.now === now) return; p.tags.dataset.now = now; const s = make('span', `from ${from.toLowerCase()}`, from); s.title = SOURCES[from]; p.tags.replaceChildren(s, ...l.map(t => { const e = make('span', '', cut(t, 44)); e.title = t; return e; })); }
 // How much of the slider's total a run used. One that began before that time counts only for its part in it.
 function partOf(r, recent, i) {
   const n = r.used && r.used[i], all = recent && recent.windows[i].total; if (!n || !all) return null;
@@ -43,14 +45,22 @@ podOf.n = 0;
 function drawPod(p, r, within) {
   p.row = r; const live = isLive(r), halt = r.state === 'stopped' || r.state === 'quiet';
   p.box.className = `pod${live ? ' live' : ''}${halt ? ' halt' : ''}${within ? ' within' : ''}${p.player ? ' open' : ''}`;
-  put(p.sign, live ? '' : halt ? '–' : '✓'); put(p.said, `${sayState[r.state]}: `); put(p.name, titleOf(r)); put(p.note, noteOf(r)); drawTags(p, r); drawPart(p, r); put(p.go, p.player ? 'Minimize' : 'Expand'); p.head.setAttribute('aria-expanded', String(!!p.player));
+  put(p.sign, live ? '' : halt ? '–' : '✓'); put(p.said, `${sayState[r.state]}: `); put(p.name, r.online ? r.text : titleOf(r)); put(p.note, noteOf(r)); drawTags(p, r); drawPart(p, r); put(p.go, p.player ? 'Minimize' : 'Expand'); p.head.setAttribute('aria-expanded', String(!!p.player));
 }
 // What's in an open bubble. Before the first step is done, there's only the message.
 async function fillPod(p) {
   const r = p.row; if (!p.player) return;
+  if (r.online) return fillOnline(p, r);
   if (r.state === 'waiting' || !r.steps) { if (!p.body.firstChild || p.body.contains(p.player.box)) steady(() => p.body.replaceChildren(make('p', 'soft', 'Claude is working on the first step. Its numbers show up here as soon as it finishes.'))); return; }
   try { if (await p.player.load(r) && p.player && !p.body.contains(p.player.box)) steady(() => p.body.replaceChildren(p.player.box)); }
   catch (e) { if (p.player && !p.body.contains(p.player.box)) p.body.replaceChildren(make('p', 'soft', e.message)); }
+}
+// An online chat sends its counts only, so its run has no steps to go through.
+function fillOnline(p, r) {
+  const now = JSON.stringify([r.total, r.steps, r.state]); if (p.body.dataset.now === now && p.body.firstChild) return; p.body.dataset.now = now;
+  const row = (name, n, note) => make('div', 'line', make('div', '', make('div', '', name), make('small', '', note)), make('span', '', num(n)));
+  steady(() => p.body.replaceChildren(make('div', 'sum', row('Sent again', r.read, 'What was already in the conversation, with what loads at startup'), row('New', r.fresh, 'Read by Claude for the first time, or again after a break'), row('Written', r.written, 'Claude’s replies, thinking and commands'), row('This run', r.total, many(r.steps, 'step'))),
+    make('p', 'soft', `Started ${when(r.at)}. This ran online, and only its counts come to this computer, so there are no messages or steps to show.`)));
 }
 function openPod(k, byHand) {
   const p = pods.get(k); if (!p) return; if (unseen === k) tell(null);
@@ -69,7 +79,12 @@ function tell(k) {
   const p = pods.get(k), r = p ? p.row : rowsNow().find(x => keyOf(x) === k); put($('signText'), r ? `${r.state === 'stopped' ? 'A run was stopped' : 'A run finished'}: ${titleOf(r)}` : 'A run finished');
 }
 
-const rowsNow = () => { const l = data && data.stack || [], has = new Set(l.map(keyOf)); added = added.filter(r => !has.has(keyOf(r))); return !added.length ? l : [...l.filter(isLive), ...[...l.filter(r => !isLive(r)), ...added].sort((a, b) => lastOf(b) - lastOf(a))]; };
+// The runs of online chats, for what is picked at the top.
+const onlineRuns = () => {
+  const o = onlineNow(), l = o ? o.runs || [] : data && !place && !picked && (data.every || !data.session) ? (data.online || []).flatMap(p => p.runs || []) : [];
+  return l.filter(r => !o || !picked || (picked === 'chat' ? !r.task : r.task === picked)).map(r => ({ ...r, session: `${r.session} ${r.id}`, chat: r.session, text: r.name, name: '', online: true, helperCount: 0 }));
+};
+const rowsNow = () => { const code = onlineNow() ? [] : data && data.stack || [], more = onlineRuns(), l = more.length ? [...[...code, ...more].filter(isLive).sort((a, b) => b.at - a.at), ...[...code, ...more].filter(r => !isLive(r)).sort((a, b) => lastOf(b) - lastOf(a) || b.at - a.at)] : code, has = new Set(l.map(keyOf)); added = added.filter(r => !has.has(keyOf(r))); return !added.length ? l : [...l.filter(isLive), ...[...l.filter(r => !isLive(r)), ...added].sort((a, b) => lastOf(b) - lastOf(a))]; };
 const outOfSight = () => pods.size > 0 && $('stack').getBoundingClientRect().top < 0;
 const reading = () => outOfSight() || [...pods.values()].some(p => p.player && p.player.touched);
 let reach = null;
@@ -86,15 +101,16 @@ const steady = change => { const settle = holdStill(false); change(); settle(); 
 async function drawStack(force, sliding) {
   if (!data || tab !== 'use') { $('sign').hidden = true; return; }
   const settle = force || sliding ? () => {} : holdStill(rowsNow().some(r => !pods.has(keyOf(r))));
-  const rows = onlineNow() ? [] : rowsNow(), off = data.session && !data.stack; $('stack').hidden = $('stackNote').hidden = !rows.length;
-  $('walkNone').hidden = !!rows.length || !!onlineNow(); $('walkNone').textContent = off ? 'The breakdown is off, so there’s nothing to go through. Turn it on in Settings.' : data.recentHidden ? 'The breakdown is off here, so there’s nothing to go through. Turn it on in Settings.' : 'There’s no run to go through yet.';
-  const on = (data.online || []).filter(p => p.at), at = on.length ? Math.min(...on.map(p => p.at)) : 0; $('stackOnline').hidden = !at || !!place || !!picked || !rows.length;
-  if (at) $('stackOnline').textContent = `Chats and calls in the Claude app run online, and this page can’t see them start. Their numbers were looked up ${when(at)}. Anything newer isn’t in yet.`;
+  const rows = rowsNow(), off = data.session && !data.stack; $('stack').hidden = $('stackNote').hidden = !rows.length;
+  $('walkNone').hidden = !!rows.length; $('walkNone').textContent = onlineNow() ? 'No runs of this chat have come in yet. Only totals that were looked up are known.' : off ? 'The breakdown is off, so there’s nothing to go through. Turn it on in Settings.' : data.recentHidden ? 'The breakdown is off here, so there’s nothing to go through. Turn it on in Settings.' : 'There’s no run to go through yet.';
+  const box1 = data.mailbox, on = (data.online || []).filter(p => p.at), at = on.length ? Math.min(...on.map(p => p.at)) : 0; $('stackOnline').hidden = !(at || box1) || !!place || !!picked || !rows.length;
+  if (box1) $('stackOnline').textContent = `Chats in the Claude app come in by themselves, a few minutes after each reply, if their project is connected. ${box1.error ? `The last try didn’t go through: ${box1.error}` : box1.fetched ? `Last checked ${when(box1.fetched)}.` : 'Not checked yet.'} Voice calls don’t come in.`;
+  else if (at) $('stackOnline').textContent = `Chats and calls in the Claude app run online, and this page can’t see them start. Their numbers were looked up ${when(at)}. Anything newer isn’t in yet.`;
   const span = Number($('recentSpan').value), minutes = [5, 10, 20, 30, 60, 120, 360, 1440][span], within = reachOf(rows, (checked || Date.now()) - minutes * 6e4), byKey = new Map(rows.map(r => [keyOf(r), r])), box = $('stack'), still = !force && outOfSight();
   // The newest finished run opens by itself. The page's own command isn't one of them, and neither is
   // what a Claude project did here, unless that's all there is to show.
   // An older one doesn't count when the newest goes on again, and neither does one that was finished before.
-  const first = !started, done = rows.filter(r => !isLive(r) && !r.own && (first || r.state !== 'quiet') && !added.includes(r) && (!data.session || r.byProject === data.session.byProject)).reduce((a, r) => a && a.end >= r.end ? a : r, undefined), was = newestDone;
+  const first = !started, done = rows.filter(r => !isLive(r) && !r.own && !r.online && (first || r.state !== 'quiet') && !added.includes(r) && (!data.session || r.byProject === data.session.byProject)).reduce((a, r) => a && a.end >= r.end ? a : r, undefined), was = newestDone;
   const now = done && done.end > newestEnd && (keyOf(done) !== was || wereLive.has(keyOf(done))) ? keyOf(done) : null; for (const r of rows) if (isLive(r)) wereLive.add(keyOf(r));
   const keys = order(rows.map(keyOf), [...pods.keys()].sort((a, b) => pods.get(a).box.compareDocumentPosition(pods.get(b).box) & 4 ? -1 : 1), shownRuns, k => k === wanted || kept.has(k) || (first && k === now) || !!(pods.get(k) && pods.get(k).player), still), inside = new Set(rows.slice(0, within).map(keyOf));
   if (!still) for (const [k, p] of pods) if (!keys.includes(k)) { foldPod(k); p.box.remove(); pods.delete(k); }

@@ -19,7 +19,7 @@ function showTab(t) {
   $('emptyNote').textContent = !none ? '' : online ? `${none} It reads Claude Code’s logs, and online chats leave none on this computer. Pick a project on this computer above to use it.` : `${none} Send Claude Code a message on this computer, and it fills in when Claude finishes.`;
   for (const x of TABS) { const on = x === t, b = $('tab-' + x); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $('p-' + x).hidden = !on || !!none; }
   // Step by step stands beside Over time, unless there are no steps to go through.
-  const steps = t === 'use' && !online && (!data || !!data.session || rowsNow().length > 0); $('p-walk').hidden = !steps; document.querySelector('main').classList.toggle('side', steps);
+  const steps = t === 'use' && (online ? rowsNow().length > 0 : !data || !!data.session || rowsNow().length > 0); $('p-walk').hidden = !steps; document.querySelector('main').classList.toggle('side', steps);
   // The days come from this computer's logs. The rest of Over time has something to say without them.
   $('longer').hidden = !data || !data.session || !!online;
   if (trims) total(); load();

@@ -3,7 +3,7 @@
 // someone who has the key from the link. It stops by itself when unused.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
 const { remove: wipe } = require('./remove');
-const { writeFile } = require('./history'), { runsOf, sessionsOf, helpersOf, lead, latest, isReal } = require('./runs'), { Daily, total } = require('./daily'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview, wide } = require('./overview'), { Tools } = require('./tools'), { log } = require('./log'), { recent } = require('./recent'), { stack } = require('./stack'), { walkAll } = require('./walk'), { detailOf, filesOf } = require('./detail'), online = require('./online'), live = require('./live'), plan = require('./plan'), { HABITS } = require('./habits'), { failedRun } = require('./fails');
+const { writeFile } = require('./history'), { runsOf, sessionsOf, helpersOf, lead, latest, isReal } = require('./runs'), { Daily, total } = require('./daily'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview, wide } = require('./overview'), { Tools } = require('./tools'), { log } = require('./log'), { recent } = require('./recent'), { stack } = require('./stack'), { walkAll } = require('./walk'), { detailOf, filesOf } = require('./detail'), online = require('./online'), { Mailbox } = require('./mailbox'), live = require('./live'), plan = require('./plan'), { HABITS } = require('./habits'), { failedRun } = require('./fails');
 const { PLACES } = require('./tickets'), { system } = require('./program');
 const { App } = require('./app'), { VERSION, later, newer } = require('./version'), { lock } = require('./lock');
 const PORT = 47821, HOST = '127.0.0.1', ASSETS = __dirname;
@@ -92,7 +92,7 @@ function spanOf({ core, daily }, place, pick) {
   return parts.length > 1 || parts.length && daily.gone(core.projects).some(p => p.name === name && Object.keys(p.days).length) ? wide(core, name, parts, n => n === name) : parts[0] || pick.project;
 }
 
-function create({ core, daily, key, build = codeNow(), exec, machine, onUse = () => {}, onSeen = () => {}, onLeave = () => {}, onStart = () => {}, onStop = () => {} }) {
+function create({ core, daily, mailbox = new Mailbox({ core, daily }), key, build = codeNow(), exec, machine, onUse = () => {}, onSeen = () => {}, onLeave = () => {}, onStart = () => {}, onStop = () => {} }) {
   // Asked for here, because the shortcut needs this file too.
   const shortcut = require('./shortcut'), at = { home: path.dirname(daily.file), core, daily, exec, machine };
   // Read once, so a page that's open keeps working while its folder is replaced.
@@ -113,7 +113,7 @@ function create({ core, daily, key, build = codeNow(), exec, machine, onUse = ()
   // A newer copy than this one, and whether the icon opens it already.
   const updateOf = () => { const v = newer(at.home); return v && { version: v, icon: shortcut.status(daily, machine).on && shortcut.opens(at.home) === v }; };
   const get = {
-    '/data': q => ({ ...report({ core, daily }, q.get('session'), q.get('project')), check: suggest.job, comeBack: daily.settings().comeBack !== false, openDone: daily.settings().openDone !== false, share: share.status(), shortcut: shortcut.status(daily, machine), live: live.status(daily), plan: plan.status(at), zone: zoneOf(daily), app: { on: readsApp(), found: app.found(), ...core.seenInApp }, online: online.show(path.dirname(daily.file)), build, version: VERSION, update: updateOf() }),
+    '/data': q => ({ ...report({ core, daily }, q.get('session'), q.get('project')), check: suggest.job, comeBack: daily.settings().comeBack !== false, openDone: daily.settings().openDone !== false, share: share.status(), shortcut: shortcut.status(daily, machine), live: live.status(daily), plan: plan.status(at), zone: zoneOf(daily), app: { on: readsApp(), found: app.found(), ...core.seenInApp }, online: online.show(path.dirname(daily.file), Date.now(), mailbox.chats()), mailbox: mailbox.status(), build, version: VERSION, update: updateOf() }),
     '/walk': q => { const p = pickOf(q.get('session')), b = breakdown(daily); need(b.on && !b.off.includes(p.id)); return walkAll({ projects: core.projects, wordsOf: core.adapter.wordsOf, files: x => filesOf(core, x.project) }, [p, ...sessionsOf(core.projects).filter(x => x.id === p.id && x.session !== p.session)], Number(q.get('at'))); },
     '/time': q => { const from = q.get('from'), to = q.get('to'); need(isDay(from) && isDay(to)); const pick = pickOf(q.get('session')); return overview({ core, daily }, q.get('wide') === '1' ? spanOf({ core, daily }, q.get('project'), pick) : pick.project, { from, to }); },
     '/sessions': q => sessionList(core, q.get('project')),
@@ -194,7 +194,7 @@ function create({ core, daily, key, build = codeNow(), exec, machine, onUse = ()
       if (req.method === 'POST' && url.pathname === '/start') { const was = !!paused; if (was) { paused = null; ready = 0; } onStart(was); onUse(); return send(200, { ok: true }); }
       if (paused) return rest();
       onUse();
-      if (req.method === 'GET' && Object.hasOwn(get, url.pathname)) { await load(url.searchParams.get('now') === '1'); if (paused) return rest(); return send(200, get[url.pathname](url.searchParams)); }
+      if (req.method === 'GET' && Object.hasOwn(get, url.pathname)) { if (url.pathname === '/data') mailbox.pull(url.searchParams.get('now') === '1').catch(() => {}); await load(url.searchParams.get('now') === '1'); if (paused) return rest(); return send(200, get[url.pathname](url.searchParams)); }
       if (req.method === 'POST' && Object.hasOwn(post, url.pathname)) {
         let text = ''; for await (const c of req) { text += c; if (text.length > 200000) return send(413, { error: 'Too long.' }); }
         let v; try { v = JSON.parse(text); } catch { v = null; }

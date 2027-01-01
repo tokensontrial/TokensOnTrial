@@ -3,11 +3,12 @@
 // diff, which is printed as text so it can be shown to the person as it is.
 const fs = require('fs'), os = require('os'), crypto = require('crypto'), path = require('path');
 const { Core, same } = require('./index'), report = require('./report'), edits = require('./edits'), examples = require('./examples'), tickets = require('./tickets'), trial = require('./trial');
-const { readFile, isTickets, isTrim, isNew, ownFolder, COPY_DAYS } = require('./history'), { Daily, megabytes, day, dayBefore } = require('./daily'), schedule = require('./schedule'), live = require('./live');
-const { sha } = require('./trims'), { Suggest } = require('./suggest'), { Share } = require('./share'), rules = require('./rules'), { warning } = require('./back'), limits = require('./limits'), habits = require('./habits'), { names } = require('./names'), { fits } = require('./replay'), { overview } = require('./overview'), { spent, keep: keepCosts } = require('./spent');
+const { readFile, isTickets, isTrim, isNew, ownFolder, COPY_DAYS } = require('./history'), { Daily, megabytes, day, dayBefore } = require('./daily'), schedule = require('./schedule'), live = require('./live'), collect = require('./collect');
+const { sha } = require('./trims'), { Suggest } = require('./suggest'), { Share, checkRepo } = require('./share'), { Mailbox, MARK } = require('./mailbox'), rules = require('./rules'), { warning } = require('./back'), limits = require('./limits'), habits = require('./habits'), { names } = require('./names'), { fits } = require('./replay'), { overview } = require('./overview'), { spent, keep: keepCosts } = require('./spent');
 const md = require('./markdown');
 const fail = m => { throw new Error(m); };
 
+const EXAMPLE = { version: 1, id: 'session_01Example', kind: 'task', project: 'Garden', name: 'Plan the beds', runs: [{ id: '46634472-c929-4eb2-9204-a0223739c03a', part: 'a3f09c41d2', at: 1798835600000, end: 1798835660000, steps: 4, fresh: 21000, read: 310000, written: 2400, done: true }] };
 const HELP = `tot.js <command> [--project <folder>]
 
 audit                               what loads when a session opens
@@ -27,7 +28,11 @@ page [--open no]                    open the stats page, on this computer only
 page stop                           turn it off completely
 page shortcut [off]                 add an icon that opens it without Claude Code, or remove it
 online --plan <file>                add what a Claude app project used online to the stats page
-online clear                        forget it
+online connect --repo <address> [--code <code>]
+                                    show what online chats would leave in a private repository; with its code, connect it
+online fetch                        get the newest counts from there now
+online disconnect                   stop, and tell online chats to stop too
+online clear                        forget everything about online chats on this computer
 share --repo <address> [--folder tokens] [--branch <name>] [--code <code>]
                                     show what would go on your own site; with its code, put it there
 share status|now|on|off             the page on your own site
@@ -72,8 +77,12 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
   if (!cmd || cmd === 'help') return print(HELP);
   const core = new Core({ dir, historyDir }), history = core.history, home = path.dirname(core.history.dir), daily = new Daily(home);
   try { ownFolder(home); } catch { /* what needs it says so */ }
+  // Runs by itself with each message of an online chat. The message is read only
+  // for the names of the project and the task, and isn't kept.
+  if (cmd === 'said') return collect.hook('said', { home, dir, input: input === undefined ? fs.readFileSync(0, 'utf8') : input });
   // Runs by itself when a session starts, so it stays silent and never fails loudly.
   if (cmd === 'record') {
+    await collect.hook('start', { home, dir });
     try { require('./version').noteInstalled(home); } catch { /* it tries again next session */ }
     try { history.scrub(); const n = daily.copyDays(), time = daily.ageFrom(); if (n && time !== null) history.clear(n, time); } catch { /* it tries again next session */ }
     try {
@@ -109,14 +118,27 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
   }
   if (cmd === 'online') {
     const online = require('./online');
-    if (sub === 'clear') return out({ cleared: online.clear(home) });
-    if (sub) fail('Use “online --plan <file>” or “online clear”.');
-    return out(o.plan ? online.add(home, planFile(o.plan)) : { projects: online.show(home) });
+    const box = new Mailbox({ core, daily });
+    // The program that counts inside an online chat's workspace.
+    if (sub === 'collect') { if (collect.isOnline() && rest[0]) await collect.serve({ home, core, daily, repo: await collect.repoOf(rest[0], box) }); return; }
+    if (sub === 'clear') { const had = online.clear(home); return out({ cleared: box.clear() || had }); }
+    if (sub === 'connect') {
+      if (!o.repo) fail('Name the private repository with --repo.');
+      const repo = checkRepo(o.repo), code = crypto.createHash('sha256').update('mailbox ' + repo).digest('hex').slice(0, 8); await box.check(repo);
+      if (o.code === code) return out({ connected: true, ...await box.connect(repo), settings: collect.SETTINGS });
+      if (o.code) fail('That code belongs to a different repository. Run it without --code first.');
+      return out({ connected: false, code, repo, adds: [MARK, 'README.md'], eachChatSends: EXAMPLE, never: 'messages, replies, files, commands, models or costs', settings: collect.SETTINGS,
+        next: `Nothing has changed yet. Show this to the person. After their yes, run it again with --code ${code}. Then the repository has to be added to the project in the Claude app, and the settings to its cloud environment` });
+    }
+    if (sub === 'disconnect') { const d = await box.disconnect(); return out({ disconnected: !!d, ...(d && d.error && { note: `This computer has stopped, but the repository couldn’t be told, so chats that can still reach it go on sending. Remove it from the project in the Claude app, or delete it. What went wrong: ${d.error}` }) }); }
+    if (sub === 'fetch') { if (!box.settings()) fail('No repository is connected. Use “online connect --repo <address>” first.'); await box.pull(true); return out({ ...box.status(), projects: online.show(home, Date.now(), box.chats()).map(({ runs, messages, ...p }) => ({ ...p, runs: runs.length })) }); }
+    if (sub) fail('Use “online --plan <file>”, “online connect”, “online fetch”, “online disconnect” or “online clear”.');
+    return out(o.plan ? online.add(home, planFile(o.plan)) : { mailbox: box.status(), projects: online.show(home, Date.now(), box.chats()) });
   }
   if (cmd === 'share') {
     const share = new Share({ core, daily });
     // Runs by itself after each run, so it stays silent.
-    if (sub === 'send') return share.hand(core.dir);
+    if (sub === 'send') { await collect.hook('done', { home, dir }); return share.hand(core.dir); }
     if (sub === 'deliver') { try { await share.send(); } catch { /* the page shows what went wrong */ } return; }
     if (sub === 'on' || sub === 'off') { share.turn(sub === 'on'); return out(share.status()); }
     if (sub === 'remove') return out(await share.remove(o.code));

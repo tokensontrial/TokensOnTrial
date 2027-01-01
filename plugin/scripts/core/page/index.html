@@ -98,13 +98,31 @@
   <details id="savings"><summary>What finished trims saved and used</summary><div class="inner" id="savingsList"></div><p data-about="savings"></p></details>
   <details id="covered"><summary>What these numbers cover</summary><div class="inner" id="coveredList"></div></details>
   </div>
+  <details id="flow">
+    <summary>How your tokens get to this page</summary>
+    <div class="flow">
+      <ol class="way" aria-label="From Claude Code">
+        <li><span class="from code">Code</span><b>Claude Code</b><small>Runs on this computer</small></li>
+        <li><b>Its logs</b><small>Files on this computer, written at each step</small></li>
+      </ol>
+      <ol class="way" aria-label="From the Claude app">
+        <li><span class="from">App</span><b>Chats in the Claude app</b><small>Run in Claude’s cloud</small></li>
+        <li><b>Your online storage</b><small>A private GitHub repository. It gets token counts, times and names, never messages</small></li>
+      </ol>
+      <p class="end"><b>This page</b><small>On this computer. It reads the logs, and fetches the counts from your storage</small></p>
+    </div>
+    <h3>Why online storage is needed</h3>
+    <p>Chats in the Claude app don’t run on your computer. They run in Claude’s cloud, and nothing there can reach into your computer, because your router and firewall keep the internet out. Your computer can reach out, though. So each chat leaves its counts in a place that both can get to, and this page picks them up from there.</p>
+    <p>Opening a port on your router would work too, but then anyone on the internet could knock on it, and your computer would always have to be on. Claude Code needs none of this, because its logs are already here.</p>
+    <p id="flowNow" class="soft"></p>
+  </details>
   <details id="how" hidden>
     <summary>How this is counted</summary>
     <p>The totals come from Claude Code’s own logs on this computer, and from Cowork’s if you turned that on in Settings. A run is one message from you and everything Claude did until it finished.</p>
     <p>Claude works in steps, and each step sends the whole conversation again. That is why startup and re-reading grow with every step. The split between them is worked out from the size of each step. A long first message is taken out of startup by its length, so that part is an estimate. The small rows under each part are estimates too, from the length of the texts in the log.</p>
     <p>The slider counts each step at the time it happened, so a long run only adds the steps inside the time you pick. Tokens that the logs don’t explain have no exact time, so they aren’t in it.</p>
     <p>Re-read tokens cost far less than new ones, so a big share of tokens is a smaller share of the cost. Where this page shows a share of cost, it’s worked out from list prices.</p>
-    <p>Only Claude Code sessions on this computer are here, and Cowork if you turn that on under Settings. When a project in the Claude app works on this computer, its runs count too and are marked in the Log tab, but the page shows your own last run first, unless it’s over a day older than theirs. Opening this page takes one short run in Claude Code, which stays in the list but isn’t shown as your last run. After that the page uses no Claude tokens and sends nothing anywhere, with two exceptions that you control. Asking Claude to look for trims sends your instruction files to Claude, as every session does. A page on your own site gets numbers and times only.</p>
+    <p>Only Claude Code sessions on this computer are here, and Cowork if you turn that on under Settings. When a project in the Claude app works on this computer, its runs count too and are marked in the Log tab, but the page shows your own last run first, unless it’s over a day older than theirs. Online chats of a connected project are listed with the runs and marked App, but never added to the totals of this computer. Opening this page takes one short run in Claude Code, which stays in the list but isn’t shown as your last run. After that the page uses no Claude tokens and sends nothing anywhere, with these exceptions that you control. With online chats connected, it fetches their counts from your private repository. Asking Claude to look for trims sends your instruction files to Claude, as every session does. A page on your own site gets numbers and times only.</p>
     <p>Trim sizes are estimated from the length of the text. Claude Code limits how much room the skill list gets. When yours is over that limit, the Trim tab says so and promises no saving for hiding a skill.</p>
   </details>
 </div>
@@ -168,6 +186,10 @@
   <section id="appSet">
     <h2>The Claude app on this computer</h2>
     <label class="switch"><input type="checkbox" role="switch" id="appFiles"><span><b>Use the app’s session names, and count Cowork</b><small id="appNote"></small></span></label>
+  </section>
+  <section id="mailboxSet">
+    <h2>Online chats</h2>
+    <p class="soft" id="mailboxNote"></p>
   </section>
   <section id="planSet">
     <h2>Your plan</h2>

@@ -89,6 +89,7 @@ class Share {
     }
     const b = branch || await this.git(['symbolic-ref', '--short', 'HEAD']);
     const there = await this.git(['ls-remote', '--heads', 'origin', `refs/heads/${b}`], { ask });
+    this.there = !!there; // false: nothing is online yet, or it was emptied
     if (there) { await this.git(['fetch', '--quiet', '--depth', '1', 'origin', `+refs/heads/${b}:refs/remotes/origin/${b}`], { ask }); await this.git(['checkout', '--quiet', '-f', '-B', b, `refs/remotes/origin/${b}`]); await this.git(['clean', '-fdq']); }
     return b;
   }
