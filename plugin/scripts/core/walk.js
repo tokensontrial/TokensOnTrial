@@ -91,4 +91,13 @@ function walk({ projects, wordsOf, files = 0 }, pick, at) {
   const row = asked.find(a => a.at === at), working = run === runs[runs.length - 1] && isWorking(s);
   return { session: pick.id, at, project: pick.project.name, byProject: !!pick.byProject, asked: row ? cut(row.text, 40, 4000) : run.text, askedLine: row ? row.line : null, file: path.basename(s.file), total: run.total, working, steps };
 }
-module.exports = { walk, hide };
+// picks: the logs of one session. It has two with one name when it went on in another folder, and
+// a run can have steps in both. files: how big the instruction files of a pick's project are.
+function walkAll({ projects, wordsOf, files }, picks, at) {
+  const has = picks.filter(p => p.session.steps.some(x => ((p.session.runs[x.run] || {}).at || x.at) === at)), parts = (has.length ? has : picks.slice(0, 1)).map(p => walk({ projects, wordsOf, files: files(p) }, p, at));
+  if (parts.length === 1) return parts[0];
+  const last = d => Math.max(...d.steps.filter(s => !s.helper).map(s => s.at)), [d, ...older] = parts.sort((a, b) => last(b) - last(a)), steps = [d, ...older].flatMap(p => p.steps).sort((a, b) => a.at - b.at);
+  steps.filter(s => !s.helper).forEach((s, i) => { if (i && !s.guess) Object.assign(s, { why: 'Claude Code asked Claude to go on, in another folder.', guess: true }); });
+  return { ...d, total: parts.reduce((n, p) => n + p.total, 0), steps };
+}
+module.exports = { walk, walkAll, hide };

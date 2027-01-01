@@ -9,7 +9,9 @@ const wereLive = new Set(), kept = new Set();
 // Nothing opens over what someone is reading. first: the page was opened just now.
 const onDone = ({ now, on, reading, first }) => !now ? 'same' : !on ? 'leave' : first || !reading ? 'open' : 'tell';
 // The runs the slider takes in stand above its marker. rows: the ones going on, then by when they ended.
-const reachOf = (rows, from) => rows.filter(r => isLive(r) || r.end > from).length;
+// When a run took its last tokens. A helper in the background can work on after the run itself.
+const lastOf = r => r.last || r.end;
+const reachOf = (rows, from) => rows.filter(r => isLive(r) || lastOf(r) > from).length;
 // Which bubbles are there, in which order. While the top of the stack is out of sight, nothing is
 // put in or taken out, because that would move what's being read.
 const order = (keys, has, limit, isOpen, still) => still ? has : keys.filter((k, i) => i < limit || isOpen(k));
@@ -17,16 +19,22 @@ const order = (keys, has, limit, isOpen, still) => still ? has : keys.filter((k,
 const sayState = { waiting: 'Claude is working', working: 'Claude is working', done: 'Finished', stopped: 'Stopped', quiet: 'Not finished' };
 function noteOf(r) {
   const used = `${stepsOf(r.steps, r.helperCount)}, ${num(r.total)} tokens`;
-  return [r.state === 'waiting' ? 'Claude is working, numbers coming' : r.state === 'working' ? `Claude is working. So far ${used}` : r.state === 'stopped' ? `You stopped it ${when(r.end)}. ${used}` : r.state === 'quiet' ? `No news since ${when(r.end)}. ${used}` : `${used}, ${when(r.end)}`].join('');
+  return [r.state === 'waiting' ? 'Claude is working, numbers coming' : r.state === 'working' ? `Claude is working. So far ${used}` : r.state === 'stopped' ? `You stopped it ${when(r.end)}. ${used}` : r.state === 'quiet' ? `No news since ${when(lastOf(r))}. ${used}` : `${used}, ${when(lastOf(r))}`].join('');
 }
 // Where a run belongs: its project, then the Claude project that started it, or the session's name.
 // A session that is only known by its first message says nothing new on that message.
 const tagsOf = r => [r.project, r.byProject ? r.from ? `Claude project: ${r.from}` : 'Claude project' : '', r.name && r.name !== r.text ? r.name : ''].filter(Boolean);
 function drawTags(p, r) { const l = tagsOf(r), now = JSON.stringify(l); if (p.tags.dataset.now === now) return; p.tags.dataset.now = now; p.tags.replaceChildren(...l.map(t => { const e = make('span', '', cut(t, 44)); e.title = t; return e; })); }
+// How much of the slider's total a run used. One that began before that time counts only for its part in it.
+function partOf(r, recent, i) {
+  const n = r.used && r.used[i], all = recent && recent.windows[i].total; if (!n || !all) return null;
+  return { share: pct(n, all), of: `of ${BACK[i][1]}`, title: `${num(n)} of the ${num(all)} tokens in the last ${BACK[i][0]}${n < r.total ? `. The whole run used ${num(r.total)}` : ''}` };
+}
+function drawPart(p, r) { const s = partOf(r, data.recent, Number($('recentSpan').value)); p.share.hidden = !s; if (s) { put(p.share.firstChild, s.share); put(p.share.lastChild, s.of); p.share.title = s.title; } }
 const put = (e, t) => { if (e.textContent !== t) e.textContent = t; };
 function podOf(r) {
-  const k = keyOf(r), p = { row: r, player: null, sign: make('span', 'pod-sign'), name: make('b'), note: make('small'), tags: make('span', 'pod-tags'), go: make('span', 'pod-go'), said: make('span', 'vh'), body: make('div', 'pod-body') };
-  p.sign.setAttribute('aria-hidden', 'true'); p.head = make('button', 'pod-head', p.sign, make('span', 'pod-text', p.said, p.name, p.note, p.tags), p.go); p.head.type = 'button';
+  const k = keyOf(r), p = { row: r, player: null, sign: make('span', 'pod-sign'), name: make('b'), note: make('small'), tags: make('span', 'pod-tags'), share: make('span', 'pod-share', make('b'), make('small')), go: make('span', 'pod-go'), said: make('span', 'vh'), body: make('div', 'pod-body') };
+  p.sign.setAttribute('aria-hidden', 'true'); p.head = make('button', 'pod-head', p.sign, make('span', 'pod-text', p.said, p.name, p.note, p.tags), p.share, p.go); p.head.type = 'button';
   p.box = make('div', 'pod', p.head, p.body); p.body.hidden = true; p.body.id = `pod-${++podOf.n}`; p.head.setAttribute('aria-controls', p.body.id);
   p.head.addEventListener('click', () => { if (p.player) foldPod(k); else openPod(k, true); });
   pods.set(k, p); drawPod(p, r, true); return p;
@@ -35,7 +43,7 @@ podOf.n = 0;
 function drawPod(p, r, within) {
   p.row = r; const live = isLive(r), halt = r.state === 'stopped' || r.state === 'quiet';
   p.box.className = `pod${live ? ' live' : ''}${halt ? ' halt' : ''}${within ? ' within' : ''}${p.player ? ' open' : ''}`;
-  put(p.sign, live ? '' : halt ? '–' : '✓'); put(p.said, `${sayState[r.state]}: `); put(p.name, titleOf(r)); put(p.note, noteOf(r)); drawTags(p, r); put(p.go, p.player ? 'Minimize' : 'Expand'); p.head.setAttribute('aria-expanded', String(!!p.player));
+  put(p.sign, live ? '' : halt ? '–' : '✓'); put(p.said, `${sayState[r.state]}: `); put(p.name, titleOf(r)); put(p.note, noteOf(r)); drawTags(p, r); drawPart(p, r); put(p.go, p.player ? 'Minimize' : 'Expand'); p.head.setAttribute('aria-expanded', String(!!p.player));
 }
 // What's in an open bubble. Before the first step is done, there's only the message.
 async function fillPod(p) {
@@ -61,7 +69,7 @@ function tell(k) {
   const p = pods.get(k), r = p ? p.row : rowsNow().find(x => keyOf(x) === k); put($('signText'), r ? `${r.state === 'stopped' ? 'A run was stopped' : 'A run finished'}: ${titleOf(r)}` : 'A run finished');
 }
 
-const rowsNow = () => { const l = data && data.stack || [], has = new Set(l.map(keyOf)); added = added.filter(r => !has.has(keyOf(r))); return !added.length ? l : [...l.filter(isLive), ...[...l.filter(r => !isLive(r)), ...added].sort((a, b) => b.end - a.end)]; };
+const rowsNow = () => { const l = data && data.stack || [], has = new Set(l.map(keyOf)); added = added.filter(r => !has.has(keyOf(r))); return !added.length ? l : [...l.filter(isLive), ...[...l.filter(r => !isLive(r)), ...added].sort((a, b) => lastOf(b) - lastOf(a))]; };
 const outOfSight = () => pods.size > 0 && $('stack').getBoundingClientRect().top < 0;
 const reading = () => outOfSight() || [...pods.values()].some(p => p.player && p.player.touched);
 let reach = null;
@@ -82,17 +90,18 @@ async function drawStack(force, sliding) {
   $('walkNone').hidden = !!rows.length || !!onlineNow(); $('walkNone').textContent = off ? 'The breakdown is off, so there’s nothing to go through. Turn it on in Settings.' : data.recentHidden ? 'The breakdown is off here, so there’s nothing to go through. Turn it on in Settings.' : 'There’s no run to go through yet.';
   const on = (data.online || []).filter(p => p.at), at = on.length ? Math.min(...on.map(p => p.at)) : 0; $('stackOnline').hidden = !at || !!place || !!picked || !rows.length;
   if (at) $('stackOnline').textContent = `Chats and calls in the Claude app run online, and this page can’t see them start. Their numbers were looked up ${when(at)}. Anything newer isn’t in yet.`;
-  const span = Number($('recentSpan').value), minutes = [5, 10, 20, 30, 60, 120, 360, 1440][span], within = reachOf(rows, Date.now() - minutes * 6e4), byKey = new Map(rows.map(r => [keyOf(r), r])), box = $('stack'), still = !force && outOfSight();
+  const span = Number($('recentSpan').value), minutes = [5, 10, 20, 30, 60, 120, 360, 1440][span], within = reachOf(rows, (checked || Date.now()) - minutes * 6e4), byKey = new Map(rows.map(r => [keyOf(r), r])), box = $('stack'), still = !force && outOfSight();
   // The newest finished run opens by itself. The page's own command isn't one of them, and neither is
   // what a Claude project did here, unless that's all there is to show.
   // An older one doesn't count when the newest goes on again, and neither does one that was finished before.
-  const first = !started, done = rows.find(r => !isLive(r) && !r.own && (first || r.state !== 'quiet') && !added.includes(r) && (!data.session || r.byProject === data.session.byProject)), was = newestDone;
+  const first = !started, done = rows.filter(r => !isLive(r) && !r.own && (first || r.state !== 'quiet') && !added.includes(r) && (!data.session || r.byProject === data.session.byProject)).reduce((a, r) => a && a.end >= r.end ? a : r, undefined), was = newestDone;
   const now = done && done.end > newestEnd && (keyOf(done) !== was || wereLive.has(keyOf(done))) ? keyOf(done) : null; for (const r of rows) if (isLive(r)) wereLive.add(keyOf(r));
   const keys = order(rows.map(keyOf), [...pods.keys()].sort((a, b) => pods.get(a).box.compareDocumentPosition(pods.get(b).box) & 4 ? -1 : 1), shownRuns, k => k === wanted || kept.has(k) || (first && k === now) || !!(pods.get(k) && pods.get(k).player), still), inside = new Set(rows.slice(0, within).map(keyOf));
   if (!still) for (const [k, p] of pods) if (!keys.includes(k)) { foldPod(k); p.box.remove(); pods.delete(k); }
-  for (const k of keys) { const r = byKey.get(k); if (pods.has(k)) drawPod(pods.get(k), r || pods.get(k).row, inside.has(k)); else podOf(r).box.classList.toggle('within', inside.has(k)); }
+  for (const k of keys) { const r = byKey.get(k); if (pods.has(k)) drawPod(pods.get(k), r || { ...pods.get(k).row, used: null }, inside.has(k)); else podOf(r).box.classList.toggle('within', inside.has(k)); }
   // The marker comes after the last run that the slider takes in.
-  reach = reach || make('div', 'reach', make('span')); const cut = keys.filter(k => inside.has(k)).length, hiddenIn = within - cut;
+  reach = reach || make('div', 'reach', make('span')); // While someone reads further down, the order stays as it was, so a run from before that time can stand above one inside it.
+  const cut = keys.reduce((n, k, i) => inside.has(k) ? i + 1 : n, 0), hiddenIn = within - keys.filter(k => inside.has(k)).length;
   const back = BACK[span][0], several = /^\d/.test(back);
   put(reach.firstChild, hiddenIn > 0 ? `The last ${back} ${several ? 'go' : 'goes'} on, with ${many(hiddenIn, 'more run')}` : within ? `The last ${back} ${several ? 'go' : 'goes'} back to here` : `Nothing ran in the last ${BACK[span][0]}`);
   const nodes = keys.map(k => pods.get(k).box); nodes.splice(cut, 0, reach); nodes.forEach((n, i) => { if (box.children[i] !== n) box.insertBefore(n, box.children[i] || null); });

@@ -33,8 +33,11 @@ function placeOf(s, helpers, runs) {
 }
 
 // detail: the finer split of each step, as detail.js gives it. Only the page asks for it.
-function runsOf(s, helpers = [], now = Date.now(), detail = null) {
-  const runs = new Map(), list = [];
+// minutes: also adds used, what the run took in the last of each of these, counted as recent.js does,
+// last, when it took its last tokens, and lastOwn, the same without its helpers. A helper in the
+// background can make last later than end.
+function runsOf(s, helpers = [], now = Date.now(), detail = null, minutes = null) {
+  const runs = new Map(), list = [], spend = (r, at, n) => { if (!minutes || at > now) return; r.last = Math.max(r.last || 0, at); minutes.forEach((m, i) => { if (at > now - m * 6e4) (r.used = r.used || minutes.map(() => 0))[i] += n; }); };
   for (const [i, x] of s.steps.entries()) {
     let r = runs.get(x.run);
     if (!r) {
@@ -44,8 +47,9 @@ function runsOf(s, helpers = [], now = Date.now(), detail = null) {
     }
     const k = split(x, loadedOf(s)), c = stepCost(x, loadedOf(s));
     for (const p in k) r[p] += k[p];
+    spend(r, x.at, x.input + x.read + x.write5m + x.write1h + x.output);
     if (detail) { r.more = r.more || {}; for (const g in detail[i]) { const to = r.more[g] = r.more[g] || {}; for (const c in detail[i][g]) to[c] = (to[c] || 0) + detail[i][g][c]; } }
-    r.steps++; r.end = Math.max(r.end, x.at); if (c) r.cost += c.total; else r.priced = false;
+    r.steps++; r.end = Math.max(r.end, x.at); if (minutes) r.lastOwn = r.end; if (c) r.cost += c.total; else r.priced = false;
   }
   // A helper counts towards the run it was started in. One in the background can
   // work on after that run, which still ended before the next one began.
@@ -56,12 +60,13 @@ function runsOf(s, helpers = [], now = Date.now(), detail = null) {
     for (const x of h.steps) {
       const c = stepCost(x, loadedOf(h));
       r.helpers += x.input + x.read + x.write5m + x.write1h + x.output; if (!next || x.at < next.at) r.end = Math.max(r.end, x.at);
+      spend(r, x.at, x.input + x.read + x.write5m + x.write1h + x.output);
       if (c) r.cost += c.total; else r.priced = false;
     }
   }
   return list.map((r, i) => ({ at: r.at, end: r.end, text: r.text, steps: r.steps, helperCount: r.helperCount, ...Object.fromEntries(PARTS.map(p => [p, r[p]])),
     total: PARTS.reduce((n, p) => n + r[p], 0), cost: r.priced ? +r.cost.toFixed(4) : null,
-    working: i === list.length - 1 && isWorking(s, now), ...(r.more && { more: r.more }) }));
+    working: i === list.length - 1 && isWorking(s, now), ...(r.more && { more: r.more }), ...(r.used && { used: r.used }), ...(r.last && { last: r.last }), ...(r.lastOwn && { lastOwn: r.lastOwn }) }));
 }
 
 // The run to show first: the newest one that isn't a command of this plugin, as

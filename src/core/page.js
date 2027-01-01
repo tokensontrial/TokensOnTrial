@@ -3,7 +3,7 @@
 // someone who has the key from the link. It stops by itself when unused.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
 const { remove: wipe } = require('./remove');
-const { writeFile } = require('./history'), { runsOf, sessionsOf, helpersOf, lead, latest, isReal } = require('./runs'), { Daily, total } = require('./daily'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview, wide } = require('./overview'), { Tools } = require('./tools'), { log } = require('./log'), { recent } = require('./recent'), { stack } = require('./stack'), { walk } = require('./walk'), { detailOf, filesOf } = require('./detail'), online = require('./online'), live = require('./live'), plan = require('./plan'), { HABITS } = require('./habits'), { failedRun } = require('./fails');
+const { writeFile } = require('./history'), { runsOf, sessionsOf, helpersOf, lead, latest, isReal } = require('./runs'), { Daily, total } = require('./daily'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview, wide } = require('./overview'), { Tools } = require('./tools'), { log } = require('./log'), { recent } = require('./recent'), { stack } = require('./stack'), { walkAll } = require('./walk'), { detailOf, filesOf } = require('./detail'), online = require('./online'), live = require('./live'), plan = require('./plan'), { HABITS } = require('./habits'), { failedRun } = require('./fails');
 const { PLACES } = require('./tickets'), { system } = require('./program');
 const { App } = require('./app'), { VERSION, later, newer } = require('./version'), { lock } = require('./lock');
 const PORT = 47821, HOST = '127.0.0.1', ASSETS = __dirname;
@@ -51,9 +51,11 @@ function report({ core, daily }, want, place) {
   const own = place && every.filter(s => codeOf(s.project) === place), all = own && own.length ? own : every, pick = all.find(s => s.id === want) || latest(all);
   const on = s => !b.off.includes(s.id);
   const out = { every: b.on, projects: [...projects.values()].map(({ id, name, roots }) => ({ id, name, folders: roots.size })), count: all.length, session: null };
-  const here = p => !(own && own.length) || codeOf(p) === place, stacked = (l, one) => stack(core.projects.filter(here), l.filter(on), { all: one, sent: (core.sent || []).filter(x => here(x.project)), off: id => b.off.includes(id) });
+  const here = p => !(own && own.length) || codeOf(p) === place, now = Date.now(), stacked = (l, one) => stack(core.projects.filter(here), l.filter(on), { now, all: one, sent: (core.sent || []).filter(x => here(x.project)), off: id => b.off.includes(id) });
   // The first message ever has no session with numbers yet.
   if (!pick) return b.on ? { ...out, stack: stacked([], false) } : out;
+  // A session that went on in another folder has two logs with one name.
+  const picked = want && pick.id === want ? all.filter(s => s.id === want) : null;
   out.session = { id: pick.id, name: pick.name, began: (pick.session.runs[0] || {}).at || pick.session.steps[0].at, last: pick.last, project: pick.project.name, from: pick.from, titled: pick.titled, on: on(pick), byProject: pick.byProject, runs: null };
   // Trims and tools work on one project's folder. With everything shown that's the newest session's that has one.
   const at = want === pick.id || own && own.length || pick.project.root ? pick : latest(all.filter(s => s.project.root)) || pick; out.edits = { session: at.id, project: at.project.name };
@@ -62,9 +64,9 @@ function report({ core, daily }, want, place) {
   const mine = pick.byProject && all.find(s => !s.byProject && isReal(s)); if (mine) out.ownLast = mine.last;
   if (other) out.newer = { last: other.last, working: (runsOf(other.session).pop() || {}).working === true };
   // The slider: the picked session, or every session in the list above.
-  if (b.on) { const l = want && pick.id === want ? [pick] : all; out.recent = recent(core.projects, l.filter(on), Date.now(), p => filesOf(core, p)); out.recentHidden = l.filter(s => !on(s)).length; }
+  if (b.on) { const l = picked || all; out.recent = recent(core.projects, l.filter(on), now, p => filesOf(core, p)); out.recentHidden = picked ? Number(!on(pick)) : l.filter(s => !on(s)).length; }
   // Beside it on the left: the runs of the same sessions.
-  if (b.on) { const one = !!want && pick.id === want; out.stack = stacked(one ? [pick] : all, one); }
+  if (b.on) { out.stack = stacked(picked || all, !!picked); }
   if (!b.on || !on(pick)) return out;
   const helpers = helpersOf(core.projects, pick), made = runsOf(pick.session, helpers, Date.now(), detailOf(pick.session, filesOf(core, pick.project)));
   // Added here and not in the runs themselves, so it can't end up on the person's own site.
@@ -112,7 +114,7 @@ function create({ core, daily, key, build = codeNow(), exec, machine, onUse = ()
   const updateOf = () => { const v = newer(at.home); return v && { version: v, icon: shortcut.status(daily, machine).on && shortcut.opens(at.home) === v }; };
   const get = {
     '/data': q => ({ ...report({ core, daily }, q.get('session'), q.get('project')), check: suggest.job, comeBack: daily.settings().comeBack !== false, openDone: daily.settings().openDone !== false, share: share.status(), shortcut: shortcut.status(daily, machine), live: live.status(daily), plan: plan.status(at), zone: zoneOf(daily), app: { on: readsApp(), found: app.found(), ...core.seenInApp }, online: online.show(path.dirname(daily.file)), build, version: VERSION, update: updateOf() }),
-    '/walk': q => { const p = pickOf(q.get('session')), b = breakdown(daily); need(b.on && !b.off.includes(p.id)); return walk({ projects: core.projects, wordsOf: core.adapter.wordsOf, files: filesOf(core, p.project) }, p, Number(q.get('at'))); },
+    '/walk': q => { const p = pickOf(q.get('session')), b = breakdown(daily); need(b.on && !b.off.includes(p.id)); return walkAll({ projects: core.projects, wordsOf: core.adapter.wordsOf, files: x => filesOf(core, x.project) }, [p, ...sessionsOf(core.projects).filter(x => x.id === p.id && x.session !== p.session)], Number(q.get('at'))); },
     '/time': q => { const from = q.get('from'), to = q.get('to'); need(isDay(from) && isDay(to)); const pick = pickOf(q.get('session')); return overview({ core, daily }, q.get('wide') === '1' ? spanOf({ core, daily }, q.get('project'), pick) : pick.project, { from, to }); },
     '/sessions': q => sessionList(core, q.get('project')),
     '/log': q => { const n = Number(q.get('count')), b = breakdown(daily); need(Number.isInteger(n) && n > 0 && n <= 5000); const project = q.get('project') || null, session = q.get('session') || null; return b.on ? log({ core, off: id => b.off.includes(id), only: project && (p => codeOf(p) === project), session }, n) : { turnedOff: true, count: 0, hidden: 0, list: [] }; },

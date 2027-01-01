@@ -1,6 +1,6 @@
 {
   "name": "tokens-on-trial",
-  "version": "0.9.52",
+  "version": "0.9.53",
   "description": "See what Claude Code loads before it starts work, and trim what you don’t need.",
   "license": "MIT",
   "author": "TheBigOso",
@@ -14,7 +14,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test test/core.test.js test/lists.test.js test/plugin.test.js test/page.test.js test/suggest.test.js test/share.test.js test/overview.test.js test/repeats.test.js test/saved-days.test.js test/savings.test.js test/folders.test.js test/leftovers.test.js test/rules.test.js test/review.test.js test/reloads.test.js test/settings.test.js test/trial.test.js test/habits.test.js test/fails.test.js test/wording.test.js test/safety.test.js test/accuracy.test.js test/examples.test.js test/unknown.test.js test/copies.test.js test/shared-ids.test.js test/stats-numbers.test.js test/shortcut.test.js test/count-now.test.js test/log.test.js test/project-runs.test.js test/online.test.js test/recent.test.js test/walk.test.js test/detail.test.js test/page-tabs.test.js test/stack.test.js test/spent.test.js test/live.test.js test/twice.test.js test/plan.test.js test/card.test.js test/suggestions.test.js test/remove.test.js test/keep-days.test.js",
+    "test": "node --test test/core.test.js test/lists.test.js test/share-of-time.test.js test/plugin.test.js test/page.test.js test/suggest.test.js test/share.test.js test/overview.test.js test/repeats.test.js test/saved-days.test.js test/savings.test.js test/folders.test.js test/leftovers.test.js test/rules.test.js test/review.test.js test/reloads.test.js test/settings.test.js test/trial.test.js test/habits.test.js test/fails.test.js test/wording.test.js test/safety.test.js test/accuracy.test.js test/examples.test.js test/unknown.test.js test/copies.test.js test/shared-ids.test.js test/stats-numbers.test.js test/shortcut.test.js test/count-now.test.js test/log.test.js test/project-runs.test.js test/online.test.js test/recent.test.js test/walk.test.js test/detail.test.js test/page-tabs.test.js test/stack.test.js test/spent.test.js test/live.test.js test/twice.test.js test/plan.test.js test/card.test.js test/suggestions.test.js test/remove.test.js test/keep-days.test.js",
     "sync:plugin": "node scripts/sync-plugin.js"
   }
 }
