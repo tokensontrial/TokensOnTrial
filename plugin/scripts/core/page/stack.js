@@ -19,7 +19,7 @@ const order = (keys, has, limit, isOpen, still) => still ? has : keys.filter((k,
 const sayState = { waiting: 'Claude is working', working: 'Claude is working', done: 'Finished', stopped: 'Stopped', quiet: 'Not finished' };
 function noteOf(r) {
   const used = `${stepsOf(r.steps, r.helperCount)}, ${num(r.total)} tokens`;
-  return [r.state === 'waiting' ? 'Claude is working, numbers coming' : r.state === 'working' ? `Claude is working. So far ${used}` : r.state === 'stopped' ? `You stopped it ${when(r.end)}. ${used}` : r.state === 'quiet' ? `No news since ${when(lastOf(r))}. ${used}` : `${used}, ${when(lastOf(r))}`].join('');
+  return [r.state === 'waiting' ? 'Claude is working, numbers coming' : r.state === 'working' ? `Claude is working. So far ${used}` : r.state === 'stopped' ? `You stopped it ${whenClock(r.stopped || r.end)}. ${used}` : r.state === 'quiet' ? `Last news ${whenClock(lastOf(r))}. ${used}` : `${used}, ${whenClock(lastOf(r))}`].join('');
 }
 // Where a run belongs: its project, then the Claude project that started it, or the session's name.
 // A session that is only known by its first message says nothing new on that message.
