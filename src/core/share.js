@@ -73,7 +73,8 @@ class Share {
     return new Promise((ok, no) => {
       let at; try { at = program('git'); } catch { return no(new Error('Git isn’t installed on this computer.')); }
       const c = spawn(at, ['-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', '-c', 'protocol.ext.allow=never', '-c', 'core.fsmonitor=false', ...args], { cwd, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); let out = '', err = '';
-      const t = setTimeout(() => c.kill(), 180e3);
+      // What git itself started can go on and hold these open, so don't wait for it.
+      const t = setTimeout(() => { c.kill(); c.stdout.destroy(); c.stderr.destroy(); c.unref(); no(new Error('Git got no answer in time.')); }, this.gitLimit || 180e3);
       c.stdout.on('data', d => out += d); c.stderr.on('data', d => err += d);
       c.on('error', e => { clearTimeout(t); no(new Error(e.code === 'ENOENT' ? 'Git isn’t installed on this computer.' : e.message)); });
       c.on('close', n => { clearTimeout(t); if (n === 0) ok(out.trim()); else no(new Error(err.trim().split('\n').filter(l => l && !l.startsWith('hint:')).slice(0, 4).join(' ') || 'Git stopped before it finished.')); });

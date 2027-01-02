@@ -162,3 +162,6 @@ header .brand small { display: block; font-size: 13px; font-weight: 400; line-he
 .way li::after { content: '↓'; position: absolute; left: 0; right: 0; top: 100%; text-align: center; font-size: 22px; line-height: 34px; color: var(--soft); }
 .flow .from { font-size: 13px; font-weight: 800; line-height: 1.4; padding: 1px 10px; margin-bottom: 4px; border-radius: 99px; border: 1px solid var(--ink); color: var(--bg); background: var(--ink); } .flow .from.code { color: var(--ink); background: var(--bg); }
 #last h1, #last p, #online, #stack .pod-tags span, .found-row, #picks { overflow-wrap: anywhere; } .pod-tags span { max-width: 100%; box-sizing: border-box; }
+.steps { margin: 14px 0; padding-left: 22px; } .steps li { margin: 6px 0; overflow-wrap: anywhere; } .field { display: grid; gap: 4px; margin: 12px 0; max-width: 460px; } .field b { font-weight: 600; } #wayForm .row { margin: 14px 0; } #wayList small, #wayForm p { overflow-wrap: anywhere; } .late { color: var(--ink); font-weight: 600; } .way-on + .way-on { margin-top: 10px; }
+a.go { display: inline-block; font-weight: 600; padding: 10px 18px; border: 1px solid var(--slate); border-radius: 6px; }
+#wayForm a { color: inherit; }

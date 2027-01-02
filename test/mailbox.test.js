@@ -43,7 +43,7 @@ test('closing the mailbox stops the sending, and a public repository is refused 
   const say = (b, status, v) => { b.ask = async () => ({ status, json: async () => v }); };
   for (const b of [s.pc.box, chat.box]) { say(b, 200, { private: false }); await assert.rejects(b.check('https://github.com/me/data'), /public/); say(b, 403); await assert.rejects(b.check('http://local@127.0.0.1:99/git/me/data'), /couldn’t be asked/); say(b, 404); await b.check('https://github.com/me/data'); say(b, 200, { private: true }); await b.check('git@github.com:me/data.git'); }
   chat.box.sure = null; say(chat.box, 200, { private: false }); await assert.rejects(chat.box.leave('https://github.com/me/data', make), /public/); assert.ok(!fs.existsSync(chat.box.clone));
-  assert.equal(await chat.box.leave(s.repo, make), true); assert.deepEqual(await s.pc.box.disconnect(), { told: true, error: null }); assert.equal(s.pc.box.status(), null); assert.equal(await chat.box.leave(s.repo, make), false);
+  assert.equal(await chat.box.leave(s.repo, make), true); assert.deepEqual(await s.pc.box.disconnect(), { told: true, error: null, missed: null }); assert.equal(s.pc.box.status(), null); assert.equal(await chat.box.leave(s.repo, make), false);
   const other = path.join(s.base, 'other'); git(s.base, 'init', '-q', '-b', 'main', other); fs.writeFileSync(path.join(other, 'app.js'), 'x'); git(other, 'add', '-A'); git(other, '-c', 'user.name=a', '-c', 'user.email=a@b', 'commit', '-qm', 'x'); await assert.rejects(s.pc.box.connect(other), /other files/);
 });
 
@@ -133,4 +133,16 @@ test('closing the mailbox keeps unsent counts, and a broken copy is made anew', 
   try { await c.post('/v1/logs', report(event())); await c.s.go(); assert.equal(c.s.state().changed, true); await s.pc.box.connect(s.repo); await c.s.go(); assert.equal(c.s.state().changed, false); } finally { c.close(); }
   for (const f of ['refs/heads/main.lock', 'refs/remotes/origin/main.lock', 'index']) { fs.writeFileSync(path.join(chat.box.clone, '.git', f), ''); assert.equal(await chat.box.leave(s.repo, () => ({ version: 1, id: B, kind: 'chat', project: f, name: null, runs: [] })), true, f); }
   fs.writeFileSync(s.pc.box.lock, String(process.pid)); setTimeout(() => fs.rmSync(s.pc.box.lock), 700); assert.equal((await s.pc.box.disconnect()).told, true); assert.equal(await chat.box.leave(s.repo, () => null), false);
+});
+
+test('disconnecting brings the newest counts in first, or says that it couldn’t', async () => {
+  const s = await setup(), chat = place(s.base, 'chat'), make = n => () => ({ version: 1, id: A, kind: 'task', project: 'Garden', name: 'Beans', runs: [{ id: 'prompt-0001', part: 'aaaa', at: 1, end: 2, steps: n, fresh: n, read: 0, written: 0, done: true }] });
+  await chat.box.leave(s.repo, make(3)); assert.deepEqual(await s.pc.box.disconnect(), { told: true, error: null, missed: null }); assert.equal(s.pc.box.chats()[0].runs[0].steps, 3);
+  await s.pc.box.connect(s.repo); fs.renameSync(s.repo, s.repo + '-gone'); const d = await s.pc.box.disconnect(); assert.equal(d.told, false); assert.ok(d.missed);
+});
+
+test('a git server that never answers doesn’t hold things up', { skip: process.platform === 'win32' }, async () => {
+  const s = await setup(), seen = new Set(), server = require('net').createServer(c => { seen.add(c); c.on('error', () => {}); }); await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+  s.pc.box.gitLimit = 500; const t = Date.now();
+  try { await assert.rejects(s.pc.box.git(['ls-remote', `http://127.0.0.1:${server.address().port}/x.git`], { cwd: s.base }), /no answer in time/); assert.ok(Date.now() - t < 5000); } finally { for (const c of seen) c.destroy(); server.close(); }
 });

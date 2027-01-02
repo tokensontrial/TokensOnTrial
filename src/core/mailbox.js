@@ -5,7 +5,7 @@
 // there. That place is a git repository. Anything with the same four methods
 // (check, put, fetch, drop) can stand in for it.
 const fs = require('fs'), path = require('path');
-const { Share, checkRepo } = require('./share'), { writeFile } = require('./history'), { remove: wipe } = require('./remove');
+const { Share, checkRepo } = require('./share'), { writeFile } = require('./history'), { remove: wipe } = require('./remove'), { lock } = require('./lock');
 const MARK = 'tokens-on-trial-mailbox.json', BOX = 'chats', GAP = 2 * 60e3, BIGGEST = 1e6, MOST = 10000, RUNS = 4000, TRIES = 5, SURE = 30 * 60e3;
 const ALLOWED = ['.git', 'README.md', '.gitattributes', '.gitignore', 'LICENSE'];
 const isId = v => typeof v === 'string' && /^[\w-]{8,100}$/.test(v), count = v => Number.isSafeInteger(v) && v >= 0;
@@ -36,7 +36,39 @@ function whole(runs) {
   for (const { part, ...r } of [...runs].sort((a, b) => a.end - b.end)) { const o = by.get(r.id); by.set(r.id, !o ? r : { ...r, at: Math.min(o.at, r.at), steps: o.steps + r.steps, fresh: o.fresh + r.fresh, read: o.read + r.read, written: o.written + r.written }); }
   return [...by.values()];
 }
+// Two copies of one chat's counts, part by part. A part only grows, so of two copies the
+// one with more steps holds the other. That way nothing is added twice or lost when the
+// workspace is made anew or put back to an earlier state.
+function merge(old, runs) {
+  const parts = l => { const by = new Map(); for (const r of l) { const k = r.part || ''; if (!by.has(k)) by.set(k, []); by.get(k).push(r); } return by; }, steps = l => l.reduce((n, r) => n + r.steps, 0);
+  const all = parts(old); for (const [k, l] of parts(runs)) if (!all.has(k)) all.set(k, l); else if (steps(l) >= steps(all.get(k))) {
+    // A run that was finished and has no step more is still finished, whatever an older copy says.
+    const was = new Map(all.get(k).map(r => [r.id, r])); all.set(k, l.map(r => { const o = was.get(r.id); return o && o.done && !r.done && o.steps === r.steps ? { ...r, done: true } : r; }));
+  }
+  // Only a chat with more runs than fit has its older ones added up, in its longest part.
+  for (;;) { const list = [...all], over = list.reduce((n, [, l]) => n + l.length, 0) - RUNS, [k, l] = list.reduce((a, b) => b[1].length > a[1].length ? b : a, ['', []]); if (over <= 0 || l.length < 2) return list.flatMap(([, l]) => l); all.set(k, short(l, Math.max(1, l.length - over))); }
+}
+// A very long part keeps its newest runs, and the older ones as one.
+function short(runs, most = RUNS) {
+  const l = [...runs].sort((a, b) => a.end - b.end); if (l.length <= most) return l;
+  const old = l.splice(0, l.length - most + 1), sum = k => old.reduce((n, r) => n + r[k], 0);
+  return [{ id: 'older-runs', ...(old[0].part && { part: old[0].part }), at: Math.min(...old.map(r => r.at)), end: Math.max(...old.map(r => r.end)), steps: sum('steps'), fresh: sum('fresh'), read: sum('read'), written: sum('written'), done: true }, ...l];
+}
 const totalOf = r => r.fresh + r.read + r.written;
+
+const readChat = f => { try { if (fs.statSync(f).size > BIGGEST) return null; return clean(JSON.parse(fs.readFileSync(f, 'utf8'))); } catch { return null; } };
+// Puts a chat's counts with what is already here. The same chat can come in more than
+// once, in parts or from two places, so nothing that's here is lost or counted again.
+// The names come from the copy that knows the chat's earliest run: a chat in a
+// workspace made anew can't know its first message, and what it found can be wrong.
+function take(folder, v) {
+  fs.mkdirSync(folder, { recursive: true }); const free = lock(path.dirname(folder), 'online-chats.lock', 5000); if (!free) throw new Error('Another program is saving counts right now. It’s tried again later.');
+  try {
+    const f = path.join(folder, v.id + '.json'), old = readChat(f), first = c => c.runs.reduce((n, r) => Math.min(n, r.at), Infinity), named = c => !!(c.project || c.name), names = old && named(old) && !(named(v) && first(v) < first(old)) ? old : v;
+    const c = clean({ version: 1, id: v.id, kind: names.kind, project: names.project, name: names.name, runs: old ? merge(old.runs, v.runs) : v.runs }); if (!c) throw new Error('The counts of that chat can’t be read.');
+    if (!old || JSON.stringify(old) !== JSON.stringify(c)) writeFile(f, JSON.stringify(c));
+  } finally { free(); }
+}
 
 const marked = dir => { try { const f = path.join(dir, MARK); return fs.lstatSync(f).isFile() && JSON.parse(fs.readFileSync(f, 'utf8')).made === 'tokens-on-trial'; } catch { return false; } };
 // An online workspace starts empty, so it holds no settings. The repository
@@ -55,7 +87,7 @@ class Mailbox extends Share {
     this.folder = path.join(this.home, 'online-chats'); this.ask = o.fetch || fetch; this.every = o.every === undefined ? GAP : o.every;
   }
   settings() { const s = this.daily.settings().mailbox; return s && typeof s.repo === 'string' ? s : null; }
-  status() { const s = this.settings(), t = this.state(); return s ? { repo: s.repo, fetched: t.fetched || null, error: t.error || null } : null; }
+  status() { const s = this.settings(), t = this.state(); return s ? { place: 'github', repo: s.repo, since: s.since || 0, fetched: t.fetched || null, error: t.error || null } : null; }
 
   // A public repository would show the counts to anyone. Without a clear answer it's a no.
   async check(repo) {
@@ -103,16 +135,18 @@ class Mailbox extends Share {
       fs.writeFileSync(path.join(this.clone, MARK), JSON.stringify({ made: 'tokens-on-trial', version: 1 }) + '\n');
       fs.writeFileSync(path.join(this.clone, 'README.md'), '# Token counts from online chats\n\nTokens On Trial leaves token counts, times, and the names of projects and tasks here, never messages. Keep this repository private.\n');
     }, true));
-    this.daily.set({ mailbox: { repo } }); this.note({ tried: 0, fetched: null, error: null }); await this.pull(true); return this.status();
+    this.daily.set({ mailbox: { repo, since: Date.now() } }); this.note({ tried: 0, fetched: null, error: null }); await this.pull(true); return this.status();
   }
   // Taking the mark away also tells online chats to stop sending. What was fetched stays until it's cleared.
   // It ends here in any case, also when the repository is gone or can't be reached.
   async disconnect() {
-    const s = this.settings(); if (!s) return null; let error = null;
+    const s = this.settings(); if (!s) return null; let error = null, got = false;
+    // What chats sent up to now still counts.
+    this.note({ error: null }); for (let i = 0; i < 40 && !(got = await this.pull(true)) && !this.state().error; i++) await wait(500); const missed = got ? null : this.state().error || 'Another program is still fetching.';
     const close = () => this.put(s.repo, 'Close the mailbox', () => { wipe(path.join(this.clone, MARK), { force: true }); }, true).then(() => true);
     // The page can be fetching just now. That takes a moment, so wait for it.
     let took = false; try { for (let i = 0; i < 60 && !(took = await this.locked(close, true)); i++) await wait(500); if (!took) throw Object.assign(new Error('The page is fetching right now, so nothing has changed. Try again in a minute.'), { busy: true }); } catch (e) { if (e.busy) throw e; error = e.message.slice(0, 300); }
-    this.daily.set({ mailbox: undefined }); wipe(this.clone, { recursive: true, force: true }); wipe(this.stateFile, { force: true }); return { told: !error, error };
+    this.daily.set({ mailbox: undefined }); wipe(this.clone, { recursive: true, force: true }); wipe(this.stateFile, { force: true }); return { told: !error, error, missed };
   }
   clear() { const had = fs.existsSync(this.folder); wipe(this.folder, { recursive: true, force: true }); return had; }
   // From the repository into the folder that the page reads. A problem here must
@@ -126,13 +160,13 @@ class Mailbox extends Share {
         let list = []; try { list = fs.readdirSync(path.join(this.clone, BOX), { withFileTypes: true }); } catch { /* no chat has sent anything yet */ }
         for (const e of list.filter(e => e.isFile() && e.name.endsWith('.json')).slice(0, MOST)) {
           const v = this.read(path.join(this.clone, BOX, e.name)); if (!v || v.id + '.json' !== e.name) continue;
-          const to = path.join(this.folder, e.name), text = JSON.stringify(v); let was = null; try { was = fs.readFileSync(to, 'utf8'); } catch { /* new */ } if (was !== text) writeFile(to, text);
+          take(this.folder, v);
         }
         this.note({ fetched: Date.now(), error: null }); return true;
       }, true);
     } catch (e) { try { this.note({ error: e.message.slice(0, 300) }); } catch { /* the next one tries again */ } return false; }
   }
-  read(f) { try { if (fs.statSync(f).size > BIGGEST) return null; return clean(JSON.parse(fs.readFileSync(f, 'utf8'))); } catch { return null; } }
+  read(f) { return readChat(f); }
   chats() { let l = []; try { l = fs.readdirSync(this.folder); } catch { /* nothing fetched yet */ } return l.filter(f => f.endsWith('.json')).map(f => this.read(path.join(this.folder, f))).filter(Boolean).map(c => ({ ...c, runs: whole(c.runs) })); }
 
   // In an online chat. make gives the chat's counts, and can read what was sent before
@@ -149,4 +183,4 @@ class Mailbox extends Share {
   }
 }
 
-module.exports = { Mailbox, onGitHub, clean, line, findMailbox, totalOf, MARK, BOX, RUNS, whole };
+module.exports = { Mailbox, onGitHub, clean, line, findMailbox, totalOf, MARK, BOX, RUNS, BIGGEST, whole, merge, short, take, readChat };
