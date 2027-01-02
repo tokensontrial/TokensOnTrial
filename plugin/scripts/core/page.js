@@ -3,11 +3,11 @@
 // someone who has the key from the link. It stops by itself when unused.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
 const { remove: wipe } = require('./remove');
-const { writeFile } = require('./history'), { runsOf, sessionsOf, helpersOf, lead, latest, isReal } = require('./runs'), { Daily, total } = require('./daily'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview, wide } = require('./overview'), { Tools } = require('./tools'), { log } = require('./log'), { recent } = require('./recent'), { stack } = require('./stack'), { walkAll } = require('./walk'), { detailOf, filesOf } = require('./detail'), online = require('./online'), { Mailbox } = require('./mailbox'), live = require('./live'), plan = require('./plan'), { HABITS } = require('./habits'), { failedRun } = require('./fails');
+const { writeFile } = require('./history'), { runsOf, sessionsOf, helpersOf, lead, latest, isReal } = require('./runs'), { Daily, total } = require('./daily'), { Suggest, WHEN } = require('./suggest'), { Share } = require('./share'), { overview, wide } = require('./overview'), { Tools } = require('./tools'), { log } = require('./log'), { recent } = require('./recent'), { stack } = require('./stack'), { walkAll } = require('./walk'), { detailOf, filesOf } = require('./detail'), online = require('./online'), { Ways, isPlace } = require('./ways'), live = require('./live'), plan = require('./plan'), { HABITS } = require('./habits'), { failedRun } = require('./fails');
 const { PLACES } = require('./tickets'), { system } = require('./program');
 const { App } = require('./app'), { VERSION, later, newer } = require('./version'), { lock } = require('./lock');
 const PORT = 47821, HOST = '127.0.0.1', ASSETS = __dirname;
-const FILES = { '/': ['page/index.html', 'text/html'], '/more.js': ['page/more.js', 'text/javascript'], '/walk.js': ['page/walk.js', 'text/javascript'], '/stack.js': ['page/stack.js', 'text/javascript'], '/view.js': ['page/view.js', 'text/javascript'], '/card.js': ['page/card.js', 'text/javascript'], '/live.js': ['page/live.js', 'text/javascript'], '/picker.js': ['page/picker.js', 'text/javascript'], '/page.js': ['page/page.js', 'text/javascript'], '/page.css': ['page/page.css', 'text/css'],
+const FILES = { '/': ['page/index.html', 'text/html'], '/more.js': ['page/more.js', 'text/javascript'], '/walk.js': ['page/walk.js', 'text/javascript'], '/stack.js': ['page/stack.js', 'text/javascript'], '/view.js': ['page/view.js', 'text/javascript'], '/ways.js': ['page/ways.js', 'text/javascript'], '/card.js': ['page/card.js', 'text/javascript'], '/live.js': ['page/live.js', 'text/javascript'], '/picker.js': ['page/picker.js', 'text/javascript'], '/page.js': ['page/page.js', 'text/javascript'], '/page.css': ['page/page.css', 'text/css'],
   '/about.js': ['page/about.js', 'text/javascript'], '/look.css': ['look/look.css', 'text/css'], '/manrope.woff2': ['look/manrope.woff2', 'font/woff2'],
   '/tot-logo.svg': ['look/tot-logo.svg', 'image/svg+xml'], '/tot-icon.svg': ['look/tot-icon.svg', 'image/svg+xml'] };
 const stateFile = home => path.join(home, 'page.json');
@@ -92,7 +92,7 @@ function spanOf({ core, daily }, place, pick) {
   return parts.length > 1 || parts.length && daily.gone(core.projects).some(p => p.name === name && Object.keys(p.days).length) ? wide(core, name, parts, n => n === name) : parts[0] || pick.project;
 }
 
-function create({ core, daily, mailbox = new Mailbox({ core, daily }), key, build = codeNow(), exec, machine, onUse = () => {}, onSeen = () => {}, onLeave = () => {}, onStart = () => {}, onStop = () => {} }) {
+function create({ core, daily, mailbox = new Ways({ core, daily }), key, build = codeNow(), exec, machine, onUse = () => {}, onSeen = () => {}, onLeave = () => {}, onStart = () => {}, onStop = () => {} }) {
   // Asked for here, because the shortcut needs this file too.
   const shortcut = require('./shortcut'), at = { home: path.dirname(daily.file), core, daily, exec, machine };
   // Read once, so a page that's open keeps working while its folder is replaced.
@@ -113,7 +113,7 @@ function create({ core, daily, mailbox = new Mailbox({ core, daily }), key, buil
   // A newer copy than this one, and whether the icon opens it already.
   const updateOf = () => { const v = newer(at.home); return v && { version: v, icon: shortcut.status(daily, machine).on && shortcut.opens(at.home) === v }; };
   const get = {
-    '/data': q => ({ ...report({ core, daily }, q.get('session'), q.get('project')), check: suggest.job, comeBack: daily.settings().comeBack !== false, openDone: daily.settings().openDone !== false, share: share.status(), shortcut: shortcut.status(daily, machine), live: live.status(daily), plan: plan.status(at), zone: zoneOf(daily), app: { on: readsApp(), found: app.found(), ...core.seenInApp }, online: online.show(path.dirname(daily.file), Date.now(), mailbox.chats()), mailbox: mailbox.status(), build, version: VERSION, update: updateOf() }),
+    '/data': q => ({ ...report({ core, daily }, q.get('session'), q.get('project')), check: suggest.job, comeBack: daily.settings().comeBack !== false, openDone: daily.settings().openDone !== false, share: share.status(), shortcut: shortcut.status(daily, machine), live: live.status(daily), plan: plan.status(at), zone: zoneOf(daily), app: { on: readsApp(), found: app.found(), ...core.seenInApp }, online: online.show(path.dirname(daily.file), Date.now(), mailbox.chats()), mailbox: mailbox.status(), signing: mailbox.signing(), build, version: VERSION, update: updateOf() }),
     '/walk': q => { const p = pickOf(q.get('session')), b = breakdown(daily); need(b.on && !b.off.includes(p.id)); return walkAll({ projects: core.projects, wordsOf: core.adapter.wordsOf, files: x => filesOf(core, x.project) }, [p, ...sessionsOf(core.projects).filter(x => x.id === p.id && x.session !== p.session)], Number(q.get('at'))); },
     '/time': q => { const from = q.get('from'), to = q.get('to'); need(isDay(from) && isDay(to)); const pick = pickOf(q.get('session')); return overview({ core, daily }, q.get('wide') === '1' ? spanOf({ core, daily }, q.get('project'), pick) : pick.project, { from, to }); },
     '/sessions': q => sessionList(core, q.get('project')),
@@ -140,6 +140,12 @@ function create({ core, daily, mailbox = new Mailbox({ core, daily }), key, buil
     '/zone': v => { need(v.zone === null || isZone(v.zone)); daily.set({ timeZone: v.zone }); },
     '/shortcut': v => { need(typeof v.on === 'boolean'); return v.on ? shortcut.add(at) : shortcut.remove(at); },
     '/share': v => { need(typeof v.on === 'boolean'); share.turn(v.on); },
+    '/online/connect': v => { need(isPlace(v.place) && ['repo', 'address', 'client', 'secret'].every(k => v[k] === undefined || typeof v[k] === 'string' && v[k].length < 1000)); return mailbox.connect(v); },
+    '/online/code': v => mailbox.code(need(typeof v.code === 'string' && v.code.length < 3000, v.code)),
+    '/online/cancel': () => mailbox.stop(),
+    // These hold a key, so they're only given when the person presses Copy.
+    '/online/settings': v => ({ text: mailbox.settings(need(isPlace(v.place), v.place)) }),
+    '/online/disconnect': async v => ({ done: await mailbox.disconnect(need(isPlace(v.place), v.place)) }),
     '/check': v => { const project = folderOf(v.session); if (v.claude === true) return suggest.start(project); if (suggest.job && !suggest.job.running && suggest.job.error) suggest.job = null; suggest.list(project, { check: true }); },
     '/preview': v => suggest.preview(folderOf(v.session), need(isIds(v.ids), v.ids)),
     '/apply': v => ({ id: suggest.apply(folderOf(v.session), need(isIds(v.ids), v.ids), String(v.code)) }),
@@ -205,7 +211,7 @@ function create({ core, daily, mailbox = new Mailbox({ core, daily }), key, buil
       send(404, { error: 'Nothing here.' });
     } catch (e) { if (!res.headersSent) send(e.code === 400 ? 400 : 409, { error: e.message }); else res.end(); }
   });
-  server.on('close', () => suggest.stop());
+  server.on('close', () => { suggest.stop(); mailbox.stop(); });
   return Object.assign(server, { pause, paused: () => paused, asking: () => !!(suggest.job && suggest.job.running) });
 }
 

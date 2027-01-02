@@ -5,10 +5,8 @@
 // program, in the same workspace. It keeps the counts, drops everything else,
 // and leaves them in the person's private mailbox. It uses no Claude tokens.
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto'), { spawn } = require('child_process');
-const { writeFile } = require('./history'), { Mailbox, onGitHub, findMailbox, line, RUNS } = require('./mailbox'), { checkRepo } = require('./share');
-const PORT = 47822, HOST = '127.0.0.1', GAP = 2 * 60e3, SETTLE = 7000, BIGGEST = 20e6, FIRST = 1.6e12, LATE = 5000;
-// Goes into the online workspace's settings once. Nothing here is secret.
-const SETTINGS = { CLAUDE_CODE_ENABLE_TELEMETRY: '1', OTEL_LOGS_EXPORTER: 'otlp', OTEL_EXPORTER_OTLP_PROTOCOL: 'http/json', OTEL_EXPORTER_OTLP_ENDPOINT: `http://${HOST}:${PORT}` };
+const { writeFile } = require('./history'), { Mailbox, onGitHub, findMailbox, line, merge, short } = require('./mailbox'), { checkRepo } = require('./share'), { SETTINGS, PORT, HOST, fromEnv, leave } = require('./ways');
+const GAP = 2 * 60e3, SETTLE = 7000, BIGGEST = 20e6, FIRST = 1.6e12, LATE = 5000;
 const isOnline = (env = process.env) => env.CLAUDE_CODE_REMOTE === 'true' && /^(cse|session)_\w{8,90}$/.test(env.CLAUDE_CODE_REMOTE_SESSION_ID || '');
 // The same id that the Claude app shows for the chat.
 const chatId = (env = process.env) => env.CLAUDE_CODE_REMOTE_SESSION_ID.replace(/^cse_/, 'session_');
@@ -36,22 +34,6 @@ function addTo(runs, x, part, stopped = 0) {
   let r = runs.find(r => r.id === x.run && r.part === part); if (!r) runs.push(r = { id: x.run, part, at: x.at - x.took, end: x.at, steps: 0, fresh: 0, read: 0, written: 0, done: x.at <= stopped });
   r.at = Math.min(r.at, x.at - x.took); r.end = Math.max(r.end, x.at); r.steps++; r.fresh += x.fresh; r.read += x.read; r.written += x.written; if (x.at > stopped + LATE) r.done = false;
 }
-// The mailbox's copy and ours, part by part. A part only grows, so of two copies the
-// one with more steps holds the other. That way nothing is added twice or lost when the
-// workspace is made anew or put back to an earlier state.
-function merge(old, runs) {
-  const parts = l => { const by = new Map(); for (const r of l) { const k = r.part || ''; if (!by.has(k)) by.set(k, []); by.get(k).push(r); } return by; }, steps = l => l.reduce((n, r) => n + r.steps, 0);
-  const all = parts(old); for (const [k, l] of parts(runs)) if (!all.has(k) || steps(l) >= steps(all.get(k))) all.set(k, l);
-  // Only a chat with more runs than fit has its older ones added up, in its longest part.
-  for (;;) { const list = [...all], over = list.reduce((n, [, l]) => n + l.length, 0) - RUNS, [k, l] = list.reduce((a, b) => b[1].length > a[1].length ? b : a, ['', []]); if (over <= 0 || l.length < 2) return list.flatMap(([, l]) => l); all.set(k, short(l, Math.max(1, l.length - over))); }
-}
-// A very long part keeps its newest runs, and the older ones as one.
-function short(runs, most = RUNS) {
-  const l = [...runs].sort((a, b) => a.end - b.end); if (l.length <= most) return l;
-  const old = l.splice(0, l.length - most + 1), sum = k => old.reduce((n, r) => n + r[k], 0);
-  return [{ id: 'older-runs', ...(old[0].part && { part: old[0].part }), at: Math.min(...old.map(r => r.at)), end: Math.max(...old.map(r => r.end)), steps: sum('steps'), fresh: sum('fresh'), read: sum('read'), written: sum('written'), done: true }, ...l];
-}
-
 // What the chat is called. The Claude app puts the names in front of the first
 // message. Only the two names are kept, and only from that message, as later ones
 // can hold anything. A task's title counts only next to its project.
@@ -67,7 +49,8 @@ function noteNames(home, text, id) {
   fs.mkdirSync(home, { recursive: true }); writeFile(namesOf(home), JSON.stringify(v)); return v;
 }
 
-// The program itself. send: leaves the counts in the mailbox.
+// The program itself. send: leaves the counts in the mailbox. It gets the name of this
+// program's own part too, for places where each program writes a file of its own.
 function create({ home, id, send, gap = GAP, settle = SETTLE }) {
   const saved = readJson(fileOf(home)), same = saved && saved.id === id, runs = same && Array.isArray(saved.runs) ? saved.runs : [], seen = new Set(same && saved.seen || []), part = crypto.randomBytes(5).toString('hex');
   let names = same && saved.names || {}, changed = runs.length > 0 && !(same && saved.sent), timer = null, due = 0, last = 0, stopped = 0, hurry = false, closed = false, busy = null, error = null, edits = 0;
@@ -83,7 +66,7 @@ function create({ home, id, send, gap = GAP, settle = SETTLE }) {
   async function go() {
     if (busy) return busy; if (!changed) return;
     const at = edits; last = Date.now(); hurry = false;
-    busy = (async () => { try { const ok = await send(make); error = ok ? null : 'The mailbox is closed.'; closed = !ok; if (ok && edits === at) changed = false; keep(); } catch (e) { error = e.message.slice(0, 300); } finally { busy = null; } })();
+    busy = (async () => { try { const ok = await send(make, part); error = ok ? null : 'The mailbox is closed.'; closed = !ok; if (ok && edits === at) changed = false; keep(); } catch (e) { error = e.message.slice(0, 300); closed = e.ended === true; } finally { busy = null; } })();
     await busy; if (changed) plan(closed ? 15 * gap : hurry ? 0 : gap);
   }
   const soon = () => plan(Math.max(settle, last + gap - Date.now()));
@@ -115,14 +98,17 @@ const call = async (where, method = 'GET', port = PORT) => { try { const r = awa
 
 // Runs in the background for as long as the workspace does.
 async function serve({ home, core, daily, repo, env = process.env, port = PORT }) {
-  const box = new Mailbox({ core, daily }), server = create({ home, id: chatId(env), send: make => box.leave(repo, make) });
+  const box = new Mailbox({ core, daily }), place = repo ? null : fromEnv(env); if (!repo && !place) return null;
+  const server = create({ home, id: chatId(env), send: repo ? make => box.leave(repo, make) : leave(place) });
   await new Promise((ok, no) => { server.once('error', no); server.listen(port, HOST, ok); }); return server;
 }
 // At the start of an online chat, and again with each message, in case the
-// workspace was made anew. Without the person's mailbox in it, nothing starts.
+// workspace was made anew. Without a place for the counts, nothing starts. One that's
+// named in the environment's settings goes before a repository.
+const placeIn = env => fromEnv(env) ? 'settings' : findMailbox([env.CLAUDE_PROJECT_DIR, process.cwd(), os.homedir()]);
 async function ensure({ home, dir, env = process.env }) {
   if (!isOnline(env)) return false; const up = await call('/ping'); if (up && up.made === 'tokens-on-trial') return true;
-  const at = findMailbox([env.CLAUDE_PROJECT_DIR, process.cwd(), os.homedir()]); if (!at) return false;
+  const at = placeIn(env); if (!at) return false;
   fs.mkdirSync(home, { recursive: true });
   const run = `require(${JSON.stringify(path.join(__dirname, 'cli.js'))}).main(['online','collect',${JSON.stringify(at)}],${JSON.stringify({ dir, historyDir: path.join(home, 'history') })}).catch(()=>process.exit(1))`;
   spawn(process.execPath, ['-e', run], { detached: true, stdio: 'ignore', cwd: home, env: { ...env, NODE_USE_ENV_PROXY: '1' } }).unref(); return true;
@@ -130,7 +116,7 @@ async function ensure({ home, dir, env = process.env }) {
 // What the hooks do in an online chat. They say nothing and never fail.
 async function hook(what, { home, dir, input, env = process.env }) {
   try {
-    if (!isOnline(env) || !findMailbox([env.CLAUDE_PROJECT_DIR, process.cwd(), os.homedir()])) return; if (what === 'done') return void await call('/done', 'POST');
+    if (!isOnline(env) || !placeIn(env)) return; if (what === 'done') return void await call('/done', 'POST');
     if (input) { const v = JSON.parse(input); if (v && typeof v.prompt === 'string') noteNames(home, v.prompt, chatId(env)); }
     await ensure({ home, dir, env });
   } catch { /* counting is never worth stopping a chat for */ }

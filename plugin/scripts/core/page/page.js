@@ -292,7 +292,7 @@ function follow() {
   if (now.split(' ')[0] !== stamp.split(' ')[0]) { wants.clear(); whole = false; $('habits').hidden = true; $('replayList').replaceChildren(); }
   stamp = now; job = j; suggestions().catch(e => problem(e.message)); stale(); drawReplay();
 }
-async function press(button, fn) { button.disabled = true; try { await fn(); } catch (e) { toast(e.message); } button.disabled = false; if (trims) checking(); }
+async function press(button, fn) { const at = document.activeElement === button; button.disabled = true; try { await fn(); } catch (e) { toast(e.message); } button.disabled = false; if (at && button.isConnected && document.activeElement === document.body) button.focus({ preventScroll: true }); if (trims) checking(); }
 $('allTrims').addEventListener('click', () => { whole = true; drawTrims(); });
 $('scan').addEventListener('click', () => press($('scan'), async () => { const n = trims.items.filter(x => x.group === 'suggested').length; await ask('/check', { session: trims.by, claude: false }); if (data.check && data.check.error) data.check = null; await suggestions(); const m = trims.items.filter(x => x.group === 'suggested').length - n; toast(m > 0 ? `Found ${m} more.` : 'Checked. Nothing new.'); }));
 $('claude').addEventListener('click', () => press($('claude'), async () => { await ask('/check', { session: trims.by, claude: true }); await refresh(true); }));
@@ -337,10 +337,6 @@ $('comeBack').addEventListener('change', async e => { try { await ask('/comeback
 function drawNewer(d) {
   const t = d.update ? `Version ${d.update.version} is installed, and this page still runs ${d.version}. To switch, ${d.update.icon ? 'open it with the Tokens On Trial icon' : 'type /tokens-on-trial:stats-page in a new Claude Code session'}.` : '';
   $('newer').hidden = !t; if ($('newer').textContent !== t) $('newer').textContent = t;
-}
-function drawMailbox(m) {
-  $('flowNow').textContent = m ? 'Your storage is connected.' : 'No storage is connected yet, so only the way on the left is in use. Settings says how to connect one.';
-  $('mailboxNote').textContent = m ? `Connected to ${m.repo}. ${m.error ? `The last try didn’t go through: ${m.error}` : m.fetched ? `Last checked ${when(m.fetched)}.` : 'Not checked yet.'} Each chat leaves its token counts, times and names there, never messages.` : 'Not connected. Chats of a project in the Claude app run online and leave nothing on this computer. They can leave their token counts in a private GitHub repository of yours, and this page fetches them from there. Type /tokens-on-trial:stats-page online in Claude Code to set it up.';
 }
 function drawApp(a) {
   $('appFiles').checked = a.on; $('appFiles').disabled = !a.on && !a.found;

@@ -1,5 +1,5 @@
 {
-  "description": "Saves a small daily summary of token use on this computer, warns you before an old conversation reloads, updates the page on your own site if you set one up, and counts the tokens of online chats if you connected a private repository for that",
+  "description": "Saves a small daily summary of token use on this computer, warns you before an old conversation reloads, updates the page on your own site if you set one up, and counts the tokens of online chats if you connected a way for that",
   "hooks": {
     "SessionStart": [
       {

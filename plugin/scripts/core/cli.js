@@ -4,7 +4,7 @@
 const fs = require('fs'), os = require('os'), crypto = require('crypto'), path = require('path');
 const { Core, same } = require('./index'), report = require('./report'), edits = require('./edits'), examples = require('./examples'), tickets = require('./tickets'), trial = require('./trial');
 const { readFile, isTickets, isTrim, isNew, ownFolder, COPY_DAYS } = require('./history'), { Daily, megabytes, day, dayBefore } = require('./daily'), schedule = require('./schedule'), live = require('./live'), collect = require('./collect');
-const { sha } = require('./trims'), { Suggest } = require('./suggest'), { Share, checkRepo } = require('./share'), { Mailbox, MARK } = require('./mailbox'), rules = require('./rules'), { warning } = require('./back'), limits = require('./limits'), habits = require('./habits'), { names } = require('./names'), { fits } = require('./replay'), { overview } = require('./overview'), { spent, keep: keepCosts } = require('./spent');
+const { sha } = require('./trims'), { Suggest } = require('./suggest'), { Share, checkRepo } = require('./share'), { MARK } = require('./mailbox'), ways = require('./ways'), rules = require('./rules'), { warning } = require('./back'), limits = require('./limits'), habits = require('./habits'), { names } = require('./names'), { fits } = require('./replay'), { overview } = require('./overview'), { spent, keep: keepCosts } = require('./spent');
 const md = require('./markdown');
 const fail = m => { throw new Error(m); };
 
@@ -30,9 +30,11 @@ page shortcut [off]                 add an icon that opens it without Claude Cod
 online --plan <file>                add what a Claude app project used online to the stats page
 online connect --repo <address> [--code <code>]
                                     show what online chats would leave in a private repository; with its code, connect it
-online fetch                        get the newest counts from there now
-online disconnect                   stop, and tell online chats to stop too
-online clear                        forget everything about online chats on this computer
+online connect --place <onedrive|googledrive|dropbox|cloudflare|tailscale>
+                                    the other ways, which are connected under Settings on the stats page
+online fetch                        get the newest counts now
+online disconnect [--place <name>]  stop one way, or all of them, and tell online chats to stop too
+online clear                        forget what came in from online chats; what is still connected comes back with the next fetch
 share --repo <address> [--folder tokens] [--branch <name>] [--code <code>]
                                     show what would go on your own site; with its code, put it there
 share status|now|on|off             the page on your own site
@@ -83,6 +85,8 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
   // Runs by itself when a session starts, so it stays silent and never fails loudly.
   if (cmd === 'record') {
     await collect.hook('start', { home, dir });
+    // Counts that come through a tunnel need a program here that waits for them.
+    if (!collect.isOnline()) try { await ways.ensure({ home, dir }); } catch { /* the page says so */ }
     try { require('./version').noteInstalled(home); } catch { /* it tries again next session */ }
     try { history.scrub(); const n = daily.copyDays(), time = daily.ageFrom(); if (n && time !== null) history.clear(n, time); } catch { /* it tries again next session */ }
     try {
@@ -118,11 +122,15 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
   }
   if (cmd === 'online') {
     const online = require('./online');
-    const box = new Mailbox({ core, daily });
+    const all = new ways.Ways({ core, daily }), box = all.github;
     // The program that counts inside an online chat's workspace.
-    if (sub === 'collect') { if (collect.isOnline() && rest[0]) await collect.serve({ home, core, daily, repo: await collect.repoOf(rest[0], box) }); return; }
-    if (sub === 'clear') { const had = online.clear(home); return out({ cleared: box.clear() || had }); }
+    if (sub === 'collect') { if (collect.isOnline() && rest[0]) await collect.serve({ home, core, daily, repo: rest[0] === 'settings' ? null : await collect.repoOf(rest[0], box) }); return; }
+    // The program that waits on this computer for what comes through a tunnel.
+    if (sub === 'receive') { await ways.receive({ home }); return; }
+    if (o.place !== undefined && !ways.isPlace(o.place)) fail(`--place has to be one of: ${ways.PLACES.join(', ')}.`);
+    if (sub === 'clear') { const had = online.clear(home); return out({ cleared: all.clear() || had }); }
     if (sub === 'connect') {
+      if (o.place && o.place !== 'github') return out({ connected: false, place: o.place, next: `Nothing has changed. ${ways.nameOf(o.place)} is connected on the stats page, under Settings, Online chats, so that no key passes through a chat. Open the page for the person, and never ask them to type a key or a code here` });
       if (!o.repo) fail('Name the private repository with --repo.');
       const repo = checkRepo(o.repo), code = crypto.createHash('sha256').update('mailbox ' + repo).digest('hex').slice(0, 8); await box.check(repo);
       if (o.code === code) return out({ connected: true, ...await box.connect(repo), settings: collect.SETTINGS });
@@ -130,10 +138,10 @@ async function main(argv, { dir, historyDir, print = s => console.log(s), exec, 
       return out({ connected: false, code, repo, adds: [MARK, 'README.md'], eachChatSends: EXAMPLE, never: 'messages, replies, files, commands, models or costs', settings: collect.SETTINGS,
         next: `Nothing has changed yet. Show this to the person. After their yes, run it again with --code ${code}. Then the repository has to be added to the project in the Claude app, and the settings to its cloud environment` });
     }
-    if (sub === 'disconnect') { const d = await box.disconnect(); return out({ disconnected: !!d, ...(d && d.error && { note: `This computer has stopped, but the repository couldn’t be told, so chats that can still reach it go on sending. Remove it from the project in the Claude app, or delete it. What went wrong: ${d.error}` }) }); }
-    if (sub === 'fetch') { if (!box.settings()) fail('No repository is connected. Use “online connect --repo <address>” first.'); await box.pull(true); return out({ ...box.status(), projects: online.show(home, Date.now(), box.chats()).map(({ runs, messages, ...p }) => ({ ...p, runs: runs.length })) }); }
+    if (sub === 'disconnect') { const l = await all.disconnect(o.place), bad = l.filter(d => d.error), late = l.filter(d => d.missed); return out({ disconnected: l.length > 0, places: l.map(d => d.place), ...(late.length && { missed: `The newest counts in ${late.map(d => d.name).join(' and ')} couldn’t be fetched first. If they’re still there, they come in when it’s connected again` }), ...(bad.length && { note: `This computer has stopped, but ${bad.map(d => d.name).join(' and ')} couldn’t be told, so chats that can still reach it go on sending. ${bad.some(d => d.place === 'github') ? 'Remove the repository from the project in the Claude app, or delete it.' : `Take ${ways.VAR} out of the cloud environment in the Claude app.`} What went wrong: ${bad.map(d => d.error).join(' ')}` }) }); }
+    if (sub === 'fetch') { if (!all.status()) fail('Nothing is connected. Use “online connect --repo <address>” first, or Settings on the stats page.'); await all.pull(true); return out({ ...all.status(), projects: online.show(home, Date.now(), all.chats()).map(({ runs, messages, ...p }) => ({ ...p, runs: runs.length })) }); }
     if (sub) fail('Use “online --plan <file>”, “online connect”, “online fetch”, “online disconnect” or “online clear”.');
-    return out(o.plan ? online.add(home, planFile(o.plan)) : { mailbox: box.status(), projects: online.show(home, Date.now(), box.chats()) });
+    return out(o.plan ? online.add(home, planFile(o.plan)) : { mailbox: all.status(), projects: online.show(home, Date.now(), all.chats()) });
   }
   if (cmd === 'share') {
     const share = new Share({ core, daily });
